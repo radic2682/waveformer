@@ -84,8 +84,20 @@ npx tauri build       # 설치 파일(NSIS)
   WaveDrom 쪽에서 고쳤으면 WaveJSON을 해석해 가져오고, 같은 이름 행의 색은 살립니다.
 - 일반 WaveDrom 파일(JSON5 문법 포함)도 열 수 있습니다.
 
+## MCP 서버 (AI 도우미용)
+
+`waveformer-mcp`를 쓰면 Claude Code, Claude Desktop, Cursor 같은 MCP 클라이언트가 앱에서 여는 것과 같은 `.wavejson` 파일로 타이밍 다이어그램을 만들고, 읽고, 고치고, 이미지로 그릴 수 있습니다.
+
+```sh
+npm install && npm run build:mcp
+claude mcp add waveformer -- node /path/to/waveformer/mcp/dist/waveformer-mcp.mjs
+```
+
+설정 방법, 도구 목록, 파형 문자열 문법은 [docs/mcp.ko.md](docs/mcp.ko.md)([English](docs/mcp.md))에 있습니다.
+
 ## 구조
 
+- `mcp/`: MCP 서버(도구, 파형 문자열 해석, 그리기). `src/core/`를 그대로 씁니다
 - `src/core/`: 순수 로직. 문서 모델(`model.ts`), 배치와 파형 모양(`geometry.ts`), WaveJSON 변환(`wavedrom.ts`)
 - `src/app/`: React 화면. `WaveLayers.tsx`는 화면과 이미지 내보내기가 같이 쓰는 그리기
 - `src/bridge/`: Tauri(창, 대화상자, 파일) 접근. 브라우저에서는 대체 동작
