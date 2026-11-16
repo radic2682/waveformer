@@ -1,0 +1,431 @@
+/**
+ * VCD 보기 화면. 편집 화면 위를 덮는 전체 창이고, 돌아가기를 누르면 편집 문서는 그대로 남아 있다.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  FolderOpen,
+  FloppyDisk,
+  FrameCorners,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Selection as SelectionIcon,
+  SidebarSimple,
+  Table,
+  X,
+} from '@phosphor-icons/react'
+import type { WaveDoc } from '../core/model'
+import { WindowControls } from '../app/WindowControls'
+import { VcdFile, type LoadJob, type VcdSource } from './client'
+import type { IndexResult, ParseProgress, TrackData, VcdHeader } from './types'
+import { type WaveViewerHandle, WaveViewer, newVid } from './WaveViewer'
+import { SignalPicker } from './SignalPicker'
+import { RegionPanel } from './RegionPanel'
+import { ImportDialog, importWindows } from './ImportDialog'
+import { type ShownRow, type VcdMarker, type VcdRegion, deserializeSession, resolveRows, serializeSession, sessionFileName } from './session'
+import { type VecRadix, formatTime } from './query'
+import { pickSessionText, saveSessionText } from './files'
+import '../ui/vcd.css'
+
+export interface VcdScreenProps {
+  source: VcdSource
+  onBack: () => void
+  /** 가져온 문서를 편집기에 넘긴다 */
+  onImport: (doc: WaveDoc, name: string) => void
+}
+
+function formatBytes(n: number): string {
+  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`
+  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(n >= 100 << 20 ? 0 : 1)} MB`
+  return `${Math.max(1, Math.round(n / 1024))} KB`
+}
+
+function compact(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`
+  return String(n)
+}
+
+export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
+  const [header, setHeader] = useState<VcdHeader | null>(null)
+  const [index, setIndex] = useState<IndexResult | null>(null)
+  const [progress, setProgress] = useState<ParseProgress | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tracks, setTracks] = useState<Map<number, TrackData>>(() => new Map())
+  const [pending, setPending] = useState<Set<number>>(() => new Set())
+  const [loadProgress, setLoadProgress] = useState<number | null>(null)
+  const [rows, setRows] = useState<ShownRow[]>([])
+  const [regions, setRegions] = useState<VcdRegion[]>([])
+  const [markers, setMarkers] = useState<VcdMarker[]>([])
+  const [selectedRegion, setSelectedRegion] = useState<string | null>(null)
+  const [radix, setRadix] = useState<VecRadix>('hex')
+  const [showPicker, setShowPicker] = useState(true)
+  const [showRegions, setShowRegions] = useState(true)
+  const [importing, setImporting] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const viewer = useRef<WaveViewerHandle>(null)
+  const fileRef = useRef<VcdFile | null>(null)
+  const queue = useRef<number[]>([])
+  const running = useRef<LoadJob | null>(null)
+  const tracksRef = useRef(tracks)
+  tracksRef.current = tracks
+  const headerRef = useRef<VcdHeader | null>(null)
+  headerRef.current = header
+
+  const flash = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2400)
+  }, [])
+
+  /* ── 파일 열기: 헤더는 바로, 색인은 뒤에서 ── */
+  useEffect(() => {
+    const f = new VcdFile(source, {
+      onHeader: (h) => setHeader(h),
+      onProgress: (p) => setProgress(p),
+      onIndex: (r) => {
+        setIndex(r)
+        setProgress(null)
+      },
+      onError: (m) => setError(m),
+    })
+    fileRef.current = f
+    return () => {
+      f.dispose()
+      fileRef.current = null
+      running.current?.cancel()
+    }
+  }, [source])
+
+  /* ── 신호 불러오기: 한 번에 한 작업. 그동안 고른 신호는 모아 두었다가 이어서 읽는다. ── */
+  const pump = useCallback(() => {
+    const f = fileRef.current
+    const h = headerRef.current
+    if (!f || !h || running.current || queue.current.length === 0) return
+    const vars = [...new Set(queue.current)]
+    queue.current = []
+    const stores = new Set(vars.map((v) => h.vars[v]!.store))
+    setPending((prev) => new Set([...prev, ...stores]))
+    setLoadProgress(0)
+    const job = f.load(vars, (p) => setLoadProgress(p.total ? p.bytes / p.total : 0))
+    running.current = job
+    job.promise.then(
+      (got) => {
+        running.current = null
+        setTracks((prev) => new Map([...prev, ...got]))
+        setPending((prev) => {
+          const next = new Set(prev)
+          stores.forEach((s) => next.delete(s))
+          return next
+        })
+        setLoadProgress(null)
+        pump()
+      },
+      (err: Error) => {
+        running.current = null
+        setPending((prev) => {
+          const next = new Set(prev)
+          stores.forEach((s) => next.delete(s))
+          return next
+        })
+        setLoadProgress(null)
+        if (err.message !== 'cancelled') setError(err.message)
+      },
+    )
+  }, [])
+
+  const addVars = useCallback(
+    (vars: number[]) => {
+      const h = headerRef.current
+      if (!h || vars.length === 0) return
+      setRows((prev) => {
+        const have = new Set(prev.map((r) => r.varIndex))
+        const add = vars.filter((v) => !have.has(v) && h.vars[v]).map((v) => ({ id: newVid('r'), varIndex: v, color: null, radix: null }))
+        return [...prev, ...add]
+      })
+      const need = vars.filter((v) => h.vars[v] && !tracksRef.current.has(h.vars[v]!.store))
+      if (need.length) {
+        queue.current.push(...need)
+        pump()
+      }
+    },
+    [pump],
+  )
+
+  const cancelLoad = () => {
+    running.current?.cancel()
+    running.current = null
+    queue.current = []
+    setLoadProgress(null)
+    setRows((prev) => prev.filter((r) => !pending.has(headerRef.current?.vars[r.varIndex]?.store ?? -1)))
+    setPending(new Set())
+  }
+
+  /* ── 구간 길이 ── */
+  const range = useMemo(() => {
+    let end = index?.endTime ?? 0
+    if (!index) for (const t of tracks.values()) if (t.n) end = Math.max(end, t.times[t.n - 1]!)
+    const start = index?.firstTime ?? 0
+    return { start, end: Math.max(end, start + 1) }
+  }, [index, tracks])
+
+  const shownVars = useMemo(() => new Set(rows.map((r) => r.varIndex)), [rows])
+  const secondsPerTick = header?.timescale.seconds ?? 1e-9
+
+  /* ── 세션 ── */
+  const saveSession = async () => {
+    if (!header) return
+    const v = viewer.current?.getView() ?? null
+    const text = serializeSession({
+      header,
+      file: { name: source.name, size: source.size, path: source.path },
+      radix,
+      rows,
+      regions,
+      markers,
+      view: v,
+    })
+    try {
+      if (await saveSessionText(text, sessionFileName(source.name))) flash('보기 상태를 저장했습니다')
+    } catch (e) {
+      setError(`저장하지 못했습니다. ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  const openSession = async () => {
+    const h = headerRef.current
+    if (!h) return
+    const text = await pickSessionText()
+    if (text === null) return
+    const s = deserializeSession(text)
+    if (!s) {
+      setError('보기 상태 파일을 읽지 못했습니다. Waveformer가 저장한 파일인지 확인하세요.')
+      return
+    }
+    const resolved = resolveRows(h, s.rows, () => newVid('r'))
+    setRadix(s.radix)
+    setRegions(s.regions.map((r) => ({ ...r, id: newVid('g') })))
+    setMarkers(s.markers.map((t) => ({ id: newVid('m'), t })))
+    setSelectedRegion(null)
+    setRows(resolved.rows)
+    const need = resolved.rows.map((r) => r.varIndex).filter((v) => !tracksRef.current.has(h.vars[v]!.store))
+    queue.current.push(...need)
+    pump()
+    if (s.view) viewer.current?.setView(s.view.t0, s.view.t1)
+    flash(resolved.missing ? `신호 ${resolved.missing}개를 찾지 못했습니다` : '보기 상태를 불러왔습니다')
+  }
+
+  /* ── 구간으로 확대: 고른 구간, 없으면 마지막 표지 둘 사이 ── */
+  const selection = useMemo(() => {
+    const r = regions.find((x) => x.id === selectedRegion)
+    if (r) return { t0: r.t0, t1: r.t1 }
+    if (markers.length >= 2) {
+      const a = markers[markers.length - 2]!.t
+      const b = markers[markers.length - 1]!.t
+      return { t0: Math.min(a, b), t1: Math.max(a, b) }
+    }
+    return null
+  }, [regions, selectedRegion, markers])
+
+  const [importWindowsList, setImportWindows] = useState<ReturnType<typeof importWindows>>([])
+  const openImport = () => {
+    const v = viewer.current?.getView() ?? { t0: range.start, t1: range.end }
+    setImportWindows(importWindows(regions, markers, v, selectedRegion))
+    setImporting(true)
+  }
+
+  const pct = progress && progress.total ? Math.min(100, Math.round((progress.bytes / progress.total) * 100)) : null
+  const base = source.name.replace(/\.vcd$/i, '')
+
+  return (
+    <div className="vcd-screen">
+      <header className="topbar" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region>
+          <img src="/logo.svg" alt="" width={18} height={18} draggable={false} data-tauri-drag-region />
+          <span data-tauri-drag-region>Waveformer</span>
+        </div>
+        <div className="doc-title" data-tauri-drag-region title={source.path ?? source.name}>
+          <span className="doc-name" data-tauri-drag-region>
+            {source.name}
+          </span>
+        </div>
+        <div className="drag-fill" data-tauri-drag-region />
+        <WindowControls />
+      </header>
+
+      <div className="toolbar">
+        <button type="button" className="tb-text" title="편집 화면으로 돌아갑니다" onClick={onBack}>
+          <ArrowLeft size={16} /> 편집
+        </button>
+        <div className="tb-sep" />
+        <button
+          type="button"
+          className={`tb-btn${showPicker ? ' on' : ''}`}
+          title="신호 목록을 보이거나 숨깁니다"
+          aria-label="신호 목록"
+          aria-pressed={showPicker}
+          onClick={() => setShowPicker((v) => !v)}
+        >
+          <SidebarSimple size={17} />
+        </button>
+        <div className="tb-group">
+          <button type="button" className="tb-btn" title="전체를 화면에 맞춥니다 (F)" aria-label="화면 맞춤" onClick={() => viewer.current?.fit()}>
+            <FrameCorners size={17} />
+          </button>
+          <button
+            type="button"
+            className="tb-btn"
+            title="고른 구간으로 확대합니다"
+            aria-label="구간으로 확대"
+            disabled={!selection}
+            onClick={() => selection && viewer.current?.zoomTo(selection.t0, selection.t1)}
+          >
+            <SelectionIcon size={17} />
+          </button>
+          <button type="button" className="tb-btn" title="축소 (-)" aria-label="축소" onClick={() => viewer.current?.zoomBy(1 / 2)}>
+            <MagnifyingGlassMinus size={17} />
+          </button>
+          <button type="button" className="tb-btn" title="확대 (+)" aria-label="확대" onClick={() => viewer.current?.zoomBy(2)}>
+            <MagnifyingGlassPlus size={17} />
+          </button>
+        </div>
+        <div className="tb-sep" />
+        <div className="seg" role="group" aria-label="버스 진법">
+          {(['hex', 'dec', 'bin'] as VecRadix[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={radix === r ? 'on' : ''}
+              aria-pressed={radix === r}
+              title={r === 'hex' ? '버스를 16진수로 봅니다' : r === 'dec' ? '버스를 10진수로 봅니다' : '버스를 2진수로 봅니다'}
+              onClick={() => setRadix(r)}
+            >
+              {r === 'hex' ? '16진' : r === 'dec' ? '10진' : '2진'}
+            </button>
+          ))}
+        </div>
+        <div className="tb-sep" />
+        <div className="tb-group">
+          <button type="button" className="tb-btn" title="보기 상태를 저장합니다" aria-label="보기 상태 저장" disabled={!header} onClick={() => void saveSession()}>
+            <FloppyDisk size={17} />
+          </button>
+          <button type="button" className="tb-btn" title="저장한 보기 상태를 불러옵니다" aria-label="보기 상태 불러오기" disabled={!header} onClick={() => void openSession()}>
+            <FolderOpen size={17} />
+          </button>
+        </div>
+        <div className="tb-fill" />
+        <div className="vcd-status">
+          {loadProgress !== null ? (
+            <>
+              <span>신호 불러오는 중 {Math.round(loadProgress * 100)}%</span>
+              <button type="button" className="icon-btn" title="불러오기를 멈춥니다" aria-label="불러오기를 멈춥니다" onClick={cancelLoad}>
+                <X size={13} />
+              </button>
+            </>
+          ) : pct !== null ? (
+            <span>파일 읽는 중 {pct}%</span>
+          ) : index ? (
+            <span>
+              신호 {header?.vars.length.toLocaleString()}개, 변화 {compact(index.changes)}개, {formatTime(index.endTime, secondsPerTick)}
+            </span>
+          ) : header ? (
+            <span>파일 읽는 중</span>
+          ) : null}
+          <span className="vcd-size">{formatBytes(source.size)}</span>
+        </div>
+        <button
+          type="button"
+          className="tb-text"
+          title="고른 구간을 편집 문서로 바꿉니다"
+          disabled={!header || rows.length === 0}
+          onClick={openImport}
+        >
+          <Table size={16} /> 편집 문서로 가져오기
+        </button>
+        <button
+          type="button"
+          className={`tb-btn${showRegions ? ' on' : ''}`}
+          title="구간 목록을 보이거나 숨깁니다"
+          aria-label="구간 목록"
+          aria-pressed={showRegions}
+          onClick={() => setShowRegions((v) => !v)}
+        >
+          <SidebarSimple size={17} mirrored />
+        </button>
+      </div>
+      {progress && progress.total > 0 ? (
+        <div className="vcd-bar" aria-hidden="true">
+          <div style={{ width: `${(progress.bytes / progress.total) * 100}%` }} />
+        </div>
+      ) : null}
+
+      <div className="vcd-body">
+        {showPicker && header ? (
+          <aside className="vcd-side">
+            <SignalPicker header={header} counts={index?.counts ?? null} shownVars={shownVars} onAdd={addVars} />
+          </aside>
+        ) : null}
+        <main className="vcd-main">
+          {header ? (
+            <WaveViewer
+              ref={viewer}
+              header={header}
+              tracks={tracks}
+              pending={pending}
+              range={range}
+              rows={rows}
+              radix={radix}
+              regions={regions}
+              markers={markers}
+              selectedRegion={selectedRegion}
+              onRows={setRows}
+              onRegions={setRegions}
+              onMarkers={setMarkers}
+              onSelectRegion={setSelectedRegion}
+            />
+          ) : (
+            <div className="vcd-wait">{error ? '' : 'VCD 헤더를 읽는 중입니다'}</div>
+          )}
+        </main>
+        {showRegions && header ? (
+          <aside className="vcd-side right">
+            <RegionPanel
+              regions={regions}
+              markers={markers}
+              selected={selectedRegion}
+              secondsPerTick={secondsPerTick}
+              onRegions={setRegions}
+              onMarkers={setMarkers}
+              onSelect={setSelectedRegion}
+              onJump={(a, b) => viewer.current?.zoomTo(a, b)}
+            />
+          </aside>
+        ) : null}
+      </div>
+
+      {error ? (
+        <div className="vcd-error" role="alert">
+          <span>{error.includes('헤더') ? 'VCD를 읽지 못했습니다. VCD 형식인지 확인하세요.' : error}</span>
+          <button type="button" className="icon-btn" title="닫기" aria-label="닫기" onClick={() => setError(null)}>
+            <X size={13} />
+          </button>
+        </div>
+      ) : null}
+      {importing && header ? (
+        <ImportDialog
+          header={header}
+          tracks={tracks}
+          rows={rows}
+          markers={markers}
+          windows={importWindowsList}
+          fileName={source.name}
+          onClose={() => setImporting(false)}
+          onImport={(doc) => {
+            setImporting(false)
+            onImport(doc, `${base}.json`)
+          }}
+        />
+      ) : null}
+      {toast ? <div className="toast">{toast}</div> : null}
+    </div>
+  )
+}

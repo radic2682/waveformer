@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Waveform } from '@phosphor-icons/react'
+import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -87,6 +89,7 @@ export function App() {
   const dlgRef = useRef<Dlg>(null)
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
+  const [vcd, setVcd] = useState<VcdSource | null>(null)
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -188,6 +191,12 @@ export function App() {
     [okToDiscard, load],
   )
 
+  const showVcd = useCallback(
+    (x: { file?: File; path?: string }) =>
+      void vcdSourceOf(x).then(setVcd, (cause) => showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)),
+    [],
+  )
+
   const openDoc = useCallback(async () => {
     let opened: Awaited<ReturnType<typeof openWaveFile>>
     try {
@@ -196,8 +205,9 @@ export function App() {
       await showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
       return
     }
-    if (opened) await openOpened(opened)
-  }, [openOpened])
+    if (opened?.vcd) showVcd(opened.vcd)
+    else if (opened) await openOpened(opened)
+  }, [openOpened, showVcd])
 
   const openRecent = useCallback(
     async (r: RecentFile) => {
@@ -283,6 +293,10 @@ export function App() {
   const openDroppedRef = useRef<(f: File | string) => void>(() => undefined)
   openDroppedRef.current = (f) => {
     const name = typeof f === 'string' ? (f.split(/[\\/]/).pop() ?? f) : f.name
+    if (isVcdFileName(name)) {
+      showVcd(typeof f === 'string' ? { path: f } : { file: f })
+      return
+    }
     if (!isWaveFileName(name)) {
       void showError('.json, .json5, .wavejson 파일만 열 수 있습니다.')
       return
@@ -427,6 +441,9 @@ export function App() {
           </button>
           <button type="button" className="tb-btn" title="열기 (Ctrl+O)" aria-label="열기" onClick={() => void openDoc()}>
             <FolderOpen size={17} />
+          </button>
+          <button type="button" className="tb-btn" title="VCD 파일을 엽니다" aria-label="VCD 열기" onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
+            <Waveform size={17} />
           </button>
           <button type="button" className="tb-btn" title="최근 파일" aria-label="최근 파일" onClick={openRecentMenu}>
             <ClockCounterClockwise size={17} />
@@ -656,6 +673,21 @@ export function App() {
         <div className="drop-veil">
           <div className="drop-card">파일을 놓으면 엽니다</div>
         </div>
+      )}
+      {vcd && (
+        <Suspense fallback={null}>
+          <VcdScreenLazy
+            source={vcd}
+            onBack={() => setVcd(null)}
+            onImport={(next, name) =>
+              void okToDiscard().then((ok) => {
+                if (!ok) return
+                load(next, { path: null, name })
+                setVcd(null)
+              })
+            }
+          />
+        </Suspense>
       )}
       {toast && <div className="toast">{toast}</div>}
     </div>

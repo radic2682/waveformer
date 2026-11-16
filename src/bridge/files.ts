@@ -16,11 +16,15 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-export async function openWaveFile(): Promise<(FileRef & { text: string }) | null> {
-  if (!isDesktop()) return browserPick('.json,.json5,.wavejson')
+/** VCD 는 커서 글로 읽지 않는다. 부르는 쪽이 vcd 가 있으면 보기 화면으로 넘긴다. */
+export type OpenedFile = FileRef & { text: string; vcd?: { file?: File; path?: string } }
+
+export async function openWaveFile(): Promise<OpenedFile | null> {
+  if (!isDesktop()) return browserPick('.json,.json5,.wavejson,.vcd')
   const { open } = await import('@tauri-apps/plugin-dialog')
-  const path = await open({ multiple: false, directory: false, filters: WAVE_FILTERS })
+  const path = await open({ multiple: false, directory: false, filters: [{ name: 'Waveform (WaveJSON, VCD)', extensions: ['json', 'json5', 'wavejson', 'vcd'] }] })
   if (typeof path !== 'string') return null
+  if (/\.vcd$/i.test(path)) return { path, name: baseName(path), text: '', vcd: { path } }
   const { readTextFile } = await import('@tauri-apps/plugin-fs')
   return { path, name: baseName(path), text: await readTextFile(path) }
 }
@@ -86,7 +90,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function browserPick(accept: string): Promise<(FileRef & { text: string }) | null> {
+function browserPick(accept: string): Promise<OpenedFile | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -94,6 +98,7 @@ function browserPick(accept: string): Promise<(FileRef & { text: string }) | nul
     input.onchange = () => {
       const file = input.files?.[0]
       if (!file) return resolve(null)
+      if (/\.vcd$/i.test(file.name)) return resolve({ path: null, name: file.name, text: '', vcd: { file } })
       void file.text().then((text) => resolve({ path: null, name: file.name, text }))
     }
     input.oncancel = () => resolve(null)

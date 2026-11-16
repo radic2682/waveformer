@@ -15,6 +15,9 @@
     "dialog:default",
     "fs:default",
     "fs:allow-read-text-file",
+    "fs:allow-open",
+    "fs:allow-read",
+    "fs:allow-stat",
     "fs:allow-write-text-file",
     "fs:allow-write-file",
     "window-state:default"
