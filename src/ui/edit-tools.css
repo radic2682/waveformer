@@ -61,7 +61,7 @@
 }
 .find-input:hover { border-color: var(--divider); }
 .find-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
-.find-input.find-none { color: var(--danger); }
+.find-input.find-none { color: var(--danger-text); }
 .find-count {
   flex: 0 0 auto;
   min-width: 30px;
@@ -71,7 +71,7 @@
   text-align: right;
   white-space: nowrap;
 }
-.find-count.find-none { color: var(--danger); }
+.find-count.find-none { color: var(--danger-text); }
 
 .find-btn, .bulk-btn {
   display: inline-flex;
@@ -158,7 +158,7 @@
 .pe-unit { width: 44px; color: var(--text-dim); white-space: nowrap; }
 .pe-note { margin-top: 10px; color: var(--text-dim); font-size: 11.5px; line-height: 1.45; }
 .pe-note + .pe-note { margin-top: 2px; }
-.pe-note-warn { color: var(--danger); }
+.pe-note-warn { color: var(--danger-text); }
 .pe-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .pe-btn {
   height: 26px;
@@ -296,5 +296,5 @@
   line-height: 1.4;
 }
 .src-foot svg { flex: 0 0 auto; }
-.src-foot-err { color: var(--danger); }
+.src-foot-err { color: var(--danger-text); }
 .tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }

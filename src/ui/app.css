@@ -404,7 +404,7 @@ img { -webkit-user-drag: none; }
   font-size: 12px;
   text-align: left;
 }
-.add-domain:hover { background: var(--chrome-hover); color: var(--accent); }
+.add-domain:hover { background: var(--chrome-hover); color: var(--ink); }
 .add-domain:active { background: var(--divider); }
 
 /* bus 값 입력, 화살표 레이블 입력 */
@@ -458,7 +458,7 @@ img { -webkit-user-drag: none; }
 .menu-hint { flex: 0 0 auto; }
 .menu-item:disabled { opacity: .4; }
 .menu-hint { color: var(--text-dim); font-size: 11.5px; }
-.menu-danger { color: var(--danger); }
+.menu-danger { color: var(--danger-text); }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--divider); }
 
 .pop { padding: 10px; width: 196px; }
@@ -625,9 +625,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn:hover { background: var(--chrome-hover); }
 .btn:active { background: var(--divider); }
 .btn.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
-.btn.primary:hover { filter: brightness(1.1); background: var(--accent); }
+.btn.primary:hover { filter: brightness(1.1); background: var(--accent-fill); }
 .btn.primary:active { filter: brightness(.92); }
-.btn.danger { border-color: transparent; background: none; color: var(--danger); }
+.btn.danger { border-color: transparent; background: none; color: var(--danger-text); }
 .btn.danger:hover { background: var(--chrome-hover); }
 
 /* 단축키 시트 */
