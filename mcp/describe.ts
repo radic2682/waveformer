@@ -1,0 +1,175 @@
+/**
+ * Model-friendly text view of a diagram, and a diff between two versions of it.
+ * The wave strings are exactly what set_wave accepts, so a model can read a row and write it back.
+ */
+import { type Domain, type SignalRow, type WaveDoc, baseDomain, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { markerDelta, markerLabel } from '../src/core/markers'
+import { formatWave } from './dsl'
+import { formatCycle, rowLabel } from './refs'
+
+export interface RowView {
+  name: string
+  kind: 'bit' | 'bus'
+  width: number
+  radix: string | null
+  color: string | null
+  /** "cycle": one char per cycle. "half": one char per half cycle (the row has mid-cycle edges). */
+  unit: 'cycle' | 'half'
+  wave: string
+  values: string[]
+}
+
+export interface DomainView {
+  name: string
+  period_ns: number
+  clocked: boolean
+  cycles: number
+  rows: RowView[]
+}
+
+export interface DocView {
+  cycles: number
+  duration_ns: number
+  domains: DomainView[]
+  arrows: { n: number; id: string; from: string; to: string; label: string; style: string }[]
+  markers: { label: string; id: string; time_ns: number }[]
+}
+
+export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow): RowView {
+  const slots = rowValues(row, slotCount(doc, domain))
+  const unit = transitions(slots).some((b) => b % 2 === 1) ? 'half' : 'cycle'
+  const { wave, values } = formatWave(slots, row.kind, unit)
+  return { name: row.name, kind: row.kind, width: row.width, radix: row.radix ?? null, color: row.color, unit, wave, values }
+}
+
+export function viewDoc(doc: WaveDoc): DocView {
+  return {
+    cycles: doc.cycles,
+    duration_ns: duration(doc),
+    domains: doc.domains.map((d) => ({
+      name: d.name,
+      period_ns: d.period,
+      clocked: hasClock(d),
+      cycles: Math.ceil(slotCount(doc, d) / 2),
+      rows: d.rows.map((r) => rowView(doc, d, r)),
+    })),
+    arrows: doc.arrows.map((a, i) => ({
+      n: i + 1,
+      id: a.id,
+      from: `${rowLabel(doc, a.from.rowId)}@${formatCycle(a.from.b)}`,
+      to: `${rowLabel(doc, a.to.rowId)}@${formatCycle(a.to.b)}`,
+      label: a.label,
+      style: a.shape,
+    })),
+    markers: doc.markers.map((m) => ({ label: markerLabel(doc, m.id), id: m.id, time_ns: m.t })),
+  }
+}
+
+function rowDetail(r: RowView): string {
+  const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : 'bit']
+  if (r.color) bits.push(`color ${r.color}`)
+  return bits.join(' ')
+}
+
+function waveText(r: RowView): string {
+  return `${r.wave}${r.unit === 'half' ? '  (half-cycle units)' : ''}${r.values.length ? `  values: ${JSON.stringify(r.values)}` : ''}`
+}
+
+function ruler(cycles: number): string[] {
+  const ones = Array.from({ length: cycles }, (_, i) => i % 10).join('')
+  if (cycles <= 10) return [ones]
+  const tens = Array.from({ length: cycles }, (_, i) => (i % 10 === 0 ? String(Math.floor(i / 10) % 10) : ' ')).join('')
+  return [tens, ones]
+}
+
+/** The full description returned by describe_diagram and open_diagram. */
+export function describeDoc(doc: WaveDoc, path?: string): string {
+  const v = viewDoc(doc)
+  const base = baseDomain(doc)
+  const out: string[] = []
+  out.push(`${path ? `${path}: ` : ''}${v.cycles} cycles x ${base.period} ns = ${v.duration_ns} ns, ${v.domains.length} domain(s)`)
+  for (const d of v.domains) {
+    out.push('')
+    out.push(`domain "${d.name}": ${d.clocked ? `clock period ${d.period_ns} ns` : `async, time grid ${d.period_ns} ns`}, ${d.cycles} cycles`)
+    const nameW = Math.max(5, ...d.rows.map((r) => r.name.length), d.clocked ? `clock:${d.name}`.length : 0)
+    const kindW = Math.max(3, ...d.rows.map((r) => rowDetail(r).length), d.clocked ? 5 : 0)
+    const pad = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - s.length))
+    const lead = `  ${pad('', nameW)}  ${pad('', kindW)}  `
+    for (const line of ruler(d.cycles)) out.push(`${lead}${line}`.trimEnd())
+    if (d.clocked) out.push(`  ${pad(`clock:${d.name}`, nameW)}  ${pad('clock', kindW)}  ${'p'.repeat(d.cycles)}`)
+    for (const r of d.rows) out.push(`  ${pad(r.name, nameW)}  ${pad(rowDetail(r), kindW)}  ${waveText(r)}`)
+    if (d.rows.length === 0) out.push('  (no rows yet)')
+  }
+  out.push('')
+  if (v.arrows.length) {
+    out.push('arrows (row@cycle):')
+    for (const a of v.arrows) out.push(`  #${a.n} ${a.from} -> ${a.to}${a.label ? ` "${a.label}"` : ''} ${a.style} [id ${a.id}]`)
+  } else out.push('arrows: none')
+  if (v.markers.length) {
+    out.push('markers:')
+    for (const m of doc.markers) {
+      const label = markerLabel(doc, m.id)
+      out.push(`  ${label} at ${m.t} ns (cycle ${Math.round((m.t / base.period) * 100) / 100}) [id ${m.id}]`)
+    }
+    if (doc.markers.length >= 2) {
+      const a = doc.markers[doc.markers.length - 2]!
+      const b = doc.markers[doc.markers.length - 1]!
+      const d = markerDelta(doc, a, b)
+      out.push(`  ${markerLabel(doc, a.id)} to ${markerLabel(doc, b.id)}: ${d.ns} ns = ${Math.round(d.cycles * 100) / 100} cycles`)
+    }
+  } else out.push('markers: none')
+  return out.join('\n')
+}
+
+/* ── diff ───────────────────────────────────────────────────────────── */
+
+interface Keyed {
+  header: Map<string, string>
+  rows: Map<string, string>
+  arrows: Map<string, string>
+  markers: Map<string, string>
+}
+
+function keyed(doc: WaveDoc): Keyed {
+  const v = viewDoc(doc)
+  const header = new Map<string, string>()
+  const rows = new Map<string, string>()
+  header.set('cycles', `${v.cycles} cycles, ${v.duration_ns} ns`)
+  doc.domains.forEach((d, di) => {
+    const dv = v.domains[di]!
+    header.set(`domain:${d.id}`, `domain "${d.name}" ${dv.clocked ? `${dv.period_ns} ns clock` : `async ${dv.period_ns} ns grid`}, ${dv.cycles} cycles`)
+    d.rows.forEach((r, ri) => {
+      const rv = dv.rows[ri]!
+      rows.set(`${d.id}/${r.id}`, `${d.name === doc.domains[0]!.name && doc.domains.length === 1 ? '' : `${d.name}/`}${rv.name} [${rowDetail(rv)}]: ${waveText(rv)}`)
+    })
+  })
+  const arrows = new Map<string, string>()
+  doc.arrows.forEach((a, i) => {
+    const av = v.arrows[i]!
+    arrows.set(a.id, `${av.from} -> ${av.to}${av.label ? ` "${av.label}"` : ''} ${av.style} [id ${av.id}]`)
+  })
+  const markers = new Map<string, string>()
+  doc.markers.forEach((m) => markers.set(m.id, `marker ${markerLabel(doc, m.id)} at ${m.t} ns`))
+  return { header, rows, arrows, markers }
+}
+
+function diffMap(label: string, a: Map<string, string>, b: Map<string, string>, out: string[]): void {
+  for (const [k, v] of b) {
+    const old = a.get(k)
+    if (old === undefined) out.push(`+ ${label}${v}`)
+    else if (old !== v) out.push(`~ ${label}${v}${old.length < 160 ? `\n    was: ${old}` : ''}`)
+  }
+  for (const [k, v] of a) if (!b.has(k)) out.push(`- ${label}${v}`)
+}
+
+/** Lines describing what changed; empty when nothing did. */
+export function diffDocs(before: WaveDoc, after: WaveDoc): string[] {
+  const a = keyed(before)
+  const b = keyed(after)
+  const out: string[] = []
+  diffMap('', a.header, b.header, out)
+  diffMap('row ', a.rows, b.rows, out)
+  diffMap('arrow ', a.arrows, b.arrows, out)
+  diffMap('', a.markers, b.markers, out)
+  return out
+}

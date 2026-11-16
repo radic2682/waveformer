@@ -1,0 +1,349 @@
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import { type WaveDoc, trimDoc } from '../src/core/model'
+import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../src/core/wavedrom'
+import pkg from '../package.json'
+import { describeDoc, diffDocs, viewDoc } from './describe'
+import { ToolError } from './errors'
+import { GUIDE, SERVER_INSTRUCTIONS, drawProtocolPrompt, explainDiagramPrompt } from './guide'
+import { type OpContext, OPS, applyOps, batchOpSchema, buildDoc } from './ops'
+import { renderPng, renderSvg } from './render'
+import { exists, loadDoc, resolvePath, saveDoc, writeTextAtomic } from './store'
+
+type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+interface ToolResult {
+  [k: string]: unknown
+  content: Content[]
+  isError?: boolean
+}
+
+const text = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }] })
+
+function failure(cause: unknown): ToolResult {
+  if (cause instanceof ToolError) return { content: [{ type: 'text', text: `Error: ${cause.message}` }], isError: true }
+  const msg = cause instanceof Error ? cause.message : String(cause)
+  return { content: [{ type: 'text', text: `Unexpected error: ${msg}` }], isError: true }
+}
+
+/** Run a handler and turn thrown errors into tool errors the model can act on. */
+function guard<A>(fn: (args: A) => Promise<ToolResult>): (args: A) => Promise<ToolResult> {
+  return async (args) => {
+    try {
+      return await fn(args)
+    } catch (cause) {
+      return failure(cause)
+    }
+  }
+}
+
+const pathArg = z.string().min(1).describe('Diagram file path (.wavejson or .json). Relative paths start at the server working directory.')
+
+export interface ServerHandle {
+  server: McpServer
+  ctx: OpContext
+}
+
+export function createServer(): ServerHandle {
+  const server = new McpServer({ name: 'waveformer', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS })
+  const ctx: OpContext = { clipboard: null }
+
+  // One queue per file so concurrent edits never lose each other's changes.
+  const queues = new Map<string, Promise<unknown>>()
+  const serialized = <T,>(path: string, job: () => Promise<T>): Promise<T> => {
+    const key = resolvePath(path)
+    const run = (queues.get(key) ?? Promise.resolve()).then(job, job)
+    queues.set(key, run.catch(() => undefined))
+    return run
+  }
+
+  async function runEdit(path: string, ops: { op: string; [k: string]: unknown }[]): Promise<ToolResult> {
+    return serialized(path, async () => {
+      const before = await loadDoc(path)
+      const { doc, notes } = applyOps(before, ops, ctx)
+      const changes = diffDocs(before, trimDoc(doc))
+      if (changes.length) await saveDoc(path, doc)
+      const lines = [changes.length ? `Saved ${path}.` : `No change to ${path}.`]
+      if (notes.length) lines.push(...notes)
+      if (changes.length) lines.push('', 'Changes:', ...changes.map((c) => `  ${c}`))
+      return text(lines.join('\n'))
+    })
+  }
+
+  /* ── diagram files ──────────────────────────────────────────────── */
+
+  server.registerTool(
+    'create_diagram',
+    {
+      title: 'Create diagram',
+      description:
+        'Create a new timing diagram file. Optionally define clock domains and their signals with wave strings (see waveformer://guide). Fails if the file exists unless overwrite is true. Returns the diagram summary.',
+      inputSchema: {
+        path: pathArg,
+        cycles: z.number().int().min(1).max(512).optional().describe('Length in cycles of the first domain (default 16).'),
+        domains: z
+          .array(
+            z.object({
+              name: z.string().optional().describe('Domain/clock name (default "clk").'),
+              period_ns: z.number().positive().optional().describe('Clock period in ns (default 10 for the first domain, twice the base for others).'),
+              async: z.boolean().optional().describe('true: no clock row, only a time grid.'),
+              signals: z
+                .array(
+                  z.object({
+                    name: z.string().describe('Row name, e.g. "req".'),
+                    kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values.'),
+                    wave: z.string().optional().describe('Wave string, e.g. "0011100" or "x==.x" for a bus.'),
+                    values: z.array(z.string()).optional().describe('Bus values for each "=" in wave.'),
+                    unit: z.enum(['cycle', 'half']).optional(),
+                    width: z.number().int().min(1).max(256).optional().describe('Bus width in bits.'),
+                    radix: z.enum(['hex', 'dec', 'bin']).optional(),
+                    color: z.string().optional(),
+                  }),
+                )
+                .optional(),
+            }),
+          )
+          .optional()
+          .describe('Clock domains. Default: one domain "clk" at 10 ns with no rows.'),
+        overwrite: z.boolean().optional().describe('Replace an existing file (default false).'),
+      },
+    },
+    guard(async (a) => {
+      return serialized(a.path, async () => {
+        const abs = resolvePath(a.path)
+        if ((await exists(abs)) && !a.overwrite) {
+          throw new ToolError(`${abs} already exists. Pass overwrite true to replace it, or use open_diagram / the edit tools to change it.`)
+        }
+        const doc = buildDoc(a.cycles, a.domains)
+        await saveDoc(a.path, doc)
+        return text(`Created ${a.path}.\n\n${describeDoc(trimDoc(doc))}`)
+      })
+    }),
+  )
+
+  server.registerTool(
+    'open_diagram',
+    {
+      title: 'Open diagram',
+      description: 'Read a diagram file and return its summary (domains, rows with per-cycle wave strings, arrows, markers). Also validates the file.',
+      inputSchema: { path: pathArg },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => text(describeDoc(trimDoc(await loadDoc(a.path)), a.path))),
+  )
+
+  server.registerTool(
+    'describe_diagram',
+    {
+      title: 'Describe diagram',
+      description:
+        'Compact summary of a diagram: per-row wave strings (same syntax as set_wave), values, arrows, markers. Use format "json" for structured data.',
+      inputSchema: { path: pathArg, format: z.enum(['text', 'json']).optional().describe('Default "text".') },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => {
+      const doc = trimDoc(await loadDoc(a.path))
+      return text(a.format === 'json' ? JSON.stringify(viewDoc(doc), null, 2) : describeDoc(doc, a.path))
+    }),
+  )
+
+  server.registerTool(
+    'save_diagram',
+    {
+      title: 'Save diagram',
+      description:
+        'Rewrite a diagram file in canonical form, or save a copy with save_as. Edits already save automatically; use this to duplicate a diagram or normalise a hand-edited file.',
+      inputSchema: { path: pathArg, save_as: z.string().optional().describe('Write to this path instead of in place.'), overwrite: z.boolean().optional().describe('Allow replacing save_as if it exists.') },
+    },
+    guard(async (a) => {
+      const doc = await loadDoc(a.path)
+      const target = a.save_as ?? a.path
+      if (a.save_as && (await exists(resolvePath(a.save_as))) && !a.overwrite) {
+        throw new ToolError(`${a.save_as} already exists. Pass overwrite true to replace it.`)
+      }
+      await serialized(target, () => saveDoc(target, doc))
+      return text(`Saved ${target}.`)
+    }),
+  )
+
+  /* ── WaveDrom ───────────────────────────────────────────────────── */
+
+  server.registerTool(
+    'import_wavedrom',
+    {
+      title: 'Import WaveDrom',
+      description:
+        'Create a diagram file from WaveDrom WaveJSON (JSON text or object; JSON5 is accepted). Supports signals, groups (become clock domains), data, node/edge arrows. Fails if the file exists unless overwrite is true.',
+      inputSchema: {
+        path: pathArg,
+        json: z.union([z.string(), z.record(z.string(), z.unknown())]).describe('WaveJSON as text or as an object, e.g. {"signal":[{"name":"clk","wave":"p...."}]}.'),
+        overwrite: z.boolean().optional(),
+      },
+    },
+    guard(async (a) =>
+      serialized(a.path, async () => {
+        const abs = resolvePath(a.path)
+        if ((await exists(abs)) && !a.overwrite) throw new ToolError(`${abs} already exists. Pass overwrite true to replace it.`)
+        let doc: WaveDoc
+        try {
+          doc = parseWaveFile(typeof a.json === 'string' ? a.json : JSON.stringify(a.json))
+        } catch (cause) {
+          throw new ToolError(`Cannot import this WaveJSON: ${cause instanceof Error ? cause.message : String(cause)}. It needs a "signal" array, e.g. {"signal":[{"name":"clk","wave":"p...."}]}.`)
+        }
+        await saveDoc(a.path, doc)
+        return text(`Imported into ${a.path}.\n\n${describeDoc(trimDoc(doc))}`)
+      }),
+    ),
+  )
+
+  server.registerTool(
+    'export_wavedrom',
+    {
+      title: 'Export WaveDrom',
+      description:
+        'Return the diagram as WaveDrom WaveJSON text (paste into wavedrom.com or docs). By default the Waveformer extension block is left out so the text is plain WaveDrom; pass include_extension for the exact saved form.',
+      inputSchema: {
+        path: pathArg,
+        out_path: z.string().optional().describe('Also write the WaveJSON to this file.'),
+        include_extension: z.boolean().optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => {
+      const doc = await loadDoc(a.path)
+      const json = toWaveJson(doc)
+      if (!a.include_extension) delete json.waveformer
+      const out = a.include_extension
+        ? stringifyWaveJson(json)
+        : `${JSON.stringify(json, null, 2)}\n`
+      if (a.out_path) await writeTextAtomic(resolvePath(a.out_path), out)
+      return text(`${a.out_path ? `Wrote ${a.out_path}.\n\n` : ''}${out}`)
+    }),
+  )
+
+  /* ── render ─────────────────────────────────────────────────────── */
+
+  server.registerTool(
+    'render',
+    {
+      title: 'Render diagram',
+      description:
+        'Render the diagram as an image: PNG is returned as an image you can look at; SVG is returned as text. Same drawing as the Waveformer app. Optionally write it to output_path.',
+      inputSchema: {
+        path: pathArg,
+        format: z.enum(['svg', 'png']).optional().describe('Default "png".'),
+        theme: z.enum(['light', 'dark']).optional().describe('Default "light".'),
+        scale: z.number().min(0.5).max(6).optional().describe('PNG pixel scale (default 2).'),
+        transparent: z.boolean().optional().describe('Transparent background (default: white / dark paper).'),
+        zoom: z.number().min(8).max(400).optional().describe('Pixels per cycle (default 48). Raise for long labels, lower for long diagrams.'),
+        edge_style: z.enum(['square', 'slope']).optional().describe('Transition shape: "square" (default, simulator style) or "slope" (datasheet style).'),
+        output_path: z.string().optional().describe('Also write the image to this file.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => {
+      const doc = trimDoc(await loadDoc(a.path))
+      const opts = { theme: a.theme, transparent: a.transparent, zoom: a.zoom, edge_style: a.edge_style, scale: a.scale }
+      const format = a.format ?? 'png'
+      if (format === 'svg') {
+        const svg = renderSvg(doc, opts)
+        if (a.output_path) await writeTextAtomic(resolvePath(a.output_path), svg)
+        return text(a.output_path ? `Wrote ${a.output_path}.\n\n${svg}` : svg)
+      }
+      const png = renderPng(doc, opts)
+      if (a.output_path) {
+        const abs = resolvePath(a.output_path)
+        const { promises: fs } = await import('node:fs')
+        const path = await import('node:path')
+        await fs.mkdir(path.dirname(abs), { recursive: true })
+        await fs.writeFile(abs, png)
+      }
+      return {
+        content: [
+          { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+          { type: 'text', text: `Rendered ${a.path} as PNG (${png.length} bytes)${a.output_path ? `, saved to ${a.output_path}` : ''}.` },
+        ],
+      }
+    }),
+  )
+
+  /* ── edits ──────────────────────────────────────────────────────── */
+
+  for (const def of OPS) {
+    server.registerTool(
+      def.name,
+      {
+        title: def.name.replace(/_/g, ' '),
+        description: `${def.description} Saves the file and returns what changed.`,
+        inputSchema: { path: pathArg, ...def.shape },
+      },
+      guard(async (args: { path: string; [k: string]: unknown }) => {
+        const { path, ...rest } = args
+        return runEdit(path, [{ op: def.name, ...rest }])
+      }),
+    )
+  }
+
+  server.registerTool(
+    'batch_edit',
+    {
+      title: 'Batch edit',
+      description:
+        'Apply many edits in order as one atomic change with a single save: if any op fails nothing is written and the error names the failing op. Each op is {"op": "<tool name>", ...that tool\'s arguments without path}, e.g. {"op":"set_wave","row":"req","from_cycle":2,"wave":"1100"}. Available ops: ' +
+        OPS.map((o) => o.name).join(', ') +
+        '. Rows created earlier in the batch can be used by later ops.',
+      inputSchema: { path: pathArg, ops: z.array(batchOpSchema()).min(1).max(500).describe('Operations to apply in order.') },
+    },
+    guard(async (a) => runEdit(a.path, a.ops as { op: string; [k: string]: unknown }[])),
+  )
+
+  /* ── resources ──────────────────────────────────────────────────── */
+
+  server.registerResource(
+    'guide',
+    'waveformer://guide',
+    { title: 'Waveformer guide', description: 'Wave string DSL, addressing rules and a typical workflow.', mimeType: 'text/markdown' },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: GUIDE }] }),
+  )
+
+  server.registerResource(
+    'diagram',
+    new ResourceTemplate('waveformer://diagram/{+path}', { list: undefined }),
+    { title: 'Diagram summary', description: 'Summary of a diagram file; the path is URL-encoded after waveformer://diagram/.', mimeType: 'text/plain' },
+    async (uri, vars) => {
+      const raw = Array.isArray(vars.path) ? vars.path.join('/') : String(vars.path ?? '')
+      const path = decodeURIComponent(raw)
+      const doc = trimDoc(await loadDoc(path))
+      return { contents: [{ uri: uri.href, mimeType: 'text/plain', text: describeDoc(doc, path) }] }
+    },
+  )
+
+  /* ── prompts ────────────────────────────────────────────────────── */
+
+  server.registerPrompt(
+    'draw_protocol',
+    {
+      title: 'Draw a protocol',
+      description: 'Draw a timing diagram for a protocol or behaviour described in words (handshake, serial bus, request/response ...).',
+      argsSchema: {
+        description: z.string().describe('What to draw, e.g. "a valid/ready handshake transferring 3 beats of data".'),
+        path: z.string().describe('File to create, e.g. "handshake.wavejson".'),
+        cycles: z.string().optional().describe('Length in cycles (optional).'),
+      },
+    },
+    (a) => ({
+      messages: [{ role: 'user', content: { type: 'text', text: drawProtocolPrompt(a.description, a.path, a.cycles ? Number(a.cycles) || undefined : undefined) } }],
+    }),
+  )
+
+  server.registerPrompt(
+    'explain_diagram',
+    {
+      title: 'Explain a diagram',
+      description: 'Explain what a timing diagram shows, cycle by cycle.',
+      argsSchema: { path: z.string().describe('Diagram file to explain.') },
+    },
+    (a) => ({ messages: [{ role: 'user', content: { type: 'text', text: explainDiagramPrompt(a.path) } }] }),
+  )
+
+  return { server, ctx }
+}

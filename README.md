@@ -76,8 +76,20 @@ The full guide is in [docs/manual/en.md](docs/manual/en.md) ([한국어](docs/ma
   If the file was edited in WaveDrom, the WaveJSON is parsed instead, and rows with the same name keep their colors.
 - Plain WaveDrom files (JSON5 syntax included) open as well.
 
+## MCP server (for AI assistants)
+
+`waveformer-mcp` lets Claude Code, Claude Desktop, Cursor and other MCP clients create, read, edit and render timing diagrams as the same `.wavejson` files the app opens.
+
+```sh
+npm install && npm run build:mcp
+claude mcp add waveformer -- node /path/to/waveformer/mcp/dist/waveformer-mcp.mjs
+```
+
+See [docs/mcp.md](docs/mcp.md) ([한국어](docs/mcp.ko.md)) for setup, the tool reference and the wave string syntax.
+
 ## Project structure
 
+- `mcp/`: the MCP server (tools, wave string parser, rendering); reuses `src/core/`
 - `src/core/`: pure logic. Document model (`model.ts`), layout and wave shapes (`geometry.ts`), WaveJSON conversion (`wavedrom.ts`)
 - `src/app/`: React UI. `WaveLayers.tsx` draws for both the screen and image export
 - `src/bridge/`: Tauri access (window, dialogs, files), with fallbacks in the browser

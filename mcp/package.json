@@ -1,0 +1,24 @@
+{
+  "name": "waveformer-mcp",
+  "version": "0.1.0",
+  "description": "MCP server to create, edit and render Waveformer timing diagrams (WaveDrom-compatible WaveJSON)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/radic2682/waveformer.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/radic2682/waveformer/blob/main/docs/mcp.md",
+  "type": "module",
+  "bin": {
+    "waveformer-mcp": "dist/waveformer-mcp.mjs"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "keywords": ["mcp", "waveform", "timing-diagram", "wavedrom"]
+}

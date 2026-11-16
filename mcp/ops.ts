@@ -1,0 +1,645 @@
+/**
+ * Edit operations. Each one is a pure function (doc, args) -> doc, described by a zod shape.
+ * The same registry backs the individual MCP tools and batch_edit, so both behave identically.
+ */
+import { z } from 'zod'
+import { normalizeForRow, setBusRadix } from '../src/core/busvalue'
+import { deleteCycle, insertCycle } from '../src/core/cycles'
+import { addMarker, deleteMarker, markerLabel } from '../src/core/markers'
+import {
+  type Domain,
+  type Value,
+  type WaveDoc,
+  DOC_VERSION,
+  MAX_CYCLES,
+  MIN_CYCLES,
+  addArrow,
+  baseDomain,
+  clockRowId,
+  deleteArrow,
+  deleteDomain,
+  deleteRow,
+  duration,
+  insertRow,
+  mapDomain,
+  mapRow,
+  newId,
+  rowValues,
+  setDomainClock,
+  setRange,
+  setRowKind,
+  slotCount,
+  updateArrow,
+  updateDomain,
+  updateRow,
+  valueAt,
+} from '../src/core/model'
+import { type Clip, copySelection, invertSelection, pasteClip } from '../src/core/selection'
+import { type WaveUnit, parseWave } from './dsl'
+import { ToolError } from './errors'
+import {
+  type RowRef,
+  cycleToBoundary,
+  resolveAnchor,
+  resolveArrow,
+  resolveDomain,
+  resolveMarker,
+  resolveRow,
+  resolveSignalRow,
+  rowLabel,
+} from './refs'
+
+export interface OpContext {
+  /** in-memory range clipboard shared by copy_range and paste_range */
+  clipboard: Clip | null
+}
+
+export interface OpResult {
+  doc: WaveDoc
+  note?: string
+}
+
+export interface OpDef {
+  name: string
+  description: string
+  shape: z.ZodRawShape
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  apply: (doc: WaveDoc, args: any, ctx: OpContext) => OpResult
+}
+
+function defineOp<S extends z.ZodRawShape>(
+  name: string,
+  description: string,
+  shape: S,
+  apply: (doc: WaveDoc, args: z.infer<z.ZodObject<S>>, ctx: OpContext) => OpResult,
+): OpDef {
+  return { name, description, shape, apply: apply as OpDef['apply'] }
+}
+
+/* ── shared argument shapes ─────────────────────────────────────────── */
+
+const rowArg = z.string().min(1).describe('Row name, e.g. "req". Use "domain/name" if two domains share a name. See describe_diagram.')
+const rowsArg = z
+  .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
+  .describe('One row name or a list of row names, e.g. ["req","ack"].')
+const domainArg = z.string().optional().describe('Domain (clock domain) name. Optional when the diagram has a single domain.')
+const unitArg = z
+  .enum(['cycle', 'half'])
+  .optional()
+  .describe('What one character of the wave string means: "cycle" (default) or "half" (half a clock cycle).')
+const waveArg = z.string().optional().describe('Wave string, one character per unit: 0 1 x z . (hold) = (bus value) p n (clock pulse). Example "0011z.".')
+const valuesArg = z.array(z.string()).optional().describe('Bus values consumed in order by each "=" in the wave string, e.g. ["A5","3C"].')
+const colorArg = z.string().optional().describe('Row color: hex like "#d94f4f" or a CSS color name. Omit for the theme default.')
+const cycleNum = (what: string) => z.number().min(0).describe(what)
+
+const COLOR_RE = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]{3,20}|(rgb|hsl)a?\([^)]{3,40}\))$/i
+
+function checkColor(color: string): string {
+  const c = color.trim()
+  if (!COLOR_RE.test(c)) throw new ToolError(`Invalid color "${color}". Use a hex color like "#d94f4f" or a CSS color name like "teal".`)
+  return c
+}
+
+function checkName(name: string, what = 'name'): string {
+  const n = name.trim()
+  if (!n) throw new ToolError(`${what} must not be empty.`)
+  if (n.length > 64) throw new ToolError(`${what} is too long (max 64 characters).`)
+  if (/[/:]/.test(n)) throw new ToolError(`${what} "${n}" must not contain "/" or ":" (they are used to qualify row references).`)
+  return n
+}
+
+function asList(v: string | string[]): string[] {
+  return typeof v === 'string' ? [v] : v
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/* ── wave helpers ───────────────────────────────────────────────────── */
+
+function slotsOf(doc: WaveDoc, domain: Domain): number {
+  return slotCount(doc, domain)
+}
+
+/** Write parsed slots into a row starting at slot `start`. With `extend`, the last value holds to the end. */
+function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], extend: boolean): WaveDoc {
+  const found = resolveSignalRow(doc, rowId)
+  const n = slotsOf(doc, found.domain)
+  if (start + slots.length > n) {
+    const need = (start + slots.length) / 2
+    throw new ToolError(
+      `The wave runs to cycle ${need} but "${found.row.name}" has only ${n / 2} cycles (domain "${found.domain.name}"). ` +
+        `Shorten the wave, or call set_cycles (or insert_cycles) first.`,
+    )
+  }
+  const row = found.row
+  const radix = row.kind === 'bus' ? row : null
+  const clean = slots.map((v) => (radix ? normalizeForRow(v, radix) : v))
+  return mapRow(doc, row.id, (r) => {
+    const values = rowValues(r, n)
+    for (let i = 0; i < clean.length; i += 1) values[start + i] = clean[i]!
+    if (extend) for (let i = start + clean.length; i < n; i += 1) values[i] = clean[clean.length - 1]!
+    return { ...r, values }
+  })
+}
+
+/** Cycle range [from, to) in half-cycle slots, checked against the row's domain. */
+function slotRange(doc: WaveDoc, domain: Domain, from: number, to: number | undefined): [number, number] {
+  const n = slotsOf(doc, domain)
+  const s0 = cycleToBoundary(from, 'from_cycle')
+  const s1 = to === undefined ? n : cycleToBoundary(to, 'to_cycle')
+  if (s1 <= s0) throw new ToolError(`to_cycle (${to ?? n / 2}) must be greater than from_cycle (${from}). The range is [from_cycle, to_cycle).`)
+  if (s1 > n) throw new ToolError(`to_cycle ${s1 / 2} is past the end of domain "${domain.name}" (${n / 2} cycles). Use 0..${n / 2}.`)
+  return [s0, s1]
+}
+
+function checkBitValue(v: string): void {
+  if (!['0', '1', 'x', 'z'].includes(v.toLowerCase())) {
+    throw new ToolError(`"${v}" is not a bit value. Bit rows take 0, 1, x or z.`)
+  }
+}
+
+/* ── row creation (shared by add_* ops and create_diagram) ──────────── */
+
+export interface RowSpec {
+  name?: string
+  kind?: 'bit' | 'bus' | 'clock'
+  width?: number
+  radix?: 'hex' | 'dec' | 'bin'
+  color?: string
+  wave?: string
+  values?: string[]
+  unit?: WaveUnit
+  index?: number
+}
+
+export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: WaveDoc; rowId: string } {
+  const kind = spec.kind ?? 'bit'
+  if (spec.name !== undefined) {
+    const name = checkName(spec.name)
+    if (domain.rows.some((r) => r.name === name)) {
+      throw new ToolError(`Domain "${domain.name}" already has a row named "${name}". Pick another name, or edit the existing row with set_wave.`)
+    }
+  }
+  if (spec.width !== undefined && kind !== 'bus') throw new ToolError('width only applies to buses. Use add_bus.')
+  if (spec.radix !== undefined && kind !== 'bus') throw new ToolError('radix only applies to buses. Use add_bus.')
+  const index = spec.index ?? domain.rows.length
+  if (index < 0 || index > domain.rows.length) {
+    throw new ToolError(`index ${index} is out of range for domain "${domain.name}" (0..${domain.rows.length}).`)
+  }
+  const inserted = insertRow(doc, domain.id, index, kind)
+  let next = inserted.doc
+  const rowId = inserted.rowId
+  if (spec.name !== undefined) next = updateRow(next, rowId, { name: spec.name.trim() })
+  if (kind === 'bus') {
+    const width = spec.width ?? 8
+    if (!Number.isInteger(width) || width < 1 || width > 256) throw new ToolError('width must be an integer from 1 to 256.')
+    next = updateRow(next, rowId, { width })
+    if (spec.radix) next = setBusRadix(next, rowId, spec.radix)
+  }
+  if (spec.color !== undefined) next = updateRow(next, rowId, { color: checkColor(spec.color) })
+  if (spec.wave !== undefined) {
+    const rowKind = kind === 'bus' ? 'bus' : 'bit'
+    const parsed = parseWave(spec.wave, { kind: rowKind, values: spec.values, unit: spec.unit })
+    next = writeWave(next, rowId, 0, parsed.slots, true)
+  } else if (spec.values?.length) {
+    throw new ToolError('values was given without a wave string. Pass wave too, e.g. wave "=.=" with values ["A5","3C"].')
+  }
+  return { doc: next, rowId }
+}
+
+/* ── diagram construction ───────────────────────────────────────────── */
+
+export interface DomainSpec {
+  name?: string
+  period_ns?: number
+  async?: boolean
+  signals?: RowSpec[]
+}
+
+export function buildDoc(cycles = 16, domains: DomainSpec[] = [{}]): WaveDoc {
+  if (!Number.isInteger(cycles) || cycles < MIN_CYCLES || cycles > MAX_CYCLES) {
+    throw new ToolError(`cycles must be an integer from ${MIN_CYCLES} to ${MAX_CYCLES}.`)
+  }
+  const specs = domains.length ? domains : [{}]
+  let doc: WaveDoc = { version: DOC_VERSION, cycles, domains: [], arrows: [], markers: [] }
+  const seen = new Set<string>()
+  specs.forEach((spec, i) => {
+    const name = checkName(spec.name ?? (i === 0 ? 'clk' : `clk_${String.fromCharCode(97 + i)}`), 'domain name')
+    if (seen.has(name)) throw new ToolError(`Domain name "${name}" is used twice. Domain names must be unique.`)
+    seen.add(name)
+    const period = spec.period_ns ?? (i === 0 ? 10 : baseDomain(doc).period * 2)
+    if (!(period > 0) || period > 1e6) throw new ToolError('period_ns must be a positive number (nanoseconds).')
+    doc = { ...doc, domains: [...doc.domains, { id: newId('d'), name, period, clock: spec.async !== true, rows: [] }] }
+  })
+  specs.forEach((spec, i) => {
+    for (const sig of spec.signals ?? []) {
+      doc = addRowSpec(doc, doc.domains[i]!, sig).doc
+      // next iteration needs the refreshed domain object
+    }
+  })
+  return doc
+}
+
+/** Drop arrows and markers that no longer fit the diagram (after shortening or retiming). */
+function prune(doc: WaveDoc): { doc: WaveDoc; dropped: string[] } {
+  const dropped: string[] = []
+  const rowDomain = (rowId: string): Domain | undefined => {
+    if (rowId.startsWith('clk:')) return doc.domains.find((d) => clockRowId(d.id) === rowId)
+    return doc.domains.find((d) => d.rows.some((r) => r.id === rowId))
+  }
+  const arrows = doc.arrows.filter((a) => {
+    const ok = [a.from, a.to].every((e) => {
+      const d = rowDomain(e.rowId)
+      return d !== undefined && e.b <= slotCount(doc, d)
+    })
+    if (!ok) dropped.push(`arrow ${rowLabel(doc, a.from.rowId)} -> ${rowLabel(doc, a.to.rowId)}`)
+    return ok
+  })
+  const end = duration(doc)
+  const markers = doc.markers.filter((m) => {
+    const ok = m.t <= end + 1e-9
+    if (!ok) dropped.push(`marker ${markerLabel(doc, m.id)}`)
+    return ok
+  })
+  if (!dropped.length) return { doc, dropped }
+  return { doc: { ...doc, arrows, markers }, dropped }
+}
+
+function withPrune(doc: WaveDoc, note?: string): OpResult {
+  const p = prune(doc)
+  const extra = p.dropped.length ? `Removed because they no longer fit: ${p.dropped.join(', ')}.` : ''
+  return { doc: p.doc, note: [note, extra].filter(Boolean).join(' ') || undefined }
+}
+
+/* ── the registry ───────────────────────────────────────────────────── */
+
+const endpoint = z.object({
+  row: rowArg.describe('Row name, or "clock:<domain>" to attach to that domain\'s clock edges.'),
+  cycle: cycleNum('Cycle number (0-based, multiples of 0.5). The arrow attaches to the edge at the start of this cycle.'),
+})
+
+export const OPS: OpDef[] = [
+  defineOp(
+    'add_signal',
+    'Add a 1-bit signal row. Optionally give its waveform in the wave DSL; after the wave ends the last value holds to the end.',
+    { domain: domainArg, name: z.string().min(1).describe('Signal name, e.g. "req".'), wave: waveArg, values: valuesArg, unit: unitArg, color: colorArg, index: z.number().int().min(0).optional().describe('Position within the domain (0 = top). Default: bottom.') },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const r = addRowSpec(doc, domain, { ...a, kind: 'bit' })
+      return { doc: r.doc, note: `Added signal "${a.name}" to domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'add_bus',
+    'Add a multi-bit bus row. Bus values are text shown inside the bus shape. Use wave "=" with values for data, x for unknown, z for high impedance.',
+    { domain: domainArg, name: z.string().min(1).describe('Bus name, e.g. "data".'), width: z.number().int().min(1).max(256).optional().describe('Width in bits (default 8). Shown as [N-1:0].'), radix: z.enum(['hex', 'dec', 'bin']).optional().describe('How numeric values are displayed (values are reformatted to this radix).'), wave: waveArg, values: valuesArg, unit: unitArg, color: colorArg, index: z.number().int().min(0).optional() },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const r = addRowSpec(doc, domain, { ...a, kind: 'bus' })
+      return { doc: r.doc, note: `Added bus "${a.name}" to domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'add_clock',
+    'Add an extra clock-like 1-bit row (toggles every cycle; edit it afterwards for gated or divided clocks). Every clocked domain already has its own automatic clock row; you do not need this for that.',
+    { domain: domainArg, name: z.string().min(1).describe('Name, e.g. "gclk".'), color: colorArg, index: z.number().int().min(0).optional() },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const r = addRowSpec(doc, domain, { ...a, kind: 'clock' })
+      return { doc: r.doc, note: `Added clock row "${a.name}" to domain "${domain.name}".` }
+    },
+  ),
+  defineOp('remove_row', 'Remove a signal or bus row. Arrows attached to it are removed too.', { row: rowArg }, (doc, a) => {
+    const ref = resolveSignalRow(doc, a.row)
+    const attached = doc.arrows.filter((x) => x.from.rowId === ref.id || x.to.rowId === ref.id).length
+    return { doc: deleteRow(doc, ref.id), note: `Removed row "${ref.row.name}"${attached ? ` and ${plural(attached, 'arrow')}` : ''}.` }
+  }),
+  defineOp('rename_row', 'Rename a signal or bus row.', { row: rowArg, new_name: z.string().min(1).describe('New name.') }, (doc, a) => {
+    const ref = resolveSignalRow(doc, a.row)
+    const name = checkName(a.new_name, 'new_name')
+    if (ref.domain.rows.some((r) => r.name === name && r.id !== ref.id)) {
+      throw new ToolError(`Domain "${ref.domain.name}" already has a row named "${name}".`)
+    }
+    return { doc: updateRow(doc, ref.id, { name }) }
+  }),
+  defineOp(
+    'move_row',
+    'Move a row to a new position within its domain.',
+    { row: rowArg, index: z.number().int().min(0).describe('New 0-based position in the domain (0 = top).') },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      const max = ref.domain.rows.length - 1
+      if (a.index > max) throw new ToolError(`index ${a.index} is out of range; domain "${ref.domain.name}" has rows 0..${max}.`)
+      const next = mapDomain(doc, ref.domain.id, (d) => {
+        const rows = d.rows.slice()
+        const [r] = rows.splice(ref.index, 1)
+        rows.splice(a.index, 0, r!)
+        return { ...d, rows }
+      })
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'set_row_color',
+    'Set a row\'s color (hex or CSS name), or pass null / "default" to restore the theme color.',
+    { row: rowArg, color: z.string().nullable().describe('"#d94f4f", "teal", or null for default.') },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      const color = a.color === null || a.color === 'default' ? null : checkColor(a.color)
+      return { doc: updateRow(doc, ref.id, { color }) }
+    },
+  ),
+  defineOp(
+    'set_bus_radix',
+    'Set how a bus row displays numeric values: hex, dec, bin, or none (show text as typed). Existing numeric values are reformatted.',
+    { row: rowArg, radix: z.enum(['hex', 'dec', 'bin', 'none']) },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a bit row. set_bus_radix only works on buses; use set_row_kind first.`)
+      return { doc: setBusRadix(doc, ref.id, a.radix === 'none' ? null : a.radix) }
+    },
+  ),
+  defineOp(
+    'set_bus_width',
+    'Set a bus row\'s width in bits (display only: shown as [N-1:0]).',
+    { row: rowArg, width: z.number().int().min(1).max(256) },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a bit row; only buses have a width.`)
+      return { doc: updateRow(doc, ref.id, { width: a.width }) }
+    },
+  ),
+  defineOp(
+    'set_row_kind',
+    'Convert a row between "bit" and "bus". Bus to bit maps non-zero values to 1.',
+    { row: rowArg, kind: z.enum(['bit', 'bus']) },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      return { doc: setRowKind(doc, ref.id, a.kind) }
+    },
+  ),
+  defineOp(
+    'set_wave',
+    'Write a waveform into a row starting at from_cycle using the wave DSL. Only the cells the string covers change. Example: row "req", from_cycle 2, wave "1100".',
+    { row: rowArg, from_cycle: cycleNum('First cycle to write (default 0).').optional(), wave: z.string().min(1).describe('Wave string: 0 1 x z . = p n (see waveformer://guide).'), values: valuesArg, unit: unitArg },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      const start = cycleToBoundary(a.from_cycle ?? 0, 'from_cycle')
+      const prev = start > 0 ? valueAt(ref.row, start - 1) : undefined
+      const parsed = parseWave(a.wave, { kind: ref.row.kind, values: a.values, unit: a.unit, prev })
+      const next = writeWave(doc, ref.id, start, parsed.slots, false)
+      return { doc: next, note: `Wrote ${plural(parsed.units, a.unit === 'half' ? 'half cycle' : 'cycle')} to "${ref.row.name}" from cycle ${start / 2}.` }
+    },
+  ),
+  defineOp(
+    'fill_range',
+    'Fill cycles [from_cycle, to_cycle) of one or more rows with a single value. Bit rows: 0 1 x z. Bus rows: x, z or any value text such as "A5".',
+    { rows: rowsArg, from_cycle: cycleNum('First cycle.'), to_cycle: cycleNum('End cycle (exclusive). Omit for the end of the diagram.').optional(), value: z.string().min(1).describe('Value to fill with.') },
+    (doc, a) => {
+      let next = doc
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(next, name)
+        const [s0, s1] = slotRange(next, ref.domain, a.from_cycle, a.to_cycle)
+        let v: Value = a.value
+        if (ref.row.kind === 'bit') {
+          checkBitValue(v)
+          v = v.toLowerCase()
+        } else if (v.toLowerCase() === 'x' || v.toLowerCase() === 'z') v = v.toLowerCase()
+        else v = normalizeForRow(v, ref.row)
+        next = setRange(next, ref.id, s0, s1, v)
+      }
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'invert_range',
+    'Invert (swap 0 and 1) cycles [from_cycle, to_cycle) of bit rows. x, z and buses are left alone.',
+    { rows: rowsArg, from_cycle: cycleNum('First cycle.'), to_cycle: cycleNum('End cycle (exclusive). Omit for the end.').optional() },
+    (doc, a) => {
+      let next = doc
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(next, name)
+        if (ref.row.kind !== 'bit') throw new ToolError(`"${ref.row.name}" is a bus; invert_range only works on bit rows.`)
+        const [s0, s1] = slotRange(next, ref.domain, a.from_cycle, a.to_cycle)
+        next = invertSelection(next, { domainId: ref.domain.id, r0: ref.index, r1: ref.index, s0, s1 })
+      }
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'copy_range',
+    'Copy cycles [from_cycle, to_cycle) of rows (all in one domain) into the server clipboard for paste_range. Does not change the diagram.',
+    { rows: rowsArg, from_cycle: cycleNum('First cycle.'), to_cycle: cycleNum('End cycle (exclusive).') },
+    (doc, a, ctx) => {
+      const clipRows: Clip['rows'] = []
+      let width = 0
+      let domainId = ''
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(doc, name)
+        if (domainId && domainId !== ref.domain.id) throw new ToolError('copy_range rows must all belong to the same domain.')
+        domainId = ref.domain.id
+        const [s0, s1] = slotRange(doc, ref.domain, a.from_cycle, a.to_cycle)
+        const clip = copySelection(doc, { domainId, r0: ref.index, r1: ref.index, s0, s1 })
+        if (!clip) throw new ToolError(`Cannot copy from "${name}".`)
+        width = clip.width
+        clipRows.push(...clip.rows)
+      }
+      ctx.clipboard = { width, rows: clipRows }
+      return { doc, note: `Copied ${plural(clipRows.length, 'row')} x ${width / 2} cycles to the clipboard.` }
+    },
+  ),
+  defineOp(
+    'paste_range',
+    'Paste the clipboard (from copy_range) with its first row landing on `row` at at_cycle. Extra clipboard rows go to the rows below, in the same domain. Parts past the end are cut off.',
+    { row: rowArg, at_cycle: cycleNum('Cycle where the pasted range starts.') },
+    (doc, a, ctx) => {
+      if (!ctx.clipboard) throw new ToolError('The clipboard is empty. Call copy_range first (in the same session or the same batch_edit).')
+      const ref = resolveSignalRow(doc, a.row)
+      const slot = cycleToBoundary(a.at_cycle, 'at_cycle')
+      const r = pasteClip(doc, ref.domain.id, ref.index, slot, ctx.clipboard)
+      if (!r.sel) throw new ToolError(`Nothing could be pasted at "${a.row}" cycle ${a.at_cycle}; check it is inside the diagram.`)
+      return { doc: r.doc, note: `Pasted ${plural(r.sel.r1 - r.sel.r0 + 1, 'row')} x ${(r.sel.s1 - r.sel.s0) / 2} cycles at cycle ${a.at_cycle}.` }
+    },
+  ),
+  defineOp(
+    'insert_cycles',
+    'Insert empty cycles before at_cycle in a domain; each new cycle holds the previous value. For the base (first) domain the diagram gets longer and later arrows/markers shift right.',
+    { domain: domainArg, at_cycle: z.number().int().min(0).describe('Insert before this cycle (0..cycle count).'), count: z.number().int().min(1).max(64).optional().describe('Number of cycles (default 1).') },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const count = a.count ?? 1
+      let next = doc
+      for (let i = 0; i < count; i += 1) {
+        const before = next
+        next = insertCycle(next, domain.id, a.at_cycle)
+        if (next === before) throw new ToolError(`Cannot insert more cycles: the diagram is at the maximum of ${MAX_CYCLES} cycles.`)
+      }
+      return { doc: next, note: `Inserted ${plural(count, 'cycle')} at cycle ${a.at_cycle} in "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'delete_cycles',
+    'Delete cycles from a domain starting at at_cycle. Arrows attached inside the deleted cycles are removed; later ones shift left.',
+    { domain: domainArg, at_cycle: z.number().int().min(0).describe('First cycle to delete.'), count: z.number().int().min(1).max(512).optional().describe('Number of cycles (default 1).') },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const count = a.count ?? 1
+      const total = Math.ceil(slotCount(doc, domain) / 2)
+      if (a.at_cycle + count > total) throw new ToolError(`Cannot delete cycles ${a.at_cycle}..${a.at_cycle + count - 1}: domain "${domain.name}" has ${total} cycles (0..${total - 1}).`)
+      if (count >= total) throw new ToolError('Cannot delete every cycle; at least one must remain.')
+      let next = doc
+      for (let i = 0; i < count; i += 1) next = deleteCycle(next, domain.id, a.at_cycle)
+      return { doc: next, note: `Deleted ${plural(count, 'cycle')} from "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'set_cycles',
+    `Set the diagram length in cycles of the base (first) domain (${MIN_CYCLES}..${MAX_CYCLES}). Rows continue their last value when longer; shortening cuts values, and arrows or markers past the end are removed.`,
+    { cycles: z.number().int().min(MIN_CYCLES).max(MAX_CYCLES) },
+    (doc, a) => withPrune({ ...doc, cycles: a.cycles }, `Diagram is now ${a.cycles} cycles.`),
+  ),
+  defineOp(
+    'add_arrow',
+    'Add a causality arrow between two edges, e.g. req rising -> ack rising. Endpoints are {row, cycle}; use row "clock:clk" to attach to a clock edge. The arrow points from `from` to `to`.',
+    { from: endpoint, to: endpoint, label: z.string().max(60).optional().describe('Text drawn on the arrow, e.g. "t_setup".'), style: z.enum(['curve', 'straight']).optional().describe('Default "curve".') },
+    (doc, a) => {
+      const from = resolveAnchor(doc, a.from, 'from')
+      const to = resolveAnchor(doc, a.to, 'to')
+      if (from.rowId === to.rowId && from.b === to.b) throw new ToolError('The arrow starts and ends at the same edge. Pick two different edges.')
+      if (doc.arrows.some((x) => x.from.rowId === from.rowId && x.from.b === from.b && x.to.rowId === to.rowId && x.to.b === to.b)) {
+        throw new ToolError('An identical arrow already exists. Use update_arrow to change its label or style.')
+      }
+      const warns: string[] = []
+      for (const [end, what] of [[a.from, 'from'], [a.to, 'to']] as const) {
+        const ref: RowRef = resolveRow(doc, end.row, { allowClock: true })
+        if (ref.type === 'row') {
+          const b = cycleToBoundary(end.cycle)
+          const n = slotCount(doc, ref.domain)
+          const values = rowValues(ref.row, n)
+          if (b > 0 && b < n && values[b] === values[b - 1]) warns.push(`${what}: "${ref.row.name}" has no edge at cycle ${end.cycle}; the arrow still attaches there`)
+        }
+      }
+      const added = addArrow(doc, from, to)
+      const patched = updateArrow(added.doc, added.arrowId, { label: a.label ?? '', shape: a.style ?? 'curve' })
+      return { doc: patched, note: [`Added arrow #${patched.arrows.length}.`, ...warns].join(' ') }
+    },
+  ),
+  defineOp(
+    'update_arrow',
+    'Change an arrow\'s label and/or style. Identify it by id or "#n" (see describe_diagram).',
+    { arrow: z.string().min(1).describe('Arrow id or "#n".'), label: z.string().max(60).optional(), style: z.enum(['curve', 'straight']).optional() },
+    (doc, a) => {
+      const arrow = resolveArrow(doc, a.arrow)
+      return { doc: updateArrow(doc, arrow.id, { ...(a.label !== undefined ? { label: a.label } : {}), ...(a.style ? { shape: a.style } : {}) }) }
+    },
+  ),
+  defineOp('remove_arrow', 'Remove an arrow by id or "#n".', { arrow: z.string().min(1).describe('Arrow id or "#n".') }, (doc, a) => {
+    const arrow = resolveArrow(doc, a.arrow)
+    return { doc: deleteArrow(doc, arrow.id) }
+  }),
+  defineOp(
+    'add_marker',
+    'Add a vertical time marker (A, B, ... up to 8). Two markers show the time between them. Give either time_ns or cycle (base-domain cycles).',
+    { time_ns: z.number().min(0).optional().describe('Position in nanoseconds from the start.'), cycle: cycleNum('Position in base-domain cycles (may be fractional).').optional() },
+    (doc, a) => {
+      if ((a.time_ns === undefined) === (a.cycle === undefined)) throw new ToolError('Pass exactly one of time_ns or cycle.')
+      const t = a.time_ns ?? a.cycle! * baseDomain(doc).period
+      if (t > duration(doc) + 1e-9) throw new ToolError(`Marker position ${t} ns is past the end of the diagram (${duration(doc)} ns).`)
+      const next = addMarker(doc, t)
+      if (next === doc) {
+        throw new ToolError(doc.markers.length >= 8 ? 'A diagram can have at most 8 markers. Remove one first.' : `There is already a marker at ${t} ns.`)
+      }
+      const m = next.markers[next.markers.length - 1]!
+      return { doc: next, note: `Added marker ${markerLabel(next, m.id)} at ${m.t} ns.` }
+    },
+  ),
+  defineOp('remove_marker', 'Remove a marker by letter ("A"), id or "#n".', { marker: z.string().min(1) }, (doc, a) => {
+    const m = resolveMarker(doc, a.marker)
+    return { doc: deleteMarker(doc, m.id) }
+  }),
+  defineOp('clear_markers', 'Remove all markers.', {}, (doc) => ({ doc: { ...doc, markers: [] } })),
+  defineOp(
+    'add_domain',
+    'Add a clock domain (a separate clock with its own rows). Defaults to twice the base period. Set async to draw a time grid instead of a clock.',
+    { name: z.string().min(1).optional().describe('Domain name, e.g. "clk_b".'), period_ns: z.number().positive().optional(), async: z.boolean().optional() },
+    (doc, a) => {
+      const name = checkName(a.name ?? `clk_${String.fromCharCode(97 + doc.domains.length)}`, 'name')
+      if (doc.domains.some((d) => d.name === name)) throw new ToolError(`A domain named "${name}" already exists.`)
+      const period = a.period_ns ?? baseDomain(doc).period * 2
+      const domain: Domain = { id: newId('d'), name, period, clock: a.async !== true, rows: [] }
+      return { doc: { ...doc, domains: [...doc.domains, domain] }, note: `Added domain "${name}" (${period} ns${a.async ? ', async' : ''}); it has no rows yet, add some with add_signal.` }
+    },
+  ),
+  defineOp('remove_domain', 'Remove a domain and all its rows (the last domain cannot be removed).', { domain: z.string().min(1) }, (doc, a) => {
+    const d = resolveDomain(doc, a.domain)
+    if (doc.domains.length <= 1) throw new ToolError('Cannot remove the only domain.')
+    return withPrune(deleteDomain(doc, d.id), `Removed domain "${d.name}".`)
+  }),
+  defineOp('rename_domain', 'Rename a domain.', { domain: z.string().min(1), new_name: z.string().min(1) }, (doc, a) => {
+    const d = resolveDomain(doc, a.domain)
+    const name = checkName(a.new_name, 'new_name')
+    if (doc.domains.some((x) => x.name === name && x.id !== d.id)) throw new ToolError(`A domain named "${name}" already exists.`)
+    return { doc: updateDomain(doc, d.id, { name }) }
+  }),
+  defineOp(
+    'set_domain_period',
+    'Set a domain\'s clock period in nanoseconds (for an async domain: the time grid spacing). Changing the base domain changes the total duration.',
+    { domain: domainArg, period_ns: z.number().positive().max(1e6) },
+    (doc, a) => {
+      const d = resolveDomain(doc, a.domain)
+      return withPrune(updateDomain(doc, d.id, { period: a.period_ns }), `Domain "${d.name}" period is now ${a.period_ns} ns.`)
+    },
+  ),
+  defineOp(
+    'set_domain_async',
+    'Make a domain async (no clock row, only a time grid) or clocked again. Arrows attached to its clock edges are removed when it becomes async.',
+    { domain: domainArg, async: z.boolean() },
+    (doc, a) => {
+      const d = resolveDomain(doc, a.domain)
+      return { doc: setDomainClock(doc, d.id, !a.async) }
+    },
+  ),
+]
+
+export const OP_BY_NAME = new Map(OPS.map((o) => [o.name, o]))
+
+/** Zod schema of one op as used inside batch_edit: {op: "<name>", ...args}. */
+export function batchOpSchema(): z.ZodType {
+  const variants = OPS.map((o) => z.object({ op: z.literal(o.name), ...o.shape }))
+  return z.discriminatedUnion('op', variants as unknown as [(typeof variants)[number], ...(typeof variants)[number][]])
+}
+
+export interface BatchResult {
+  doc: WaveDoc
+  notes: string[]
+}
+
+/** Apply ops in order. The first failure throws and nothing is returned (callers save only on success). */
+export function applyOps(doc: WaveDoc, ops: { op: string; [k: string]: unknown }[], ctx: OpContext): BatchResult {
+  let current = doc
+  const notes: string[] = []
+  ops.forEach((raw, i) => {
+    const def = OP_BY_NAME.get(raw.op)
+    const prefix = ops.length > 1 ? `ops[${i}] (${raw.op}): ` : ''
+    if (!def) {
+      throw new ToolError(`${prefix}unknown op "${raw.op}". Valid ops: ${OPS.map((o) => o.name).join(', ')}.`)
+    }
+    const { op: _op, ...args } = raw
+    const parsed = z.object(def.shape).safeParse(args)
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((x) => `${x.path.join('.') || '(args)'}: ${x.message}`).join('; ')
+      throw new ToolError(`${prefix}invalid arguments: ${issues}`)
+    }
+    try {
+      const r = def.apply(current, parsed.data, ctx)
+      current = r.doc
+      if (r.note) notes.push(ops.length > 1 ? `[${i}] ${r.note}` : r.note)
+    } catch (cause) {
+      if (cause instanceof ToolError) throw new ToolError(`${prefix}${cause.message}${ops.length > 1 ? ' (no changes were saved)' : ''}`)
+      throw cause
+    }
+  })
+  return { doc: current, notes }
+}

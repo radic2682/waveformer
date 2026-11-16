@@ -5,7 +5,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { type WaveDoc, hasClock } from '../core/model'
 import { CLOCK_H, type EdgeStyle, HEADER_H, layoutDoc } from '../core/geometry'
-import { ArrowsBody, EXPORT_PAL, MarkersBody, WaveBody, WaveDefs } from './WaveLayers'
+import { ArrowsBody, EXPORT_PAL, MarkersBody, type Pal, WaveBody, WaveDefs } from './WaveLayers'
 
 const FONT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
 const PAD = 12
@@ -19,15 +19,22 @@ function nameColumnWidth(doc: WaveDoc): number {
   return Math.max(70, Math.min(320, longest * 7.4 + 24))
 }
 
-function ExportDiagram({ doc, zoom, edgeStyle }: { doc: WaveDoc; zoom: number; edgeStyle: EdgeStyle }) {
-  const pal = EXPORT_PAL
+/** pal: 색 팔레트(기본은 밝은 내보내기 색). background: 배경색, null 이면 투명. */
+export interface SvgOptions {
+  pal?: Pal
+  background?: string | null
+}
+
+function ExportDiagram({ doc, zoom, edgeStyle, opts }: { doc: WaveDoc; zoom: number; edgeStyle: EdgeStyle; opts: SvgOptions }) {
+  const pal = opts.pal ?? EXPORT_PAL
+  const background = opts.background === undefined ? '#ffffff' : opts.background
   const layout = layoutDoc(doc, zoom, edgeStyle)
   const nameW = nameColumnWidth(doc)
   const width = PAD + nameW + layout.width + PAD
   const height = PAD + layout.height + PAD
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} fontFamily={FONT}>
-      <rect width={width} height={height} fill="#ffffff" />
+      {background && <rect width={width} height={height} fill={background} />}
       <WaveDefs pal={pal} prefix="wfx" />
       <g transform={`translate(${PAD} ${PAD})`}>
         {layout.items.map((it) => {
@@ -69,8 +76,8 @@ function ExportDiagram({ doc, zoom, edgeStyle }: { doc: WaveDoc; zoom: number; e
   )
 }
 
-export function buildSvg(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${renderToStaticMarkup(<ExportDiagram doc={doc} zoom={zoom} edgeStyle={edgeStyle} />)}`
+export function buildSvg(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, opts: SvgOptions = {}): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${renderToStaticMarkup(<ExportDiagram doc={doc} zoom={zoom} edgeStyle={edgeStyle} opts={opts} />)}`
 }
 
 export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, scale = 2): Promise<Blob> {

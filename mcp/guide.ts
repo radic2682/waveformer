@@ -1,0 +1,71 @@
+/** Text shown to the model: server instructions, the waveformer://guide resource, prompt bodies. */
+
+export const SERVER_INSTRUCTIONS = `Waveformer draws digital timing diagrams stored as WaveDrom-compatible WaveJSON files.
+Files are the state: every tool takes a file "path", reads it, and (for edits) writes it back atomically. Start with create_diagram or open_diagram, then use the edit tools (or batch_edit for many changes in one save), and call render to see the picture.
+Time is in cycles of a domain's clock; rows are addressed by name. Read waveformer://guide once for the wave string syntax.`
+
+export const GUIDE = `# Waveformer MCP guide
+
+## Model
+- A diagram is a file (.wavejson / .json). Every tool takes \`path\`. Relative paths start at the server's working directory.
+- A diagram has one or more **domains** (clock domains). Each domain has a period in ns and a list of **rows**: 1-bit signals, multi-bit buses, plus an automatic clock row (\`clock:<domain>\`) unless the domain is async.
+- The diagram length is \`cycles\` of the first (base) domain. Other domains cover the same time span with their own clock.
+- Cycle numbers are 0-based. Cycle 2 starts at the rising clock edge number 2. Half cycles are written 2.5.
+- Rows are named by their signal name ("req"). If two domains reuse a name, write "domain/name". Clock rows are "clock:<domain>".
+
+## Wave strings (set_wave, add_signal, add_bus, create_diagram)
+One character per time unit (a full cycle by default; pass unit "half" for half cycles):
+
+| char | meaning |
+|---|---|
+| 0 1 | low / high (bit rows) |
+| x | unknown (hatched) |
+| z | high impedance |
+| = | a new bus value, taken in order from \`values\` (bus rows) |
+| . | keep the previous unit's value |
+| p n | one clock pulse in this cycle: p = high then low, n = low then high (bit rows, cycle unit) |
+| space, _ | ignored, for grouping |
+
+Examples
+- \`"0011100"\` on a bit row: low 2 cycles, high 3, low 2.
+- \`"x==.=x"\` with \`values ["A5","3C","7F"]\` on a bus: unknown for 1 cycle, A5 for 1 cycle, 3C for 2 cycles ("=" opens a value, "." extends it), 7F for 1 cycle, then unknown.
+- \`"pppp"\` on a bit row draws a 4-cycle clock.
+- add_signal / add_bus / create_diagram: after the wave ends the last value holds to the end of the diagram. set_wave changes only the cells the string covers.
+- set_wave with from_cycle 4 and wave \`".1"\`: the "." continues the value that precedes cycle 4.
+
+describe_diagram prints rows in exactly this syntax, so you can read a row and write it back.
+
+## Typical flow
+1. create_diagram (path, cycles, domains with signals) or open_diagram.
+2. set_wave / add_signal / add_bus / fill_range ... to draw. Use batch_edit to do many in one save.
+3. add_arrow for causality (req rising -> ack rising), add_marker for timing measurements.
+4. render (png or svg) to check the result visually.
+
+## Errors
+Tool errors say what is wrong and how to fix the call (unknown row names list the available rows, wave strings that run past the end say how many cycles exist).
+
+## Live sync with the app
+The server writes the file atomically (temp file + rename). Open the same file in the Waveformer app to see changes after reload.
+`
+
+export function drawProtocolPrompt(description: string, path: string, cycles?: number): string {
+  return `Draw a timing diagram with the Waveformer tools for the following protocol or behaviour:
+
+${description}
+
+Steps:
+1. Read the waveformer://guide resource if you have not already (wave string syntax).
+2. Plan the signals (clock, control bits, buses) and the cycle each event happens in. Use generic, descriptive signal names.
+3. Call create_diagram with path "${path}"${cycles ? ` and cycles ${cycles}` : ' and enough cycles to show the whole transaction plus a little idle time'}, giving each signal a wave string (use overwrite true only if the user asked to replace an existing file).
+4. Add causality arrows (add_arrow) between the edges that cause each other, with short labels, and markers (add_marker) where a time interval matters. Use batch_edit when making several edits.
+5. Call render with format "png" and look at the result. Fix anything that looks wrong (set_wave, move_row, set_cycles) and render again.
+6. Tell the user the file path and summarise what the diagram shows.`
+}
+
+export function explainDiagramPrompt(path: string): string {
+  return `Explain the timing diagram stored at "${path}".
+
+1. Call describe_diagram for the exact per-cycle values (and render with format "png" if a picture helps).
+2. Walk through the behaviour cycle by cycle: what each signal does, which events cause which (arrows), and what the markers measure.
+3. Point out anything that looks like a mistake or an ambiguity (unknown x values, missing handshake responses, glitches), and say what you would check next.`
+}
