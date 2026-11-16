@@ -1,0 +1,16 @@
+{
+  "signal": [
+    ["clk_a",
+      {"name":"clk_a","wave":"p...........","period":2},
+      {"name":"data_a","wave":"0...1.......","period":2,"node":"....a......."}
+    ],
+    ["clk_b",
+      {"name":"clk_b","wave":"p.......","period":3},
+      {"name":"sync1","wave":"0..x1...","period":3,"node":"...bc..."},
+      {"name":"sync2","wave":"0...1...","period":3,"node":"....d..."}
+    ]
+  ],
+  "edge": ["a~>b setup 위반","c->d 안정"],
+  "config": {"hscale":1},
+  "waveformer": {"version":3,"doc":{"version":3,"cycles":12,"domains":[{"id":"d31","name":"clk_a","period":10,"clock":true,"rows":[{"id":"r28","name":"data_a","kind":"bit","width":1,"color":"#3b82c4","values":["0","0","0","0","0","0","0","0","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1","1"]}]},{"id":"d32","name":"clk_b","period":15,"clock":true,"rows":[{"id":"r29","name":"sync1","kind":"bit","width":1,"color":"#d14b3c","values":["0","0","0","0","0","0","x","x","1","1","1","1","1","1","1","1"]},{"id":"r30","name":"sync2","kind":"bit","width":1,"color":"#3a9a5f","values":["0","0","0","0","0","0","0","0","1","1","1","1","1","1","1","1"]}]}],"arrows":[{"id":"a33","from":{"rowId":"r28","b":8},"to":{"rowId":"r29","b":6},"label":"setup 위반","shape":"curve"},{"id":"a34","from":{"rowId":"r29","b":8},"to":{"rowId":"r30","b":8},"label":"안정","shape":"straight"}],"markers":[]}}
+}

@@ -1,0 +1,11 @@
+{
+  "signal": [
+    ["i2c",
+      {"name":"scl","wave":"1.01010101010101010101010101010101010101.."},
+      {"name":"sda","wave":"101.0.1.0...........1.0.1.0...1.0.1.0...1."},
+      {"name":"phase","wave":"=.=...............=.=...............=.=...","data":["START","ADDR 0x50 W","ACK","DATA A5","ACK","STOP"]}
+    ]
+  ],
+  "config": {"hscale":1},
+  "waveformer": {"version":3,"doc":{"version":3,"cycles":21,"domains":[{"id":"d11","name":"i2c","period":10,"clock":false,"rows":[{"id":"r8","name":"scl","kind":"bit","width":1,"color":"#14949a","values":["1","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","1","1"]},{"id":"r9","name":"sda","kind":"bit","width":1,"color":"#3b82c4","values":["1","0","1","1","0","0","1","1","0","0","0","0","0","0","0","0","0","0","0","0","1","1","0","0","1","1","0","0","0","0","1","1","0","0","1","1","0","0","0","0","1","1"]},{"id":"r10","name":"phase","kind":"bus","width":8,"color":"#7a8794","values":["START","START","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ADDR 0x50 W","ACK","ACK","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","ACK","ACK","STOP","STOP","STOP","STOP"]}]}],"arrows":[],"markers":[]}}
+}

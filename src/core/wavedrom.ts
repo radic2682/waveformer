@@ -10,6 +10,7 @@ import JSON5 from 'json5'
 import {
   type Anchor,
   type Arrow,
+  type Dimension,
   type Domain,
   type SignalRow,
   type Value,
@@ -20,11 +21,14 @@ import {
   hasClock,
   isClockRowId,
   newId,
+  type RowGroup,
   rowValues,
   slotCount,
   transitions,
   trimDoc,
 } from './model'
+import { MAX_GROUP_DEPTH, nestByGroups, repairGroups } from './groups'
+import { dimText, dimsOf } from './annotations'
 
 type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number }
 type WaveItem = WaveSignal | Record<string, never> | WaveGroup
@@ -81,7 +85,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
   const nodeNames = new Map<string, string>()
   const keyOf = (a: Anchor) => `${a.rowId}@${a.b}`
   let next = 0
-  for (const a of trimmed.arrows) {
+  for (const a of [...trimmed.arrows, ...dimsOf(trimmed)]) {
     for (const end of [a.from, a.to]) {
       const k = keyOf(end)
       if (!nodeNames.has(k) && next < NODE_CHARS.length) nodeNames.set(k, NODE_CHARS[next++]!)
@@ -137,7 +141,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
       if (node) sig.node = node
       return sig
     })
-    return (hasClock(d) ? [d.name, clock, ...rows] : [d.name, ...rows]) as WaveGroup
+    return (hasClock(d) ? [d.name, clock, ...nestByGroups(d, rows)] : [d.name, ...nestByGroups(d, rows)]) as WaveGroup
   })
 
   const edge = trimmed.arrows.flatMap((a) => {
@@ -147,6 +151,14 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
     const op = a.shape === 'curve' ? '~>' : '->'
     return [`${p}${op}${q}${a.label ? ` ${a.label}` : ''}`]
   })
+  // 시간 치수는 WaveDrom 의 양방향 화살표로 내보낸다
+  for (const dim of dimsOf(trimmed)) {
+    const p = nodeNames.get(keyOf(dim.from))
+    const q = nodeNames.get(keyOf(dim.to))
+    if (!p || !q) continue
+    const text = dimText(trimmed, dim)
+    edge.push(`${p}<->${q}${text ? ` ${text}` : ''}`)
+  }
 
   const out: WaveJson = { signal }
   if (edge.length) out.edge = edge
@@ -228,6 +240,11 @@ function carryColors(from: WaveDoc, to: WaveDoc): void {
   for (const d of to.domains) {
     const old = from.domains.find((o) => o.name === d.name)
     if (old) d.period = old.period
+    const oldGroups = old?.groups ?? []
+    for (const g of d.groups ?? []) {
+      const og = oldGroups.find((x) => x.name === g.name)
+      if (og) g.collapsed = og.collapsed
+    }
     for (const r of d.rows) {
       const o = byName.get(r.name)
       if (o) {
@@ -245,9 +262,11 @@ interface RawSig {
   node: string
   period: number
   phase: number
+  /** 속한 가장 안쪽 그룹의 id */
+  group: string | null
 }
 
-function asSig(item: unknown): RawSig | null {
+function asSig(item: unknown, group: string | null = null): RawSig | null {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return null
   const o = item as Record<string, unknown>
   if (typeof o.wave !== 'string') return null
@@ -259,38 +278,56 @@ function asSig(item: unknown): RawSig | null {
     node: typeof o.node === 'string' ? o.node : '',
     period: typeof o.period === 'number' && o.period > 0 ? o.period : 1,
     phase: typeof o.phase === 'number' ? o.phase : 0,
+    group,
   }
 }
 
 interface RawGroup {
   name: string
   sigs: RawSig[]
+  groups: RowGroup[]
 }
 
-/** 맨 위 묶음 하나 = 클럭 도메인 하나. 안쪽 묶음은 펼친다. 묶이지 않은 신호는 기본 도메인으로. */
-function collectGroups(signal: unknown[]): RawGroup[] {
-  const loose: RawSig[] = []
-  const groups: RawGroup[] = []
-  const flatten = (items: unknown[], into: RawSig[]) => {
-    for (const it of items) {
-      if (Array.isArray(it)) flatten(it.slice(1), into)
-      else {
-        const s = asSig(it)
-        if (s) into.push(s)
+/** 배열 안의 신호를 모은다. 안쪽 배열은 그룹이 된다(두 단계까지, 더 깊으면 바깥 그룹에 합친다). */
+function flattenInto(items: unknown[], into: RawGroup, parent: string | null, depth: number): void {
+  for (const it of items) {
+    if (Array.isArray(it)) {
+      let gid = parent
+      if (depth < MAX_GROUP_DEPTH) {
+        gid = newId('g')
+        into.groups.push({ id: gid, name: typeof it[0] === 'string' ? it[0].trim() : '', collapsed: false, parent })
       }
+      flattenInto(it.slice(1), into, gid, depth + 1)
+    } else {
+      const s = asSig(it, parent)
+      if (s) into.sigs.push(s)
     }
   }
+}
+
+const hasDirectClock = (items: unknown[]) => items.some((x) => !Array.isArray(x) && !!asSig(x) && isClockWave(asSig(x)!.wave))
+
+/**
+ * 맨 위 배열 하나 = 클럭 도메인 하나(클럭 신호가 직접 들어 있거나, 맨 위가 전부 배열일 때).
+ * 그 밖의 배열은 묶이지 않은 신호가 있는 기본 도메인 안의 그룹이 된다. 안쪽 배열은 언제나 그룹이다.
+ */
+function collectGroups(signal: unknown[]): RawGroup[] {
+  const loose: RawGroup = { name: '', sigs: [], groups: [] }
+  const groups: RawGroup[] = []
+  const allArrays = signal.length > 0 && signal.every((x) => Array.isArray(x))
   for (const it of signal) {
     if (Array.isArray(it)) {
-      const g: RawGroup = { name: typeof it[0] === 'string' ? it[0] : '', sigs: [] }
-      flatten(it.slice(1), g.sigs)
-      if (g.sigs.length) groups.push(g)
+      if (allArrays || hasDirectClock(it.slice(1))) {
+        const g: RawGroup = { name: typeof it[0] === 'string' ? it[0] : '', sigs: [], groups: [] }
+        flattenInto(it.slice(1), g, null, 0)
+        if (g.sigs.length) groups.push(g)
+      } else flattenInto([it], loose, null, 0)
     } else {
       const s = asSig(it)
-      if (s) loose.push(s)
+      if (s) loose.sigs.push(s)
     }
   }
-  if (loose.length) groups.unshift({ name: '', sigs: loose })
+  if (loose.sigs.length) groups.unshift(loose)
   return groups
 }
 
@@ -339,6 +376,7 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   const domains: Domain[] = []
   const nodeAt = new Map<string, Anchor>()
   let maxTime = 0
+  let unnamed = 0
 
   groups.forEach((g, gi) => {
     const clockIdx = g.sigs.findIndex((s) => isClockWave(s.wave))
@@ -351,6 +389,7 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
       // 클럭 신호가 없는 묶음은 async 로 본다
       clock: clock !== null,
       rows: [],
+      ...(g.groups.length ? { groups: g.groups.map((x) => ({ ...x, name: x.name || `그룹${++unnamed}` })) } : {}),
     }
     const slotNs = periodNs / 2
 
@@ -382,12 +421,14 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
         width: bus ? 8 : 1,
         color: null,
         values: bus ? values.map((v) => (v === ' ' ? 'x' : v)) : values.map((v) => (v === '0' || v === '1' || v === 'z' ? v : 'x')),
+        ...(s.group ? { group: s.group } : {}),
       })
     })
-    domains.push(domain)
+    domains.push(repairGroups(domain))
   })
 
   const arrows: Arrow[] = []
+  const dims: Dimension[] = []
   for (const e of edges) {
     if (typeof e !== 'string') continue
     const m = /^\s*([^\s~\-<>|+])\s*([~\-<>|+]+)\s*([^\s~\-<>|+])\s*(.*)$/.exec(e)
@@ -395,9 +436,15 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
     const from = nodeAt.get(m[1]!)
     const to = nodeAt.get(m[3]!)
     if (!from || !to) continue
+    // <-> 는 두 전이 사이의 시간 치수로 읽는다. 글자는 쓰인 그대로 둔다.
+    if (m[2] === '<->') {
+      const text = m[4]!.trim()
+      dims.push({ id: newId('n'), from, to, name: '', override: text || null, side: 'above' })
+      continue
+    }
     arrows.push({ id: newId('a'), from, to, label: m[4]!.trim(), shape: m[2]!.includes('~') ? 'curve' : 'straight' })
   }
 
   const base = domains[0]!
-  return { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [] }
+  return { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
 }

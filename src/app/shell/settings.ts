@@ -1,14 +1,18 @@
 /** 앱 설정. 이 컴퓨터(localStorage)에 기억한다. 테마·전이 모양은 core/theme.ts 의 키를 그대로 쓴다. */
-import { MAX_CYCLES, MIN_CYCLES, type WaveDoc, createDoc, setCycles, updateDomain } from '../../core/model'
+import { useSyncExternalStore } from 'react'
+import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_DEFAULT, type WaveDoc, clampNameWidth, createDoc, setCycles, setNameWidth, updateDomain } from '../../core/model'
+import { ROW_HEIGHTS, type RowDensity } from '../../core/geometry'
 
 export interface DocDefaults {
   cycles: number
   /** 기준 클럭 주기(ns) */
   period: number
+  /** 이름 열 너비(px) */
+  nameWidth: number
 }
 
 const KEY = 'waveformer.defaults'
-export const FALLBACK_DEFAULTS: DocDefaults = { cycles: 24, period: 10 }
+export const FALLBACK_DEFAULTS: DocDefaults = { cycles: 24, period: 10, nameWidth: NAME_WIDTH_DEFAULT }
 export const PERIOD_MIN = 0.1
 export const PERIOD_MAX = 100000
 
@@ -24,7 +28,8 @@ export function loadDefaults(): DocDefaults {
       typeof o.period === 'number' && Number.isFinite(o.period) && o.period >= PERIOD_MIN && o.period <= PERIOD_MAX
         ? o.period
         : FALLBACK_DEFAULTS.period
-    return { cycles, period }
+    const nameWidth = typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth) ? clampNameWidth(o.nameWidth) : FALLBACK_DEFAULTS.nameWidth
+    return { cycles, period, nameWidth }
   } catch {
     return { ...FALLBACK_DEFAULTS }
   }
@@ -41,5 +46,39 @@ export function createDocWithDefaults(d: DocDefaults = loadDefaults()): WaveDoc 
   const doc = createDoc()
   const base = doc.domains[0]
   const withPeriod = base ? updateDomain(doc, base.id, { period: d.period }) : doc
-  return setCycles(withPeriod, d.cycles)
+  return setNameWidth(setCycles(withPeriod, d.cycles), d.nameWidth)
+}
+
+/* ── 행 높이 ── 화면 설정이라 문서에 저장하지 않는다. 바뀌면 보고 있는 화면이 바로 따라온다. */
+const DENSITY_KEY = 'waveformer.rowDensity'
+const densityListeners = new Set<() => void>()
+
+export function loadRowDensity(): RowDensity {
+  try {
+    const v = localStorage.getItem(DENSITY_KEY)
+    return v === 'compact' || v === 'roomy' ? v : 'normal'
+  } catch {
+    return 'normal'
+  }
+}
+
+export function saveRowDensity(d: RowDensity): void {
+  try {
+    localStorage.setItem(DENSITY_KEY, d)
+  } catch {}
+  densityListeners.forEach((fn) => fn())
+}
+
+function subscribeDensity(fn: () => void): () => void {
+  densityListeners.add(fn)
+  return () => densityListeners.delete(fn)
+}
+
+export function useRowDensity(): RowDensity {
+  return useSyncExternalStore(subscribeDensity, loadRowDensity, () => 'normal')
+}
+
+/** 설정한 행 높이(px) */
+export function useRowHeight(): number {
+  return ROW_HEIGHTS[useRowDensity()]
 }

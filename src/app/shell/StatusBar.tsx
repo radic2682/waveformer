@@ -65,6 +65,8 @@ export function StatusBar({
   arrows,
   onArrows,
   markers,
+  update,
+  onUpdate,
 }: {
   tool: Tool
   onToggleTool: () => void
@@ -79,6 +81,9 @@ export function StatusBar({
   arrows: number
   onArrows: () => void
   markers: string | null
+  /** 새 버전이 있으면 그 버전. 없으면 칩을 그리지 않는다. */
+  update?: string | null
+  onUpdate?: () => void
 }) {
   return (
     <footer className="statusbar">
@@ -95,6 +100,12 @@ export function StatusBar({
       </button>
       <span className="status-sep" />
       <span className="status-meta">
+        {update && (
+          <button type="button" className="status-chip update" title="새 버전을 설치합니다." onClick={onUpdate}>
+            <span className="status-dot update-dot" />
+            새 버전 {update}
+          </button>
+        )}
         {draftAt !== null && (
           <span className="status-chip" title="이 컴퓨터에 임시 저장했습니다.">
             <span className="status-dot" />

@@ -55,3 +55,91 @@ export function saveDraft(draft: Omit<Draft, 'at'>, store: DraftStorage | undefi
     return null
   }
 }
+
+/* ── 탭 세션 ─────────────────────────────────────────────────────────── */
+
+/** 다시 열 때 되살리는 탭 하나. 되돌리기 기록은 남기지 않는다. */
+export interface SessionTab {
+  id: string
+  doc: WaveDoc
+  file: { path: string | null; name: string }
+  /** 파일에 저장하지 않은 변경이 있었는가 */
+  dirty: boolean
+  zoom: number | null
+}
+
+export interface Session {
+  tabs: SessionTab[]
+  /** 열려 있던 탭. 탭이 하나도 없으면 null */
+  activeId: string | null
+  at: number
+}
+
+const SESSION_KEY = 'waveformer.session.v1'
+export const MAX_SESSION_TABS = 24
+
+export function serializeSession(s: Omit<Session, 'at'>, at: number): string {
+  return JSON.stringify({ tabs: s.tabs, activeId: s.activeId, at })
+}
+
+function coerceFile(raw: unknown): { path: string | null; name: string } {
+  const f = raw as { path?: unknown; name?: unknown } | null | undefined
+  if (f && typeof f.name === 'string') return { path: typeof f.path === 'string' ? f.path : null, name: f.name }
+  return { path: null, name: '제목 없음' }
+}
+
+/** 깨진 탭은 건너뛰고, 아이디가 겹치면 뒤쪽을 버린다. 읽을 수 있는 탭이 없으면 빈 세션. */
+export function parseSession(raw: string | null): Session | null {
+  if (!raw) return null
+  try {
+    const o = JSON.parse(raw) as { tabs?: unknown; activeId?: unknown; at?: unknown }
+    if (!Array.isArray(o.tabs)) return null
+    const seen = new Set<string>()
+    const tabs: SessionTab[] = []
+    for (const t of o.tabs.slice(0, MAX_SESSION_TABS)) {
+      const r = t as Partial<SessionTab> | null
+      if (!r || typeof r.id !== 'string' || seen.has(r.id)) continue
+      const doc = coerceDoc(r.doc)
+      if (!doc) continue
+      seen.add(r.id)
+      tabs.push({
+        id: r.id,
+        doc,
+        file: coerceFile(r.file),
+        dirty: r.dirty === true,
+        zoom: typeof r.zoom === 'number' && Number.isFinite(r.zoom) && r.zoom > 0 ? r.zoom : null,
+      })
+    }
+    const activeId = typeof o.activeId === 'string' && seen.has(o.activeId) ? o.activeId : (tabs[0]?.id ?? null)
+    return { tabs, activeId, at: typeof o.at === 'number' ? o.at : 0 }
+  } catch {
+    return null
+  }
+}
+
+/** 저장된 세션. 예전 한 문서짜리 임시 저장본만 있으면 탭 하나로 바꿔 돌려준다. */
+export function loadSession(store: DraftStorage | undefined = storage()): Session | null {
+  if (!store) return null
+  try {
+    const session = parseSession(store.getItem(SESSION_KEY))
+    if (session) return session
+  } catch {
+    // 아래에서 예전 임시 저장본을 본다
+  }
+  const legacy = loadDraft(store)
+  if (!legacy) return null
+  const id = 'tab-restored'
+  return { tabs: [{ id, doc: legacy.doc, file: legacy.file, dirty: legacy.dirty, zoom: null }], activeId: id, at: legacy.at }
+}
+
+/** 성공하면 저장한 시각, 실패하면 null */
+export function saveSession(session: Omit<Session, 'at'>, store: DraftStorage | undefined = storage()): number | null {
+  if (!store) return null
+  try {
+    const at = Date.now()
+    store.setItem(SESSION_KEY, serializeSession(session, at))
+    return at
+  } catch {
+    return null
+  }
+}

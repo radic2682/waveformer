@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Dialog } from './Dialog'
-import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles } from './settings'
+import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles, saveRowDensity, useRowDensity } from './settings'
 import type { ThemePreference } from '../../core/theme'
-import type { EdgeStyle } from '../../core/geometry'
-import { MAX_CYCLES, MIN_CYCLES } from '../../core/model'
+import type { EdgeStyle, RowDensity } from '../../core/geometry'
+import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth } from '../../core/model'
 import { isDesktop } from '../../bridge/window'
+import { UpdateSettings, type UpdateSettingsProps } from './UpdateSettings'
 import pkg from '../../../package.json'
 
 export const REPO_URL = 'https://github.com/radic2682/waveformer'
@@ -90,6 +91,7 @@ export function SettingsDialog({
   defaults,
   onDefaults,
   onNotify,
+  updates,
   onClose,
 }: {
   theme: ThemePreference
@@ -99,12 +101,20 @@ export function SettingsDialog({
   defaults: DocDefaults
   onDefaults: (d: DocDefaults) => void
   onNotify: (msg: string) => void
+  /** 데스크톱에서만 넘긴다. 없으면 업데이트 구역을 숨긴다. */
+  updates?: UpdateSettingsProps
   onClose: () => void
 }) {
   const themes: [ThemePreference, string][] = [
     ['system', '시스템'],
     ['dark', '어둡게'],
     ['light', '밝게'],
+  ]
+  const density = useRowDensity()
+  const densities: [RowDensity, string][] = [
+    ['compact', '좁게'],
+    ['normal', '보통'],
+    ['roomy', '넓게'],
   ]
   return (
     <Dialog title="설정" width={480} onClose={onClose}>
@@ -155,6 +165,30 @@ export function SettingsDialog({
           </div>
         </Row>
       </section>
+      <section className="set-section">
+        <h3>행</h3>
+        <Row title="행 높이" desc="신호 행 하나의 높이입니다. 모든 문서에 적용됩니다.">
+          <div className="seg" role="group" aria-label="행 높이">
+            {densities.map(([v, label]) => (
+              <button key={v} type="button" className={density === v ? 'on' : ''} aria-pressed={density === v} onClick={() => saveRowDensity(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row title="이름 열 너비" desc="새 문서의 기본 너비입니다.">
+          <NumberField
+            value={defaults.nameWidth}
+            min={NAME_WIDTH_MIN}
+            max={NAME_WIDTH_MAX}
+            unit="px"
+            label="기본 이름 열 너비"
+            parse={clampNameWidth}
+            onCommit={(nameWidth) => onDefaults({ ...defaults, nameWidth })}
+          />
+        </Row>
+      </section>
+      {updates && <UpdateSettings {...updates} />}
       <section className="set-section">
         <h3>정보</h3>
         <div className="about">

@@ -7,7 +7,7 @@
  * - 화살표 끝점은 같이 밀린다. 지운 사이클 안에 있던 끝점의 화살표는 함께 지운다.
  */
 import {
-  type Arrow,
+  type Anchor,
   MAX_CYCLES,
   MIN_CYCLES,
   type WaveDoc,
@@ -19,11 +19,11 @@ import {
   valueAt,
 } from './model'
 
-function shiftArrows(arrows: Arrow[], rowIds: Set<string>, at: number, by: number, dead?: [number, number]): Arrow[] {
-  const out: Arrow[] = []
+function shiftArrows<T extends { from: Anchor; to: Anchor }>(arrows: T[], rowIds: Set<string>, at: number, by: number, dead?: [number, number]): T[] {
+  const out: T[] = []
   for (const a of arrows) {
     let drop = false
-    const move = (end: Arrow['from']) => {
+    const move = (end: Anchor) => {
       if (!rowIds.has(end.rowId)) return end
       if (dead && end.b >= dead[0] && end.b < dead[1]) {
         drop = true
@@ -65,6 +65,7 @@ export function insertCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])
   next = { ...next, arrows: shiftArrows(next.arrows, ids, s, 2) }
+  if (next.dims) next = { ...next, dims: shiftArrows(next.dims, ids, s, 2) }
   if (isBase) {
     const t0 = c * domain.period
     next = {
@@ -95,6 +96,7 @@ export function deleteCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])
   next = { ...next, arrows: shiftArrows(next.arrows, ids, s + 2, -2, [s, s + 2]) }
+  if (next.dims) next = { ...next, dims: shiftArrows(next.dims, ids, s + 2, -2, [s, s + 2]) }
   if (isBase) {
     const t0 = cycle * domain.period
     const t1 = t0 + domain.period

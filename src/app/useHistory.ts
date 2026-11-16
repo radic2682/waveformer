@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 
 const LIMIT = 300
 
-interface State<T> {
+export interface HistoryState<T> {
   past: T[]
   present: T
   future: T[]
@@ -15,8 +15,11 @@ interface State<T> {
  * 묶음 안의 apply 는 기록을 남기지 않고 현재 값만 바꾼다.
  */
 export function useHistory<T>(initial: T) {
-  const [state, setState] = useState<State<T>>({ past: [], present: initial, future: [] })
+  const [state, setState] = useState<HistoryState<T>>({ past: [], present: initial, future: [] })
   const inTxn = useRef(false)
+  // 탭을 바꿀 때 지금 기록을 통째로 꺼내 가기 위한 최신 값
+  const latest = useRef(state)
+  latest.current = state
 
   const apply = useCallback((fn: (doc: T) => T) => {
     const txn = inTxn.current
@@ -60,7 +63,19 @@ export function useHistory<T>(initial: T) {
     setState({ past: [], present: doc, future: [] })
   }, [])
 
+  /** 탭 전환용: 기록 전체를 꺼낸다 */
+  const getState = useCallback((): HistoryState<T> => latest.current, [])
+
+  /** 탭 전환용: 기록 전체를 되돌려 놓는다 */
+  const restore = useCallback((next: HistoryState<T>) => {
+    inTxn.current = false
+    latest.current = next
+    setState(next)
+  }, [])
+
   return {
+    getState,
+    restore,
     present: state.present,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,

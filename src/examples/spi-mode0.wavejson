@@ -1,0 +1,14 @@
+{
+  "signal": [
+    ["spi",
+      {"name":"cs_n","wave":"1.0...............1."},
+      {"name":"sclk","wave":"0..1010101010101010."},
+      {"name":"mosi","wave":"x.1.0.1.0...1.0.1.x."},
+      {"name":"miso","wave":"x.0...1.......0...x."},
+      {"name":"tx_byte","wave":"x.=...............x.","data":["A5"]},
+      {"name":"rx_byte","wave":"x.=...............x.","data":["3C"]}
+    ]
+  ],
+  "config": {"hscale":1},
+  "waveformer": {"version":3,"doc":{"version":3,"cycles":10,"domains":[{"id":"d7","name":"spi","period":10,"clock":false,"rows":[{"id":"r1","name":"cs_n","kind":"bit","width":1,"color":"#7a8794","values":["1","1","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","0","1","1"]},{"id":"r2","name":"sclk","kind":"bit","width":1,"color":"#14949a","values":["0","0","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","1","0","0"]},{"id":"r3","name":"mosi","kind":"bit","width":1,"color":"#3b82c4","values":["x","x","1","1","0","0","1","1","0","0","0","0","1","1","0","0","1","1","x","x"]},{"id":"r4","name":"miso","kind":"bit","width":1,"color":"#c27a12","values":["x","x","0","0","0","0","1","1","1","1","1","1","1","1","0","0","0","0","x","x"]},{"id":"r5","name":"tx_byte","kind":"bus","width":8,"color":"#3b82c4","values":["x","x","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","A5","x","x"]},{"id":"r6","name":"rx_byte","kind":"bus","width":8,"color":"#c27a12","values":["x","x","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","3C","x","x"]}]}],"arrows":[],"markers":[]}}
+}

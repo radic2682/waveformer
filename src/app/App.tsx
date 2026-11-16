@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -11,6 +12,7 @@ import {
   FolderOpen,
   Gear,
   Hand,
+  BracketsCurly,
   ImageSquare,
   LineSegment,
   MagnifyingGlassMinus,
@@ -25,6 +27,7 @@ import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
 import {
   type FileRef,
+  baseName,
   copyImageToClipboard,
   openWaveFile,
   readDroppedFile,
@@ -38,35 +41,68 @@ import { Dialog, UnsavedDialog, type UnsavedChoice } from './shell/Dialog'
 import { SettingsDialog } from './shell/SettingsDialog'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, saveDefaults } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, saveDefaults, useRowHeight } from './shell/settings'
+import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
 import { useHistory } from './useHistory'
 import { useWindowFit } from './useWindowFit'
-import { loadDraft, saveDraft } from '../core/draft'
+import { loadSession, saveSession } from '../core/draft'
+import { TabBar, type TabItem } from './tabs/TabBar'
+import { type TabState, type TabsAction, type TabsState, cycleTabId, findByPath, isDirty, isPristine, newTabId, tabsReducer } from './tabs/tabsState'
+import { StartView } from './start/StartView'
+import { type Example, loadExample } from '../examples'
+import { UpdateDialog } from './shell/UpdateDialog'
+import type { UpdateCheckState } from './shell/UpdateSettings'
+import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
+import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
+import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { WindowControls } from './WindowControls'
 import { Menu } from './Floating'
 import { buildPng, buildSvg } from './exportImage'
+import { ExportDialog } from './export/ExportDialog'
+import { loadExportOptions } from './export/options'
 import { type EdgeStyle, layoutDoc } from '../core/geometry'
 
 const UNTITLED: FileRef = { path: null, name: '제목 없음' }
 const DEFAULT_ZOOM = 48
 
-type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | null
+type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
 export function App() {
   // 임시 저장본이 있으면 그 상태로 시작한다(앱 재시작·화면 새로 고침 뒤에도 작업 유지)
+  // 지난번에 열어 둔 탭을 되살린다(앱 재시작·화면 새로 고침 뒤에도 작업 유지). 저장 안 한 변경이 있던 탭은
+  // "저장한 문서"를 다른 객체로 두어 ● 표시가 남게 한다.
   const [initial] = useState(() => {
-    const draft = loadDraft()
-    if (!draft) return { doc: createDocWithDefaults(), file: UNTITLED, dirty: false, restored: false }
-    return { doc: draft.doc, file: draft.file, dirty: draft.dirty, restored: draft.dirty }
+    const session = loadSession()
+    const tabs: TabState[] = (session?.tabs ?? []).map((t) => ({
+      id: t.id,
+      doc: t.doc,
+      saved: t.dirty ? createDocWithDefaults() : t.doc,
+      past: [],
+      future: [],
+      file: t.file,
+      zoom: t.zoom !== null ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, t.zoom)) : DEFAULT_ZOOM,
+      scroll: { left: 0, top: 0 },
+    }))
+    const active = tabs.find((t) => t.id === session?.activeId) ?? tabs[0] ?? null
+    return {
+      tabs: { tabs, activeId: active ? active.id : null } as TabsState,
+      active,
+      blank: createDocWithDefaults(),
+      restored: tabs.some((t) => isDirty(t)),
+    }
   })
-  const history = useHistory<WaveDoc>(initial.doc)
+  const history = useHistory<WaveDoc>(initial.active?.doc ?? initial.blank)
+  const historyRef = useRef(history)
+  historyRef.current = history
   const doc = history.present
-  // 저장 안 한 변경이 있던 임시본이면 "저장한 문서"를 다른 객체로 두어 ● 표시가 남게 한다
-  const [saved, setSaved] = useState<WaveDoc>(() => (initial.dirty ? createDocWithDefaults() : initial.doc))
-  const [file, setFile] = useState<FileRef>(initial.file)
+  const [saved, setSaved] = useState<WaveDoc>(initial.active?.saved ?? initial.blank)
+  const [file, setFile] = useState<FileRef>(initial.active?.file ?? UNTITLED)
+  const [tabsState, setTabsState] = useState<TabsState>(initial.tabs)
+  const tabsRef = useRef(tabsState)
+  const [startOpen, setStartOpen] = useState(false)
   const [draftAt, setDraftAt] = useState<number | null>(null)
   const [tool, setTool] = useState<Tool>('hand')
   const [grain, setGrain] = useState<Grain>('full')
@@ -75,10 +111,11 @@ export function App() {
     setEdgeStyleState(s)
     saveEdgeStyle(s)
   }
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM)
+  const [zoom, setZoom] = useState(initial.active?.zoom ?? DEFAULT_ZOOM)
   const [selectedArrow, setSelectedArrow] = useState<string | null>(null)
   const [themePref, setThemePref] = useState<ThemePreference>(loadThemePreference)
   const [defaults, setDefaultsState] = useState<DocDefaults>(loadDefaults)
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null)
   const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null)
   const [recentMenu, setRecentMenu] = useState<{ x: number; y: number } | null>(null)
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
@@ -94,9 +131,11 @@ export function App() {
   const vw = useViewportWidth()
   const compact = vw < 1200
   const narrow = vw < 1040
+  const rowH = useRowHeight()
+  const [sourceOpen, setSourceOpen] = useState(false)
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
-  const contentHeight = useMemo(() => layoutDoc(doc, zoom).height, [doc, zoom])
+  const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
   useWindowFit(contentHeight)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
@@ -106,17 +145,72 @@ export function App() {
     else root.dataset.theme = themePref
   }, [themePref])
 
+  const showStart = tabsState.tabs.length === 0 || startOpen
   useEffect(() => {
-    setWindowTitle(`${dirty ? '• ' : ''}${file.name} - Waveformer`)
-  }, [file.name, dirty])
+    setWindowTitle(tabsState.tabs.length === 0 ? 'Waveformer' : `${dirty ? '• ' : ''}${file.name} - Waveformer`)
+  }, [file.name, dirty, tabsState.tabs.length])
+
+  /* ── 탭과 임시 저장 ── 지금 편집 중인 탭의 살아 있는 상태는 여기(history·saved·file·zoom)에 있고,
+     다른 탭은 tabsState 에 통째로 맡겨 둔다. 탭을 바꿀 때 서로 맞바꾼다. */
+  const liveRef = useRef({ saved, file, zoom, dirty })
+  liveRef.current = { saved, file, zoom, dirty }
+  const pendingScroll = useRef<{ left: number; top: number } | null>(null)
+
+  const commitTabs = useCallback((action: TabsAction): TabsState => {
+    const next = tabsReducer(tabsRef.current, action)
+    tabsRef.current = next
+    setTabsState(next)
+    return next
+  }, [])
+
+  /** 지금 탭의 살아 있는 상태를 탭 목록에 적어 둔다 */
+  const stashActive = useCallback(() => {
+    const id = tabsRef.current.activeId
+    if (!id) return
+    const h = historyRef.current.getState()
+    const l = liveRef.current
+    const sc = document.querySelector<HTMLElement>('.wave-scroll')
+    commitTabs({
+      type: 'update',
+      id,
+      patch: { doc: h.present, past: h.past, future: h.future, saved: l.saved, file: l.file, zoom: l.zoom, scroll: { left: sc?.scrollLeft ?? 0, top: sc?.scrollTop ?? 0 } },
+    })
+  }, [commitTabs])
+
+  const saveSessionNow = useCallback((): number | null => {
+    const h = historyRef.current.getState()
+    const l = liveRef.current
+    const { tabs, activeId } = tabsRef.current
+    return saveSession({
+      tabs: tabs.map((t) => {
+        const live = t.id === activeId
+        const d = live ? h.present : t.doc
+        const sv = live ? l.saved : t.saved
+        return { id: t.id, doc: d, file: live ? l.file : t.file, dirty: d !== sv, zoom: live ? l.zoom : t.zoom }
+      }),
+      activeId,
+    })
+  }, [])
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      const at = saveDraft({ doc, file, dirty })
+      const at = saveSessionNow()
       if (at) setDraftAt(at)
     }, 400)
     return () => window.clearTimeout(t)
-  }, [doc, file, dirty])
+  }, [doc, file, dirty, zoom, tabsState, saveSessionNow])
+
+  // 탭을 바꾼 뒤 그 탭의 스크롤 위치를 되돌린다
+  useLayoutEffect(() => {
+    const p = pendingScroll.current
+    if (!p) return
+    pendingScroll.current = null
+    const el = document.querySelector<HTMLElement>('.wave-scroll')
+    if (el) {
+      el.scrollLeft = p.left
+      el.scrollTop = p.top
+    }
+  }, [tabsState.activeId, showStart])
 
   const flash = useCallback((msg: string) => {
     setToast(msg)
@@ -157,20 +251,110 @@ export function App() {
     return saveRef.current(false)
   }, [askUnsaved])
 
-  const load = useCallback(
-    (next: WaveDoc, ref: FileRef) => {
-      history.reset(next)
-      setSaved(next)
-      setFile(ref)
-      setSelectedArrow(null)
+  /** 탭의 상태를 화면(살아 있는 상태)으로 올린다 */
+  const loadLive = useCallback((tab: TabState) => {
+    historyRef.current.restore({ past: tab.past, present: tab.doc, future: tab.future })
+    setSaved(tab.saved)
+    setFile(tab.file)
+    setZoom(tab.zoom)
+    setSelectedArrow(null)
+    setStartOpen(false)
+    pendingScroll.current = tab.scroll
+  }, [])
+
+  const resetLive = useCallback(() => {
+    const blank = createDocWithDefaults()
+    historyRef.current.restore({ past: [], present: blank, future: [] })
+    setSaved(blank)
+    setFile(UNTITLED)
+    setSelectedArrow(null)
+    pendingScroll.current = null
+  }, [])
+
+  /** sync 면 화면까지 바로 그려서, 이어지는 저장 확인이 새 탭의 상태를 본다 */
+  const switchTo = useCallback(
+    (id: string, sync = false) => {
+      if (id === tabsRef.current.activeId) {
+        setStartOpen(false)
+        return
+      }
+      const target = tabsRef.current.tabs.find((t) => t.id === id)
+      if (!target) return
+      const run = () => {
+        stashActive()
+        commitTabs({ type: 'focus', id })
+        loadLive(target)
+      }
+      if (sync) flushSync(run)
+      else run()
     },
-    [history],
+    [stashActive, commitTabs, loadLive],
+  )
+
+  /** 문서를 새 탭에 연다. 같은 파일이 이미 열려 있으면 그 탭으로 간다. */
+  const openInTab = useCallback(
+    (next: WaveDoc, ref: FileRef, opts: { replacePristine?: boolean } = {}) => {
+      stashActive()
+      const existing = ref.path ? findByPath(tabsRef.current.tabs, ref.path) : undefined
+      if (existing) {
+        switchTo(existing.id)
+        return
+      }
+      const active = tabsRef.current.tabs.find((t) => t.id === tabsRef.current.activeId)
+      const tab: TabState = { id: newTabId(), doc: next, saved: next, past: [], future: [], file: ref, zoom: DEFAULT_ZOOM, scroll: { left: 0, top: 0 } }
+      // 손대지 않은 빈 새 탭은 쌓지 않고 바꿔 쓴다
+      commitTabs({ type: 'open', tab, replaceId: opts.replacePristine && active && isPristine(active) ? active.id : undefined })
+      loadLive(tab)
+    },
+    [stashActive, switchTo, commitTabs, loadLive],
   )
 
   const newDoc = useCallback(async () => {
-    if (!(await okToDiscard())) return
-    load(createDocWithDefaults(), UNTITLED)
-  }, [okToDiscard, load])
+    openInTab(createDocWithDefaults(), UNTITLED)
+  }, [openInTab])
+
+  const openExample = useCallback(
+    (ex: Example) => {
+      try {
+        openInTab(loadExample(ex), { path: null, name: ex.title }, { replacePristine: true })
+      } catch (cause) {
+        void showError(`예제를 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      }
+    },
+    [openInTab],
+  )
+
+  /** 탭 하나를 닫는다. 저장 안 한 변경이 있으면 그 탭으로 가서 저장 여부를 묻는다. */
+  const closeTab = useCallback(
+    async (id: string) => {
+      stashActive()
+      const tab = tabsRef.current.tabs.find((t) => t.id === id)
+      if (!tab) return
+      if (isDirty(tab)) {
+        if (id !== tabsRef.current.activeId) switchTo(id, true)
+        if (!(await okToDiscard())) return
+        stashActive()
+      }
+      const before = tabsRef.current.activeId
+      const next = commitTabs({ type: 'close', id })
+      if (next.activeId === before) return
+      const to = next.tabs.find((t) => t.id === next.activeId)
+      if (to) loadLive(to)
+      else resetLive()
+    },
+    [stashActive, switchTo, okToDiscard, commitTabs, loadLive, resetLive],
+  )
+
+  /** 창을 닫기 전에 저장 안 한 탭을 하나씩 확인한다. 하나라도 취소하면 false */
+  const okToQuit = useCallback(async () => {
+    stashActive()
+    for (const t of tabsRef.current.tabs.filter((x) => isDirty(x))) {
+      if (t.id !== tabsRef.current.activeId) switchTo(t.id, true)
+      if (!(await okToDiscard())) return false
+      stashActive()
+    }
+    return true
+  }, [stashActive, switchTo, okToDiscard])
 
   const openOpened = useCallback(
     async (opened: { path: string | null; name: string; text: string }) => {
@@ -181,12 +365,55 @@ export function App() {
         await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
-      if (!(await okToDiscard())) return
-      load(next, { path: opened.path, name: opened.name })
+      openInTab(next, { path: opened.path, name: opened.name }, { replacePristine: true })
       setRecent(rememberRecent({ path: opened.path, name: opened.name }, opened.text))
     },
-    [okToDiscard, load],
+    [openInTab],
   )
+
+  /** VCD 열기. 가져오기는 VCD 쪽 구현이 붙을 자리다(경로가 없으면 파일 선택부터). */
+  const openVcdRef = useRef<(path?: string) => void>(() => flash('VCD 파일은 아직 열 수 없습니다.'))
+
+  /** 경로로 파일을 연다(시작 인자, 두 번째 실행, 끌어다 놓기) */
+  const openPath = useCallback(
+    async (path: string) => {
+      if (/\.vcd$/i.test(path)) {
+        openVcdRef.current(path)
+        return
+      }
+      if (!isWaveFileName(baseName(path))) {
+        await showError('.json, .json5, .wavejson, .vcd 파일만 열 수 있습니다.')
+        return
+      }
+      try {
+        await openOpened(await readWaveFile(path))
+      } catch (cause) {
+        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      }
+    },
+    [openOpened],
+  )
+  const openPathRef = useRef(openPath)
+  openPathRef.current = openPath
+
+  // 파일 연결: 파일을 눌러 앱을 켰을 때와, 떠 있는 앱에 다른 파일을 열었을 때
+  useEffect(() => {
+    const openAll = async (paths: string[]) => {
+      for (const p of paths) await openPathRef.current(p)
+    }
+    // 시작 인자는 한 번만 가져갈 수 있어 StrictMode 의 두 번째 실행에서는 비어 있다
+    void takeLaunchFiles().then(openAll, () => undefined)
+    let stop: (() => void) | undefined
+    let alive = true
+    void watchOpenFiles((paths) => void openAll(paths)).then((s) => {
+      if (alive) stop = s
+      else s()
+    })
+    return () => {
+      alive = false
+      stop?.()
+    }
+  }, [])
 
   const openDoc = useCallback(async () => {
     let opened: Awaited<ReturnType<typeof openWaveFile>>
@@ -266,7 +493,7 @@ export function App() {
     let alive = true
     void interceptWindowClose(
       async () => {
-        if (!(await okToDiscard())) throw new Error('cancelled')
+        if (!(await okToQuit())) throw new Error('cancelled')
       },
       () => undefined,
     ).then((s) => {
@@ -277,17 +504,20 @@ export function App() {
       alive = false
       stop?.()
     }
-  }, [okToDiscard])
+  }, [okToQuit])
 
   /* 파일을 창에 끌어다 놓아 열기 */
   const openDroppedRef = useRef<(f: File | string) => void>(() => undefined)
   openDroppedRef.current = (f) => {
-    const name = typeof f === 'string' ? (f.split(/[\\/]/).pop() ?? f) : f.name
-    if (!isWaveFileName(name)) {
+    if (typeof f === 'string') {
+      void openPathRef.current(f)
+      return
+    }
+    if (!isWaveFileName(f.name)) {
       void showError('.json, .json5, .wavejson 파일만 열 수 있습니다.')
       return
     }
-    void (typeof f === 'string' ? readWaveFile(f) : readDroppedFile(f)).then(openOpened, (cause) =>
+    void readDroppedFile(f).then(openOpened, (cause) =>
       showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`),
     )
   }
@@ -326,9 +556,60 @@ export function App() {
     }
   }, [])
 
+  /* ── 업데이트 확인 ── 데스크톱에서만, 시작하고 잠시 뒤 하루에 한 번 ── */
+  const [updatePrefs, setUpdatePrefs] = useState(loadUpdatePrefs)
+  const updatePrefsRef = useRef(updatePrefs)
+  updatePrefsRef.current = updatePrefs
+  const [update, setUpdate] = useState<AvailableUpdate | null>(null)
+  const [updateState, setUpdateState] = useState<UpdateCheckState>('idle')
+
+  const runUpdateCheck = useCallback(async (manual: boolean) => {
+    if (manual) setUpdateState('checking')
+    try {
+      const found = await checkForUpdate()
+      const prefs = { ...updatePrefsRef.current, lastCheck: Date.now() }
+      saveUpdatePrefs(prefs)
+      setUpdatePrefs(prefs)
+      if (found) {
+        setUpdate(found)
+        setUpdateState('available')
+      } else if (manual) setUpdateState('latest')
+    } catch {
+      // 자동 확인이 실패하면 조용히 넘어가고 다음 실행에서 다시 본다
+      if (manual) setUpdateState('error')
+    }
+  }, [])
+
+  const setAutoUpdate = useCallback((auto: boolean) => {
+    const prefs = { ...updatePrefsRef.current, auto }
+    saveUpdatePrefs(prefs)
+    setUpdatePrefs(prefs)
+  }, [])
+
+  useEffect(() => {
+    const p = updatePrefsRef.current
+    if (!shouldAutoCheck({ desktop: isDesktop(), auto: p.auto, lastCheck: p.lastCheck, now: Date.now() })) return
+    const t = window.setTimeout(() => void runUpdateCheck(false), STARTUP_DELAY_MS)
+    return () => window.clearTimeout(t)
+  }, [runUpdateCheck])
+
   /* ── 단축키 ── */
   const changeZoom = useCallback((z: number) => setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))), [])
-  const actions = { newDoc, openDoc, saveDoc, copyImage }
+  const actions = {
+    newDoc,
+    openDoc,
+    saveDoc,
+    copyImage,
+    openExport: () => setDlg({ k: 'export' }),
+    closeTab: () => {
+      const id = tabsRef.current.activeId
+      if (id) void closeTab(id)
+    },
+    cycleTab: (delta: number) => {
+      const id = cycleTabId(tabsRef.current, delta)
+      if (id) switchTo(id)
+    },
+  }
   const actionsRef = useRef(actions)
   actionsRef.current = actions
 
@@ -344,8 +625,12 @@ export function App() {
         else if (k === 'y' || (k === 'z' && e.shiftKey)) history.redo()
         else if (k === 's') void a.saveDoc(e.shiftKey)
         else if (k === 'o') void a.openDoc()
-        else if (k === 'n') void a.newDoc()
+        else if (k === 'n' || k === 't') void a.newDoc()
+        else if (k === 'w') a.closeTab()
+        else if (k === 'tab') a.cycleTab(e.shiftKey ? -1 : 1)
         else if (k === 'c' && e.shiftKey) void a.copyImage()
+        else if (k === 'e' && e.shiftKey) a.openExport()
+        else if (k === 'j' && e.shiftKey) setSourceOpen((v) => !v)
         else if (k === ',') setDlg({ k: 'settings' })
         else if (k === '=' || k === '+') setZoom((z) => Math.min(ZOOM_MAX, z * 1.2))
         else if (k === '-') setZoom((z) => Math.max(ZOOM_MIN, z / 1.2))
@@ -397,6 +682,11 @@ export function App() {
     const r = e.currentTarget.getBoundingClientRect()
     setRecentMenu({ x: r.left, y: r.bottom + 4 })
   }
+  const tabItems: TabItem[] = tabsState.tabs.map((t) =>
+    t.id === tabsState.activeId
+      ? { id: t.id, name: file.name, path: file.path, dirty }
+      : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t) },
+  )
   const zoomPct = Math.round((zoom / DEFAULT_ZOOM) * 100)
   const hint = hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
 
@@ -407,12 +697,16 @@ export function App() {
           <img src="/logo.svg" alt="" width={18} height={18} draggable={false} data-tauri-drag-region />
           <span data-tauri-drag-region>Waveformer</span>
         </div>
-        <div className="doc-title" data-tauri-drag-region title={file.path ?? file.name}>
-          <span className="doc-name" data-tauri-drag-region>
-            {file.name}
-          </span>
-          {dirty && <span className="dirty-dot" title="저장하지 않은 변경이 있습니다." />}
-        </div>
+        <TabBar
+          tabs={tabItems}
+          activeId={tabsState.activeId}
+          onFocus={(id) => {
+            switchTo(id)
+          }}
+          onClose={(id) => void closeTab(id)}
+          onNew={() => void newDoc()}
+          onReorder={(from, to) => commitTabs({ type: 'reorder', from, to })}
+        />
         <div className="drag-fill" data-tauri-drag-region />
         <button type="button" className="winbtn winbtn-gear" title="설정 (Ctrl+,)" aria-label="설정" onClick={() => setDlg({ k: 'settings' })}>
           <Gear size={16} />
@@ -420,9 +714,26 @@ export function App() {
         <WindowControls />
       </header>
 
+      {showStart ? (
+        <StartView
+          recent={recent}
+          onNew={() => void newDoc()}
+          onOpen={() => void openDoc()}
+          onOpenVcd={() => openVcdRef.current()}
+          onOpenRecent={(r) => void openRecent(r)}
+          onClearRecent={() => setRecent(clearRecent())}
+          onExample={openExample}
+        />
+      ) : (
+        <>
       <div className="toolbar">
         <div className="tb-group">
-          <button type="button" className="tb-btn" title="새로 만들기 (Ctrl+N)" aria-label="새로 만들기" onClick={() => void newDoc()}>
+          <button type="button" className="tb-btn" title="새로 만들기 (Ctrl+N)" aria-label="새로 만들기"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setNewMenu({ x: r.left, y: r.bottom + 4 })
+            }}
+          >
             <FilePlus size={17} />
           </button>
           <button type="button" className="tb-btn" title="열기 (Ctrl+O)" aria-label="열기" onClick={() => void openDoc()}>
@@ -548,10 +859,20 @@ export function App() {
             <Copy size={16} /> 복사
           </button>
         )}
+        <button
+          type="button"
+          className={`tb-text${sourceOpen ? ' on' : ''}`}
+          title="WaveJSON 소스를 봅니다 (Ctrl+Shift+J)"
+          aria-pressed={sourceOpen}
+          onClick={() => setSourceOpen((v) => !v)}
+        >
+          <BracketsCurly size={16} /> 소스
+        </button>
       </div>
 
       <main className="editor" onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         <WaveEditor
+          key={tabsState.activeId ?? 'none'}
           doc={doc}
           tool={tool}
           grain={grain}
@@ -564,6 +885,7 @@ export function App() {
           selectedArrow={selectedArrow}
           onSelectArrow={setSelectedArrow}
         />
+        {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
 
       <StatusBar
@@ -584,15 +906,32 @@ export function App() {
         arrows={doc.arrows.length}
         onArrows={() => setTool('point')}
         markers={markerSummary(doc)}
+        update={update?.version ?? null}
+        onUpdate={() => setDlg({ k: 'update' })}
       />
+        </>
+      )}
 
+      {newMenu && (
+        <Menu
+          x={newMenu.x}
+          y={newMenu.y}
+          onClose={() => setNewMenu(null)}
+          items={[
+            { label: '새 다이어그램', hint: 'Ctrl+N', onSelect: () => void newDoc() },
+            { label: '시작 화면', onSelect: () => setStartOpen(true) },
+          ]}
+        />
+      )}
       {exportMenu && (
         <Menu
           x={exportMenu.x}
           y={exportMenu.y}
           onClose={() => setExportMenu(null)}
           items={[
-            { label: 'PNG로 저장…', hint: '2배 해상도', onSelect: () => void exportImage('png') },
+            { label: '내보내기 설정…', hint: 'Ctrl+Shift+E', onSelect: () => setDlg({ k: 'export' }) },
+            'sep',
+            { label: 'PNG로 저장…', hint: `${loadExportOptions().scale}배 해상도`, onSelect: () => void exportImage('png') },
             { label: 'SVG로 저장…', hint: '벡터', onSelect: () => void exportImage('svg') },
             'sep',
             { label: '클립보드로 복사', hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() },
@@ -639,6 +978,19 @@ export function App() {
       )}
 
       {dlg?.k === 'unsaved' && <UnsavedDialog name={file.name} onChoose={dlg.resolve} />}
+      {dlg?.k === 'export' && (
+        <ExportDialog doc={doc} zoom={zoom} edgeStyle={edgeStyle} fileName={file.name} onNotify={flash} onClose={() => setDlg(null)} />
+      )}
+      {dlg?.k === 'update' && update && (
+        <UpdateDialog
+          update={update}
+          onInstalled={async () => {
+            saveSessionNow()
+            await restartApp()
+          }}
+          onClose={() => setDlg(null)}
+        />
+      )}
       {dlg?.k === 'shortcuts' && <ShortcutSheet onClose={() => setDlg(null)} />}
       {dlg?.k === 'settings' && (
         <SettingsDialog
@@ -649,6 +1001,18 @@ export function App() {
           defaults={defaults}
           onDefaults={setDefaults}
           onNotify={flash}
+          updates={
+            isDesktop()
+              ? {
+                  auto: updatePrefs.auto,
+                  onAuto: setAutoUpdate,
+                  state: updateState,
+                  version: update?.version ?? null,
+                  onCheck: () => void runUpdateCheck(true),
+                  onInstall: () => setDlg({ k: 'update' }),
+                }
+              : undefined
+          }
           onClose={() => setDlg(null)}
         />
       )}

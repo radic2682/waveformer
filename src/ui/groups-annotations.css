@@ -1,0 +1,76 @@
+/* 행 그룹과 시간 치수 */
+
+/* 그룹 안의 행: 깊이만큼 들여 쓰고 왼쪽에 안내선을 긋는다 */
+.nm-row { padding-left: calc(6px + var(--depth, 0) * 14px); }
+.nm-grouped::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--depth, 1) * 14px - 4px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--divider-strong);
+  pointer-events: none;
+}
+
+/* 그룹 머리줄(이름 열). 파형 영역의 띠와 같은 높이다 */
+.nm-group {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 calc(6px + var(--depth, 0) * 14px);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  background: var(--band);
+  font-size: 12px;
+}
+.nm-group:hover { background: var(--chrome); }
+.nm-group .nm-handle { opacity: 0; }
+.nm-group:hover .nm-handle, .nm-group.nm-dragging .nm-handle { opacity: .8; }
+.nm-chev {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.nm-chev:hover { background: var(--chrome-hover); color: var(--text-strong); }
+.nm-gname { flex: 1 1 auto; min-width: 0; font-weight: 650; color: var(--text-strong); }
+.nm-gcount {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--chrome-hover);
+  color: var(--text-muted);
+  font: 10.5px/16px 'Cascadia Mono', Consolas, monospace;
+  text-align: center;
+}
+.nm-ungroup { opacity: 0; }
+.nm-ungroup:hover { color: var(--accent); }
+.nm-group:hover .nm-ungroup, .nm-ungroup:focus-visible { opacity: 1; }
+
+/* 연결 도구: 화살표와 치수 중에서 고른다 */
+.link-mode {
+  position: absolute;
+  bottom: 14px;
+  right: 20px;
+  border: 1px solid var(--control-border-floating);
+  border-radius: var(--radius-lg);
+  background: var(--control-surface-expanded);
+  box-shadow: 0 6px 18px var(--shadow-floating);
+}
+
+/* 시간 치수 */
+.dim-hit { cursor: pointer; pointer-events: stroke; }

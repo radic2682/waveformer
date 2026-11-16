@@ -5,6 +5,7 @@
  * 시간 해상도는 항상 반주기(slot)다. 1T 모드는 편집 방식만 다를 뿐,
  * 저장되는 값은 같은 반주기 배열이다.
  */
+import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 
 export type RowKind = 'bit' | 'bus'
 export type Grain = 'full' | 'half'
@@ -28,6 +29,16 @@ export interface SignalRow {
   values: Value[]
   /** bus 행의 진법. 없으면 입력한 그대로. */
   radix?: Radix
+  /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
+  group?: string | null
+}
+
+/** 한 도메인 안에서 행을 묶는 그룹. 묶인 행은 서로 이웃해 있다. parent 가 있으면 안쪽 그룹이다. */
+export interface RowGroup {
+  id: string
+  name: string
+  collapsed: boolean
+  parent: string | null
 }
 
 export interface Domain {
@@ -38,6 +49,8 @@ export interface Domain {
   /** false 면 async — 클럭 행 없이 시간 격자만 그린다 */
   clock: boolean
   rows: SignalRow[]
+  /** 행 그룹. 없으면 묶인 행이 없다. */
+  groups?: RowGroup[]
 }
 
 /** 행의 b 번째 반주기 경계(b × 반주기 시각)에 있는 전이 */
@@ -54,14 +67,28 @@ export interface Arrow {
   shape: ArrowShape
 }
 
+export type DimSide = 'above' | 'below'
+
+/** 두 전이 사이의 시간 치수(tSU, tH 등). 끝점은 다른 행이나 도메인이어도 된다. */
+export interface Dimension {
+  id: string
+  from: Anchor
+  to: Anchor
+  /** 이름(tSU 등). 자동 글자 앞에 붙는다. */
+  name: string
+  /** 글자를 직접 정했으면 그 글자. null 이면 측정값으로 자동. */
+  override: string | null
+  side: DimSide
+}
+
 /** 시간 표지. t 는 문서 시작에서부터의 시각(ns). */
 export interface Marker {
   id: string
   t: number
 }
 
-/** 문서 형식 버전. 2: markers 와 bus radix 추가. 1 파일도 그대로 열린다. */
-export const DOC_VERSION = 2
+/** 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가. 이전 버전 파일도 그대로 열린다. */
+export const DOC_VERSION = 3
 
 export interface WaveDoc {
   version: number
@@ -70,6 +97,27 @@ export interface WaveDoc {
   domains: Domain[]
   arrows: Arrow[]
   markers: Marker[]
+  /** 시간 치수. 없으면 치수가 없다. */
+  dims?: Dimension[]
+  /** 이름 열 너비(px). 없으면 기본 너비. */
+  nameWidth?: number
+}
+
+export const NAME_WIDTH_DEFAULT = 232
+export const NAME_WIDTH_MIN = 140
+export const NAME_WIDTH_MAX = 520
+
+export function clampNameWidth(w: number): number {
+  return Math.round(Math.max(NAME_WIDTH_MIN, Math.min(NAME_WIDTH_MAX, Number.isFinite(w) ? w : NAME_WIDTH_DEFAULT)))
+}
+
+export function nameWidthOf(doc: Pick<WaveDoc, 'nameWidth'>): number {
+  return typeof doc.nameWidth === 'number' ? clampNameWidth(doc.nameWidth) : NAME_WIDTH_DEFAULT
+}
+
+export function setNameWidth(doc: WaveDoc, width: number): WaveDoc {
+  const w = clampNameWidth(width)
+  return w === nameWidthOf(doc) && doc.nameWidth === w ? doc : { ...doc, nameWidth: w }
 }
 
 export const MIN_CYCLES = 1
@@ -245,6 +293,7 @@ export function insertRow(
   index: number,
   preset: RowPreset = 'bit',
   id = newId('r'),
+  group?: string | null,
 ): { doc: WaveDoc; rowId: string } {
   const domain = doc.domains.find((d) => d.id === domainId)
   if (!domain) return { doc, rowId: '' }
@@ -255,7 +304,10 @@ export function insertRow(
     preset === 'clock' ? { ...base, id, values: Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? '1' : '0')) } : { ...base, id }
   const next = mapDomain(doc, domainId, (d) => {
     const rows = d.rows.slice()
-    rows.splice(Math.max(0, Math.min(index, rows.length)), 0, row)
+    const at = Math.max(0, Math.min(index, rows.length))
+    // 그룹: 지정하지 않으면 양옆 행이 함께 속한 그룹
+    const g = group !== undefined ? group : at > 0 && at < rows.length ? commonGroup(d, rows[at - 1]!.group ?? null, rows[at]!.group ?? null) : null
+    rows.splice(at, 0, g ? { ...row, group: g } : row)
     return { ...d, rows }
   })
   return { doc: next, rowId: row.id }
@@ -266,19 +318,31 @@ function dropArrowsOf(arrows: Arrow[], rowIds: Set<string>): Arrow[] {
   return kept.length === arrows.length ? arrows : kept
 }
 
+/** 지운 행에 붙은 시간 치수를 함께 지운다. dims 가 없으면 문서 그대로. */
+function dropDimsOf(doc: WaveDoc, rowIds: Set<string>): WaveDoc {
+  if (!doc.dims) return doc
+  const kept = doc.dims.filter((a) => !rowIds.has(a.from.rowId) && !rowIds.has(a.to.rowId))
+  return kept.length === doc.dims.length ? doc : { ...doc, dims: kept }
+}
+
 export function deleteRow(doc: WaveDoc, rowId: string): WaveDoc {
   const found = findRow(doc, rowId)
   if (!found) return doc
-  const next = mapDomain(doc, found.domain.id, (d) => ({ ...d, rows: d.rows.filter((r) => r.id !== rowId) }))
-  return { ...next, arrows: dropArrowsOf(next.arrows, new Set([rowId])) }
+  const next = mapDomain(doc, found.domain.id, (d) => pruneGroups({ ...d, rows: d.rows.filter((r) => r.id !== rowId) }))
+  return dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([rowId])) }, new Set([rowId]))
 }
 
 /** 같은 도메인 안에서 순서를 바꾼다. toIndex 는 "빼기 전" 기준의 삽입 위치. */
-export function moveRow(doc: WaveDoc, rowId: string, toIndex: number): WaveDoc {
+export function moveRow(doc: WaveDoc, rowId: string, toIndex: number, group?: string | null): WaveDoc {
   const found = findRow(doc, rowId)
   if (!found) return doc
   let target = toIndex > found.index ? toIndex - 1 : toIndex
   target = Math.max(0, Math.min(target, found.domain.rows.length - 1))
+  if (found.domain.groups?.length) {
+    const g = group === undefined ? undefined : group
+    const moved = moveRowInGroups(found.domain, found.index, toIndex, g)
+    return moved === found.domain ? doc : mapDomain(doc, found.domain.id, () => moved)
+  }
   if (target === found.index) return doc
   return mapDomain(doc, found.domain.id, (d) => {
     const rows = d.rows.slice()
@@ -310,7 +374,7 @@ export function hasClock(domain: Domain): boolean {
 export function setDomainClock(doc: WaveDoc, domainId: string, clock: boolean): WaveDoc {
   const next = mapDomain(doc, domainId, (d) => (hasClock(d) === clock ? d : { ...d, clock }))
   if (next === doc || clock) return next
-  return { ...next, arrows: dropArrowsOf(next.arrows, new Set([clockRowId(domainId)])) }
+  return dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([clockRowId(domainId)])) }, new Set([clockRowId(domainId)]))
 }
 
 export function uniqueName(doc: WaveDoc, prefix: string): string {
@@ -345,7 +409,7 @@ export function deleteDomain(doc: WaveDoc, domainId: string): WaveDoc {
   // 기준 도메인이 지워지면 같은 시간 길이를 새 기준 도메인 사이클로 다시 센다.
   let cycles = doc.cycles
   if (doc.domains[0]?.id === domainId) cycles = Math.max(1, Math.round(duration(doc) / domains[0]!.period))
-  return { ...doc, cycles, domains, arrows: dropArrowsOf(doc.arrows, gone) }
+  return dropDimsOf({ ...doc, cycles, domains, arrows: dropArrowsOf(doc.arrows, gone) }, gone)
 }
 
 export function addArrow(doc: WaveDoc, from: Anchor, to: Anchor, id = newId('a')): { doc: WaveDoc; arrowId: string } {
@@ -408,16 +472,33 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         color: typeof r.color === 'string' ? r.color : null,
         values: Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
+        ...(typeof r.group === 'string' ? { group: r.group } : {}),
       })
     }
+    const groups: RowGroup[] = []
+    if (Array.isArray(d.groups)) {
+      for (const gRaw of d.groups) {
+        const g = gRaw as Record<string, unknown> | null
+        if (!g || typeof g.id !== 'string') continue
+        groups.push({
+          id: g.id,
+          name: typeof g.name === 'string' ? g.name : '',
+          collapsed: g.collapsed === true,
+          parent: typeof g.parent === 'string' ? g.parent : null,
+        })
+      }
+    }
     const period = typeof d.period === 'number' && d.period > 0 ? d.period : 10
-    domains.push({
+    const domain: Domain = {
       id: typeof d.id === 'string' ? d.id : newId('d'),
       name: typeof d.name === 'string' ? d.name : 'clk',
       period,
       clock: d.clock !== false,
       rows,
-    })
+      ...(groups.length ? { groups } : {}),
+    }
+    // 깨진 그룹(없는 부모, 이웃하지 않은 행 등)은 읽을 때 바로잡는다
+    domains.push(repairGroups(domain))
   }
   const arrows: Arrow[] = []
   if (Array.isArray(o.arrows)) {
@@ -444,5 +525,25 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     }
   }
   const cycles = typeof o.cycles === 'number' ? o.cycles : 24
-  return { version: DOC_VERSION, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
+  const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
+  if (typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth)) out.nameWidth = clampNameWidth(o.nameWidth)
+  if (Array.isArray(o.dims)) {
+    const dims: Dimension[] = []
+    for (const r of o.dims) {
+      const n = r as Record<string, unknown> | null
+      const from = n?.from as Anchor | undefined
+      const to = n?.to as Anchor | undefined
+      if (!n || !from || !to || typeof from.rowId !== 'string' || typeof to.rowId !== 'string') continue
+      dims.push({
+        id: typeof n.id === 'string' ? n.id : newId('n'),
+        from: { rowId: from.rowId, b: Number(from.b) || 0 },
+        to: { rowId: to.rowId, b: Number(to.b) || 0 },
+        name: typeof n.name === 'string' ? n.name : '',
+        override: typeof n.override === 'string' ? n.override : null,
+        side: n.side === 'below' ? 'below' : 'above',
+      })
+    }
+    if (dims.length) out.dims = dims
+  }
+  return out
 }

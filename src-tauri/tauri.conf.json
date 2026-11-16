@@ -38,6 +38,24 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "wavejson"
+        ],
+        "name": "WaveJSON",
+        "description": "Waveformer timing diagram",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "vcd"
+        ],
+        "name": "VCD",
+        "description": "Value change dump",
+        "role": "Viewer"
+      }
     ]
   },
   "plugins": {

@@ -1,0 +1,11 @@
+{
+  "signal": [
+    ["baud",
+      {"name":"baud","wave":"p..........."},
+      {"name":"txd","wave":"101010.101.."},
+      {"name":"frame","wave":"x==.......=x","data":["START","DATA A5","STOP"]}
+    ]
+  ],
+  "config": {"hscale":1},
+  "waveformer": {"version":3,"doc":{"version":3,"cycles":12,"domains":[{"id":"d20","name":"baud","period":10,"clock":true,"rows":[{"id":"r18","name":"txd","kind":"bit","width":1,"color":"#3b82c4","values":["1","1","0","0","1","1","0","0","1","1","0","0","0","0","1","1","0","0","1","1","1","1","1","1"]},{"id":"r19","name":"frame","kind":"bus","width":8,"color":"#7a8794","values":["x","x","START","START","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","DATA A5","STOP","STOP","x","x"]}]}],"arrows":[],"markers":[]}}
+}

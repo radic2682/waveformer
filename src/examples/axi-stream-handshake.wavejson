@@ -1,0 +1,14 @@
+{
+  "signal": [
+    ["aclk",
+      {"name":"aclk","wave":"p........."},
+      {"name":"tvalid","wave":"01.....0..","node":".a........"},
+      {"name":"tready","wave":"101.0.1...","node":"..b......."},
+      {"name":"tdata","wave":"x=.==..x..","data":["D0","D1","D2"]},
+      {"name":"tlast","wave":"0...1..0.."}
+    ]
+  ],
+  "edge": ["a~>b tready 대기"],
+  "config": {"hscale":1},
+  "waveformer": {"version":3,"doc":{"version":3,"cycles":10,"domains":[{"id":"d16","name":"aclk","period":10,"clock":true,"rows":[{"id":"r12","name":"tvalid","kind":"bit","width":1,"color":"#3b82c4","values":["0","0","1","1","1","1","1","1","1","1","1","1","1","1","0","0","0","0","0","0"]},{"id":"r13","name":"tready","kind":"bit","width":1,"color":"#3a9a5f","values":["1","1","0","0","1","1","1","1","0","0","0","0","1","1","1","1","1","1","1","1"]},{"id":"r14","name":"tdata","kind":"bus","width":8,"color":"#c27a12","values":["x","x","D0","D0","D0","D0","D1","D1","D2","D2","D2","D2","D2","D2","x","x","x","x","x","x"]},{"id":"r15","name":"tlast","kind":"bit","width":1,"color":"#7a8794","values":["0","0","0","0","0","0","0","0","1","1","1","1","1","1","0","0","0","0","0","0"]}]}],"arrows":[{"id":"a17","from":{"rowId":"r12","b":2},"to":{"rowId":"r13","b":4},"label":"tready 대기","shape":"curve"}],"markers":[]}}
+}

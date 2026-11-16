@@ -235,7 +235,7 @@ describe('markers', () => {
     doc = addMarker(doc, 40, 'b')
     const json = toWaveJson(doc)
     expect(JSON.stringify(json.signal)).not.toContain('"t"')
-    expect(json.waveformer?.version).toBe(2)
+    expect(json.waveformer?.version).toBe(3)
     expect(parseWaveFile(serializeDoc(doc)).markers.map((m) => m.t)).toEqual([20, 40])
   })
 

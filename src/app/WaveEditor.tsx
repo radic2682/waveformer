@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Clock, DotsSixVertical, Plus, Trash } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, Trash } from '@phosphor-icons/react'
 import {
   type Grain,
   type Value,
@@ -21,6 +21,7 @@ import {
   hasClock,
   insertRow,
   moveRow,
+  findRow,
   newId,
   normalizeBusInput,
   type RowPreset,
@@ -31,28 +32,43 @@ import {
   updateDomain,
   updateRow,
   valueAt,
+  nameWidthOf,
+  setNameWidth,
 } from '../core/model'
 import {
   type AnchorPoint,
   type EdgeStyle,
-  NAME_W,
-  ROW_H,
+  type GroupItem,
   allAnchors,
   anchorPoint,
   arrowGeom,
   bandOf,
+  dimGeom,
+  groupAtY,
   itemAtY,
   itemById,
   layoutDoc,
   nearestAnchor,
+  rowIndexAtY,
+  rowSpanY,
 } from '../core/geometry'
+import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
+import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
+import { setExportPick } from './export/selectionBridge'
 import { type Clip, type Selection, autoIncrement, clampSelection, clearSelection, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip } from '../core/selection'
 import { deleteCycle, insertCycle } from '../core/cycles'
 import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { RADIX_LABEL, normalizeForRow, setBusRadix } from '../core/busvalue'
-import { ArrowsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
+import { ArrowsBody, DimensionsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
+import { useRowHeight } from './shell/settings'
+import { type RowPick, canMoveRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
+import { type PatternSpec, applyPattern } from '../core/patterns'
+import { FindBar, revealRow, useFind } from './edit/find'
+import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
+import { NameSplitter } from './edit/NameSplitter'
+import { PatternPopover } from './edit/PatternPopover'
 
 /** 앱 안의 클립보드. 문서를 바꾸거나 새로 열어도 붙여넣을 수 있다. */
 let sharedClip: Clip | null = null
@@ -69,6 +85,7 @@ const RIGHT_PAD = 48
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
 export const CONTENT_PAD = 48
 const SNAP = 12
+const EMPTY_PICK: RowPick = { ids: [], anchor: null }
 
 interface Props {
   doc: WaveDoc
@@ -100,7 +117,13 @@ export function freqLabel(periodNs: number): string {
 }
 
 export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
-  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle), [doc, zoom, edgeStyle])
+  const rowH = useRowHeight()
+  // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
+  const ROW_H = rowH
+  const NAME_W = nameWidthOf(doc)
+  const nameWRef = useRef(NAME_W)
+  nameWRef.current = NAME_W
+  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
   const anchors = useMemo(() => (tool === 'point' ? allAnchors(layout) : []), [layout, tool])
   const scrollRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -108,15 +131,25 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
   const [hoverRow, setHoverRow] = useState<string | null>(null)
   const [hoverAnchor, setHoverAnchor] = useState<AnchorPoint | null>(null)
-  const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number } | null>(null)
+  const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
   const [busSel, setBusSel] = useState<{ rowId: string; domainId: string; a: number; b: number } | null>(null)
   const [busEdit, setBusEdit] = useState<Cell | null>(null)
-  const [insertHover, setInsertHover] = useState<{ domainId: string; index: number; y: number } | null>(null)
-  const [drag, setDrag] = useState<{ rowId: string; domainId: string; target: number; y: number } | null>(null)
+  const [insertHover, setInsertHover] = useState<{ domainId: string; index: number; y: number; group?: string | null } | null>(null)
+  const [drag, setDrag] = useState<{ rowId: string; domainId: string; target: number; y: number; group?: string | null; isGroup?: boolean } | null>(null)
   const [labelEdit, setLabelEdit] = useState<{ arrowId: string; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'sep')[] } | null>(null)
   const [pop, setPop] = useState<{ kind: 'color' | 'type'; rowId: string; x: number; y: number } | null>(null)
+  const nameColRef = useRef<HTMLDivElement>(null)
+  const [rowPick, setRowPick] = useState<RowPick>(EMPTY_PICK)
+  const [bulkColor, setBulkColor] = useState<{ x: number; y: number; ids: string[] } | null>(null)
+  const [pattern, setPattern] = useState<{ sel: Selection; x: number; y: number } | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<WaveDoc | null>(null)
+  // 패턴 미리보기 동안은 미리 본 문서로 그린다(행 수와 길이는 같다)
+  const shownLayout = useMemo(() => (previewDoc ? layoutDoc(previewDoc, zoom, edgeStyle, rowH) : layout), [previewDoc, layout, zoom, edgeStyle, rowH])
+  const find = useFind(doc)
+  const pickedSet = useMemo(() => new Set(rowPick.ids), [rowPick])
+  const hitSet = useMemo(() => new Set(find.matches), [find.matches])
   const [editName, setEditName] = useState<string | null>(null)
   const [sel, setSel] = useState<Selection | null>(null)
   const selDrag = useRef<{ domainId: string; anchor: { row: number; slot: number } } | null>(null)
@@ -124,6 +157,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [selMarker, setSelMarker] = useState<string | null>(null)
   const markerDrag = useRef<{ id: string; domainId: string } | null>(null)
   const [rulerHover, setRulerHover] = useState<{ x: number; marker: string | null } | null>(null)
+  /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. */
+  const [linkMode, setLinkMode] = useState<'arrow' | 'dim'>('arrow')
+  const [selDim, setSelDim] = useState<string | null>(null)
+  const [dimEdit, setDimEdit] = useState<{ dimId: string; x: number; y: number } | null>(null)
+  const [editGroup, setEditGroup] = useState<string | null>(null)
 
   const svgW = layout.width + RIGHT_PAD
 
@@ -140,9 +178,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
 
   // 문서가 바뀌어 사라진 칸을 가리키는 선택과 표지는 정리한다
   useEffect(() => {
+    setRowPick((p) => pruneRowPick(doc, p))
     setSel((s) => clampSelection(doc, s))
     setSelMarker((m) => (m && doc.markers.some((x) => x.id === m) ? m : null))
+    setSelDim((m) => (m && dimsOf(doc).some((x) => x.id === m) ? m : null))
   }, [doc])
+
+  // 내보내기 창이 "선택한 행만"을 쓸 수 있게 선택한 행 범위를 알려 준다
+  useEffect(() => {
+    setExportPick(sel ? { domainId: sel.domainId, r0: sel.r0, r1: sel.r1 } : null)
+  }, [sel])
 
   /* ── 좌표 ── */
   const local = useCallback((e: { clientX: number; clientY: number }) => {
@@ -184,7 +229,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         if (next === old) return
         const rect = el.getBoundingClientRect()
         const viewX = e.clientX - rect.left
-        pendingScroll.current = { contentX: el.scrollLeft + viewX - NAME_W, viewX, oldZoom: old }
+        pendingScroll.current = { contentX: el.scrollLeft + viewX - nameWRef.current, viewX, oldZoom: old }
         onZoom(Math.round(next * 10) / 10)
         return
       }
@@ -220,8 +265,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const gridCell = (domainId: string, x: number, y: number) => {
     const band = bandOf(layout, domainId)
     if (!band) return null
-    const n = band.domain.rows.length
-    const row = Math.max(0, Math.min(n - 1, Math.floor((y - band.rowsY) / ROW_H)))
+    const row = rowIndexAtY(layout, domainId, y)
+    if (row < 0) return null
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
     return { row, slot, slots: band.slots }
   }
@@ -247,6 +292,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0) return
+    setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
+    setSelDim(null)
     const p = local(e)
     const head = itemAtY(layout, p.y)
     if (head && head.kind === 'header' && p.x >= -2 && p.x <= layout.width + 4) {
@@ -256,7 +303,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (tool === 'point') {
       const a = nearestAnchor(anchors, p.x, p.y, SNAP)
       if (a) {
-        setConnect({ from: a, x: p.x, y: p.y })
+        setConnect({ from: a, x: p.x, y: p.y, dim: (linkMode === 'dim') !== e.altKey })
         e.currentTarget.setPointerCapture(e.pointerId)
       } else {
         onSelectArrow(null)
@@ -360,9 +407,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       setConnect(null)
       if (target && !(target.rowId === from.rowId && target.b === from.b)) {
         // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
-        const id = newId('a')
-        apply((d) => addArrow(d, { rowId: from.rowId, b: from.b }, { rowId: target.rowId, b: target.b }, id).doc)
-        onSelectArrow(id)
+        if (connect.dim) {
+          const id = newId('n')
+          apply((d) => addDim(d, { rowId: from.rowId, b: from.b }, { rowId: target.rowId, b: target.b }, id).doc)
+          onSelectArrow(null)
+          setSelDim(id)
+        } else {
+          const id = newId('a')
+          apply((d) => addArrow(d, { rowId: from.rowId, b: from.b }, { rowId: target.rowId, b: target.b }, id).doc)
+          onSelectArrow(id)
+          setSelDim(null)
+        }
       }
       return
     }
@@ -398,6 +453,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
+    const grp = groupAtY(layout, local(e).y)
+    if (grp) {
+      apply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
+      return
+    }
     if (tool !== 'select') return
     const p = local(e)
     const it = itemAtY(layout, p.y)
@@ -410,6 +470,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     e.preventDefault()
     if (tool === 'point') return
     const p = local(e)
+    const grp = groupAtY(layout, p.y)
+    if (grp) return onGroupMenu(e, grp)
     const it = itemAtY(layout, p.y)
     if (!it) return
     const band = bandOf(layout, it.domain.id)
@@ -452,7 +514,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         setMenu({
           x: e.clientX,
           y: e.clientY,
-          items: [...selectionItems(target, { domainId, row: it.index, slot: cell.start }), 'sep', ...cycleItems],
+          items: [...selectionItems(target, { domainId, row: it.index, slot: cell.start }, { x: e.clientX, y: e.clientY }), 'sep', ...cycleItems],
         })
         return
       }
@@ -525,7 +587,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     changeSel({ domainId: domain.id, r0: 0, r1: domain.rows.length - 1, s0: 0, s1: band.slots })
   }
 
-  function selectionItems(s: Selection, at: PasteTarget): (MenuItem | 'sep')[] {
+  function selectionItems(s: Selection, at: PasteTarget, pos: { x: number; y: number }): (MenuItem | 'sep')[] {
     const items: (MenuItem | 'sep')[] = [
       { label: '복사', hint: 'Ctrl+C', onSelect: () => doCopy(s) },
       { label: '잘라내기', hint: 'Ctrl+X', onSelect: () => doCut(s) },
@@ -539,11 +601,165 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       { label: '반전', hint: 'I', onSelect: () => doInvert(s) },
     ]
     if (hasBusRow(doc, s)) items.push({ label: '값 자동 증가', onSelect: () => doIncrement(s) })
+    items.push({ label: '패턴 채우기…', onSelect: () => setPattern({ sel: s, x: pos.x, y: pos.y }) })
+    items.push('sep', { label: '그룹으로 묶기', hint: 'Ctrl+G', onSelect: () => doGroup([]) })
     return items
   }
 
-  const actionsRef = useRef({ doCopy, doCut, doClear, doPaste, doFill, doInvert, selectAll, hasSel: false, canPaste: false, selMarker: null as string | null })
-  actionsRef.current = { doCopy, doCut, doClear, doPaste, doFill, doInvert, selectAll, hasSel: sel !== null, canPaste: clip !== null, selMarker }
+  /* ── 행 복제와 여러 행 편집 ── */
+  function duplicateIds(ids: string[]) {
+    const ordered = orderedRowIds(doc, ids)
+    if (ordered.length === 0) return
+    // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
+    const fresh = ordered.map(() => newId('r'))
+    apply((d) => duplicateRows(d, ordered, fresh).doc)
+    setRowPick({ ids: fresh, anchor: fresh[0] ?? null })
+  }
+  function rowActions(ids: string[]): RowActions {
+    return {
+      onColor: (c) => apply((d) => setRowsColor(d, ids, c)),
+      onKind: (k) => apply((d) => setRowsKind(d, ids, k)),
+      onMove: (dir) => apply((d) => moveRowsBy(d, ids, dir)),
+      onDuplicate: () => duplicateIds(ids),
+      onDelete: () => apply((d) => deleteRows(d, ids)),
+    }
+  }
+  /** Ctrl+D: 고른 행, 없으면 범위 선택이 걸친 행을 복제한다 */
+  function doDuplicate() {
+    if (rowPick.ids.length) return duplicateIds(rowPick.ids)
+    if (!sel) return
+    const domain = doc.domains.find((d) => d.id === sel.domainId)
+    if (domain) duplicateIds(domain.rows.slice(sel.r0, sel.r1 + 1).map((r) => r.id))
+  }
+  /** 고른 행(없으면 범위 선택의 행)을 새 그룹으로 묶는다. 묶은 뒤 이름을 바로 고칠 수 있다. */
+  function groupTarget(ids: string[] = rowPick.ids): { domainId: string; r0: number; r1: number } | null {
+    if (ids.length) {
+      const first = findRow(doc, ids[0]!)
+      if (!first) return null
+      const idx = ids.map((id) => findRow(doc, id)).filter((f) => f && f.domain.id === first.domain.id).map((f) => f!.index)
+      return { domainId: first.domain.id, r0: Math.min(...idx), r1: Math.max(...idx) }
+    }
+    return sel ? { domainId: sel.domainId, r0: sel.r0, r1: sel.r1 } : null
+  }
+  function doGroup(ids?: string[]) {
+    const t = groupTarget(ids)
+    if (!t) return
+    // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
+    const id = newGroupId()
+    if (groupRows(doc, t.domainId, t.r0, t.r1, undefined, id).groupId !== id) return
+    apply((d) => groupRows(d, t.domainId, t.r0, t.r1, undefined, id).doc)
+    setRowPick(EMPTY_PICK)
+    changeSel(null)
+    setEditGroup(id)
+  }
+  function groupRowIds(g: GroupItem): string[] {
+    return g.domain.rows.slice(g.first, g.last + 1).map((r) => r.id)
+  }
+  function onGroupMenu(e: React.MouseEvent, g: GroupItem) {
+    e.preventDefault()
+    e.stopPropagation()
+    const gid = g.group.id
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: g.collapsed ? '펼치기' : '접기', onSelect: () => apply((d) => setGroupCollapsed(d, gid, !g.collapsed)) },
+        { label: '이름 바꾸기', onSelect: () => setEditGroup(gid) },
+        { label: '행 고르기', onSelect: () => setRowPick({ ids: groupRowIds(g), anchor: groupRowIds(g)[0] ?? null }) },
+        'sep',
+        { label: '그룹 풀기', onSelect: () => apply((d) => ungroup(d, gid)) },
+      ],
+    })
+  }
+
+  /* ── 시간 치수 ── */
+  function openDimEdit(id: string) {
+    const dim = dimsOf(doc).find((n) => n.id === id)
+    if (!dim) return
+    const p1 = anchorPoint(layout, dim.from)
+    const p2 = anchorPoint(layout, dim.to)
+    if (!p1 || !p2) return
+    const g = dimGeom(p1, p2, dim.side, 0)
+    setDimEdit({ dimId: id, x: (g.x1 + g.x2) / 2, y: g.y })
+  }
+  const dimHandlers = {
+    onDown(id: string, e: ReactPointerEvent) {
+      if (tool === 'point' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
+      e.stopPropagation()
+      changeSel(null)
+      onSelectArrow(null)
+      setSelDim(id)
+    },
+    onDoubleClick(id: string) {
+      openDimEdit(id)
+    },
+    onContextMenu(id: string, e: React.MouseEvent) {
+      e.preventDefault()
+      e.stopPropagation()
+      onSelectArrow(null)
+      setSelDim(id)
+      const dim = dimsOf(doc).find((n) => n.id === id)
+      if (!dim) return
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { label: '글자 고치기…', onSelect: () => openDimEdit(id) },
+          { label: '측정값으로 되돌리기', disabled: dim.override === null && !dim.name, onSelect: () => apply((d) => setDimText(d, id, '')) },
+          { label: dim.side === 'above' ? '아래에 놓기' : '위에 놓기', onSelect: () => apply((d) => updateDim(d, id, { side: dim.side === 'above' ? 'below' : 'above' })) },
+          'sep',
+          { label: '치수 삭제', hint: 'Del', danger: true, onSelect: () => { apply((d) => deleteDim(d, id)); setSelDim(null) } },
+        ],
+      })
+    },
+  }
+
+  function onRowClick(e: React.MouseEvent, id: string) {
+    const mod = e.ctrlKey || e.metaKey || e.shiftKey
+    if (!mod && (e.target as HTMLElement).closest('button, input, .inline-text, .nm-handle')) return
+    if (mod) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    setRowPick((p) => (!mod && p.ids.length === 1 && p.ids[0] === id ? EMPTY_PICK : pickRow(doc, p, id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })))
+  }
+  function onRowMenu(e: React.MouseEvent, id: string) {
+    e.preventDefault()
+    e.stopPropagation()
+    const ids = rowPick.ids.includes(id) ? rowPick.ids : [id]
+    if (ids !== rowPick.ids) setRowPick({ ids, anchor: id })
+    const x = e.clientX
+    const y = e.clientY
+    setMenu({
+      x,
+      y,
+      items: rowMenuItems({
+        count: ids.length,
+        canUp: canMoveRows(doc, ids, -1),
+        canDown: canMoveRows(doc, ids, 1),
+        actions: rowActions(ids),
+        onColor: () => setBulkColor({ x, y, ids }),
+      }).concat(['sep' as const, { label: '그룹으로 묶기', hint: 'Ctrl+G', onSelect: () => doGroup(ids) }]),
+    })
+  }
+  function rowMarks(id: string): string {
+    let c = ''
+    if (pickedSet.has(id)) c += ' nm-picked'
+    if (find.open && hitSet.has(id)) c += find.current === id ? ' find-hit find-cur' : ' find-hit'
+    else if (find.open && find.filter && find.query.trim()) c += ' find-dim'
+    return c
+  }
+
+  // 찾은 행이 바뀌면 그 행이 보이게 스크롤한다
+  useEffect(() => {
+    const it = find.current ? itemById(layout, find.current) : undefined
+    const el = scrollRef.current
+    if (it && el) revealRow(el, it.y, it.h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [find.current])
+
+  const actionsRef = useRef({ doCopy, doCut, doClear, doPaste, doFill, doInvert, doDuplicate, doGroup, selectAll, hasSel: false, canPaste: false, selMarker: null as string | null, selDim: null as string | null })
+  actionsRef.current = { doCopy, doCut, doClear, doPaste, doFill, doInvert, doDuplicate, doGroup, selectAll, hasSel: sel !== null, canPaste: clip !== null, selMarker, selDim }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -557,11 +773,20 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         else if (k === 'x' && a.hasSel) a.doCut()
         else if (k === 'v' && a.canPaste) a.doPaste()
         else if (k === 'a') a.selectAll()
+        else if (k === 'd') a.doDuplicate()
+        else if (k === 'g') a.doGroup()
         else return
         e.preventDefault()
         return
       }
       if (e.altKey) return
+      if (a.selDim && (k === 'delete' || k === 'backspace')) {
+        const id = a.selDim
+        apply((d) => deleteDim(d, id))
+        setSelDim(null)
+        e.preventDefault()
+        return
+      }
       if (a.selMarker && (k === 'delete' || k === 'backspace')) {
         const id = a.selMarker
         apply((d) => deleteMarker(d, id))
@@ -571,6 +796,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       if (k === 'escape') {
         changeSel(null)
         setSelMarker(null)
+        setSelDim(null)
+        setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
         return
       }
       if (!a.hasSel) return
@@ -592,6 +819,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       if (tool === 'point' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
       e.stopPropagation()
       changeSel(null)
+      setSelDim(null)
       onSelectArrow(id)
     },
     onDoubleClick(id: string) {
@@ -630,50 +858,77 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }
 
   /* ── 행 끌어 옮기기 ── */
-  function rowsTop(domainId: string) {
-    const band = bandOf(layout, domainId)
-    return band ? band.rowsY : 0
-  }
-
   function startDrag(e: ReactPointerEvent, rowId: string, domainId: string, index: number) {
     e.preventDefault()
     e.stopPropagation()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
-    setDrag({ rowId, domainId, target: index, y: rowsTop(domainId) + index * ROW_H })
+    const it = itemById(layout, rowId)
+    const here = zones.find((z) => z.domainId === domainId && z.index === index && Math.abs(z.y - (it?.y ?? 0)) < 1)
+    setDrag({ rowId, domainId, target: index, y: it?.y ?? 0, group: here?.group })
+  }
+
+  function startGroupDrag(e: ReactPointerEvent, g: GroupItem) {
+    e.preventDefault()
+    e.stopPropagation()
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+    setDrag({ rowId: g.group.id, domainId: g.domain.id, target: g.first, y: g.y, group: g.group.parent, isGroup: true })
   }
 
   function moveDrag(e: ReactPointerEvent) {
     if (!drag) return
-    const domain = doc.domains.find((d) => d.id === drag.domainId)
-    if (!domain) return
-    const top = rowsTop(drag.domainId)
-    const idx = Math.max(0, Math.min(domain.rows.length, Math.round((local(e).y - top) / ROW_H)))
-    if (idx !== drag.target) setDrag({ ...drag, target: idx, y: top + idx * ROW_H })
+    const y = local(e).y
+    const g = drag.isGroup ? layout.groups.find((x) => x.group.id === drag.rowId) : undefined
+    let best: (typeof zones)[number] | null = null
+    for (const z of zones) {
+      if (z.domainId !== drag.domainId) continue
+      // 그룹은 자기 안쪽으로는 옮기지 않는다
+      if (g && z.index > g.first && z.index <= g.last) continue
+      if (!best || Math.abs(z.y - y) < Math.abs(best.y - y)) best = z
+    }
+    if (best && (best.index !== drag.target || best.y !== drag.y || best.group !== drag.group)) {
+      setDrag({ ...drag, target: best.index, y: best.y, group: best.group })
+    }
   }
 
   function endDrag() {
     if (!drag) return
     const d0 = drag
     setDrag(null)
-    apply((d) => moveRow(d, d0.rowId, d0.target))
+    if (d0.isGroup) apply((d) => moveGroup(d, d0.rowId, d0.target, d0.group))
+    else apply((d) => moveRow(d, d0.rowId, d0.target, d0.group))
   }
 
   /* ── 삽입 자리(행 사이의 + ───) ── */
-  const zones = useMemo(
-    () =>
-      layout.bands.flatMap((band) =>
-        Array.from({ length: band.domain.rows.length + 1 }, (_, index) => ({
-          domainId: band.domain.id,
-          index,
-          y: band.rowsY + index * ROW_H,
-        })),
-      ),
-    [layout],
-  )
+  // 보이는 행과 그룹 머리줄 위, 그리고 도메인 맨 아래. group 은 그 자리에 넣은 행이 속할 그룹이다.
+  const zones = useMemo(() => {
+    const out: { domainId: string; index: number; y: number; group: string | null }[] = []
+    for (const band of layout.bands) {
+      const domain = band.domain
+      type Entry = { y: number; row?: { index: number; group: string | null }; grp?: GroupItem }
+      const entries: Entry[] = [
+        ...layout.items
+          .filter((it) => it.kind === 'row' && it.domain.id === domain.id)
+          .map((it) => (it.kind === 'row' ? { y: it.y, row: { index: it.index, group: it.row.group ?? null } } : { y: it.y })),
+        ...layout.groups.filter((g) => g.domain.id === domain.id).map((g) => ({ y: g.y, grp: g })),
+      ].sort((a, b) => a.y - b.y)
+      let prevGroup: string | null | undefined
+      for (const e of entries) {
+        if (e.grp) {
+          out.push({ domainId: domain.id, index: e.grp.first, y: e.y, group: e.grp.group.parent })
+          prevGroup = e.grp.group.id
+        } else if (e.row) {
+          out.push({ domainId: domain.id, index: e.row.index, y: e.y, group: prevGroup === undefined ? null : commonGroup(domain, prevGroup, e.row.group) })
+          prevGroup = e.row.group
+        }
+      }
+      out.push({ domainId: domain.id, index: domain.rows.length, y: band.y1, group: null })
+    }
+    return out
+  }, [layout])
 
-  function insertAt(domainId: string, index: number, preset: RowPreset) {
+  function insertAt(domainId: string, index: number, preset: RowPreset, group?: string | null) {
     const id = newId('r')
-    apply((d) => insertRow(d, domainId, index, preset, id).doc)
+    apply((d) => insertRow(d, domainId, index, preset, id, group).doc)
     setInsertHover(null)
     setEditName(id)
   }
@@ -700,11 +955,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (!sel) return null
     const band = bandOf(layout, sel.domainId)
     if (!band) return null
+    const top = rowSpanY(layout, sel.domainId, sel.r0)
+    const bottom = rowSpanY(layout, sel.domainId, sel.r1)
+    if (!top || !bottom) return null
     return {
       x: sel.s0 * band.slotW,
-      y: band.rowsY + sel.r0 * ROW_H,
+      y: top.y,
       w: (sel.s1 - sel.s0) * band.slotW,
-      h: (sel.r1 - sel.r0 + 1) * ROW_H,
+      h: bottom.y + bottom.h - top.y,
     }
   })()
   const popRow = pop ? doc.domains.flatMap((d) => d.rows).find((r) => r.id === pop.rowId) : undefined
@@ -714,9 +972,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
     >
+      <div className="edit-overlay edit-overlay-top">
+        <FindBar find={find} width={NAME_W} />
+      </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
-        <div className="name-col" style={{ height: layout.height + CONTENT_PAD }}>
+        <div
+          className={`name-col${find.open && find.filter ? ' find-filter' : ''}`}
+          ref={nameColRef}
+          style={{ height: layout.height + CONTENT_PAD, width: NAME_W, flexBasis: NAME_W }}
+        >
           {layout.items.map((it) => {
             if (it.kind === 'header') {
               return (
@@ -790,7 +1055,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             }
             const row = it.row
             return (
-              <div key={it.id} className={`nm-row${drag?.rowId === it.id ? ' nm-dragging' : ''}`} style={{ top: it.y, height: it.h }}>
+              <div
+                key={it.id}
+                className={`nm-row${drag?.rowId === it.id ? ' nm-dragging' : ''}${it.depth ? ' nm-grouped' : ''}${rowMarks(it.id)}`}
+                style={{ top: it.y, height: it.h, '--depth': it.depth ?? 0 } as React.CSSProperties}
+                onClickCapture={(e) => onRowClick(e, it.id)}
+                onContextMenu={(e) => onRowMenu(e, it.id)}
+              >
                 <span
                   className="nm-handle"
                   title="끌어서 행 순서를 바꿉니다."
@@ -836,24 +1107,65 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             )
           })}
 
+          {layout.groups.map((g) => (
+            <div
+              key={g.id}
+              className={`nm-group${g.collapsed ? ' is-collapsed' : ''}${drag?.rowId === g.group.id ? ' nm-dragging' : ''}`}
+              style={{ top: g.y, height: g.h, '--depth': g.depth } as React.CSSProperties}
+              onContextMenu={(e) => onGroupMenu(e, g)}
+            >
+              <span
+                className="nm-handle"
+                title="끌어서 그룹 순서를 바꿉니다."
+                onPointerDown={(e) => startGroupDrag(e, g)}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+              >
+                <DotsSixVertical size={14} weight="bold" />
+              </span>
+              <button
+                type="button"
+                className="nm-chev"
+                aria-expanded={!g.collapsed}
+                title={g.collapsed ? '그룹을 펼칩니다.' : '그룹을 접습니다.'}
+                onClick={() => apply((d) => setGroupCollapsed(d, g.group.id, !g.collapsed))}
+              >
+                {g.collapsed ? <CaretRight size={12} weight="bold" /> : <CaretDown size={12} weight="bold" />}
+              </button>
+              <InlineText
+                className="nm-gname"
+                value={g.group.name}
+                placeholder="그룹 이름"
+                title="그룹 이름을 고칩니다."
+                editing={editGroup === g.group.id}
+                onEditingChange={(v) => !v && setEditGroup(null)}
+                onCommit={(v) => v && apply((d) => renameGroup(d, g.group.id, v))}
+              />
+              <span className="nm-gcount" title="그룹에 든 행 수입니다.">{g.count}</span>
+              <button type="button" className="icon-btn nm-ungroup" title="그룹을 풉니다." onClick={() => apply((d) => ungroup(d, g.group.id))}>
+                <LinkBreak size={13} />
+              </button>
+            </div>
+          ))}
+
           {!drag &&
             zones.map((z) => (
               <div
-                key={`${z.domainId}:${z.index}`}
+                key={`${z.domainId}:${z.index}:${z.y}`}
                 className="ins-zone"
                 style={{ top: z.y - 6 }}
                 onMouseEnter={() => setInsertHover(z)}
                 onMouseLeave={() => setInsertHover(null)}
-                onClick={() => insertAt(z.domainId, z.index, 'bit')}
+                onClick={() => insertAt(z.domainId, z.index, 'bit', z.group)}
               >
                 <span className="ins-chips" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" title="신호를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bit')}>
+                  <button type="button" title="신호를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bit', z.group)}>
                     <Plus size={10} weight="bold" /> 신호
                   </button>
-                  <button type="button" title="버스를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bus')}>
+                  <button type="button" title="버스를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bus', z.group)}>
                     <Plus size={10} weight="bold" /> 버스
                   </button>
-                  <button type="button" title="클럭 행을 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'clock')}>
+                  <button type="button" title="클럭 행을 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'clock', z.group)}>
                     <Plus size={10} weight="bold" /> 클럭
                   </button>
                 </span>
@@ -866,6 +1178,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           <button type="button" className="add-domain" style={{ top: layout.height + 11 }} onClick={() => apply(addDomain)}>
             <Plus size={12} weight="bold" /> 클럭 도메인
           </button>
+          <NameSplitter
+            width={NAME_W}
+            nameCol={nameColRef}
+            names={doc.domains.flatMap((d) => d.rows.map((r) => r.name))}
+            begin={begin}
+            end={end}
+            onChange={(w) => apply((d) => setNameWidth(d, w))}
+          />
         </div>
 
         <svg
@@ -881,11 +1201,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           onDoubleClick={onDoubleClick}
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
-          <WaveBody doc={doc} layout={layout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} />
+          <WaveBody doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
           {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
+          <GroupsBody layout={layout} pal={SCREEN_PAL} />
           <ArrowsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
+          <DimensionsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
 
@@ -895,7 +1217,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               .map((a) => <circle key={`${a.rowId}@${a.b}`} className="anchor-dot" cx={a.x} cy={a.y} r={3} />)}
           {tool === 'point' && hoverAnchor && <circle className="anchor-hot" cx={hoverAnchor.x} cy={hoverAnchor.y} r={5.5} />}
           {connect && (
-            <ConnectPreview from={connect.from} to={hoverAnchor ?? { x: connect.x, y: connect.y }} />
+            <ConnectPreview from={connect.from} to={hoverAnchor ?? { x: connect.x, y: connect.y }} dim={connect.dim} />
           )}
 
           {insertHover && <line className="ins-line" x1={0} x2={layout.width} y1={insertHover.y} y2={insertHover.y} />}
@@ -928,6 +1250,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           />
         )}
 
+        {dimEdit && (
+          <LabelEditor
+            x={NAME_W + dimEdit.x}
+            y={dimEdit.y}
+            wide
+            initial={(() => {
+              const dim = dimsOf(doc).find((n) => n.id === dimEdit.dimId)
+              return dim ? dimText(doc, dim) : ''
+            })()}
+            placeholder="치수 글자"
+            onDone={(text) => {
+              if (text !== null) apply((d) => setDimText(d, dimEdit.dimId, text))
+              setDimEdit(null)
+            }}
+          />
+        )}
+
         {labelEdit && (
           <LabelEditor
             x={NAME_W + labelEdit.x}
@@ -942,6 +1281,75 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       </div>
 
       {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+
+      {tool === 'point' && (
+        <div className="edit-overlay edit-overlay-bottom">
+          <div className="link-mode seg" role="group" aria-label="연결 종류" onPointerDown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={linkMode === 'arrow' ? 'on' : ''}
+              aria-pressed={linkMode === 'arrow'}
+              title="전이를 화살표로 잇습니다."
+              onClick={() => setLinkMode('arrow')}
+            >
+              화살표
+            </button>
+            <button
+              type="button"
+              className={linkMode === 'dim' ? 'on' : ''}
+              aria-pressed={linkMode === 'dim'}
+              title="두 전이 사이의 시간을 치수로 적습니다 (Alt+끌기)"
+              onClick={() => setLinkMode('dim')}
+            >
+              치수
+            </button>
+          </div>
+        </div>
+      )}
+
+      {rowPick.ids.length > 1 && (
+        <div className="edit-overlay edit-overlay-bottom">
+          <BulkBar
+            count={rowPick.ids.length}
+            colors={ROW_COLORS}
+            canUp={canMoveRows(doc, rowPick.ids, -1)}
+            canDown={canMoveRows(doc, rowPick.ids, 1)}
+            actions={rowActions(rowPick.ids)}
+            onClear={() => setRowPick(EMPTY_PICK)}
+          />
+        </div>
+      )}
+
+      {bulkColor && (
+        <ColorPop
+          x={bulkColor.x}
+          y={bulkColor.y}
+          colors={ROW_COLORS}
+          onPick={(c) => {
+            apply((d) => setRowsColor(d, bulkColor.ids, c))
+            setBulkColor(null)
+          }}
+          onClose={() => setBulkColor(null)}
+        />
+      )}
+
+      {pattern && (
+        <PatternPopover
+          x={pattern.x}
+          y={pattern.y}
+          doc={doc}
+          sel={pattern.sel}
+          unit={grain === 'full' ? 2 : 1}
+          onPreview={setPreviewDoc}
+          onApply={(spec: PatternSpec) => {
+            const target = pattern.sel
+            const unit = grain === 'full' ? 2 : 1
+            setPattern(null)
+            apply((d) => applyPattern(d, target, spec, unit))
+          }}
+          onClose={() => setPattern(null)}
+        />
+      )}
 
       {pop && popRow && pop.kind === 'color' && (
         <Floating x={pop.x} y={pop.y} onClose={() => setPop(null)} className="pop">
@@ -1050,7 +1458,20 @@ function ClockGlyph() {
   )
 }
 
-function ConnectPreview({ from, to }: { from: { x: number; y: number }; to: { x: number; y: number } }) {
+function ConnectPreview({ from, to, dim }: { from: { x: number; y: number }; to: { x: number; y: number }; dim: boolean }) {
+  if (dim) {
+    const d = dimGeom(from, to, 'above', 0)
+    return (
+      <g className="connect-preview">
+        <path d={d.ext} fill="none" />
+        <path d={d.line} fill="none" />
+        {d.heads.map((pts, i) => (
+          <polygon key={i} points={pts} />
+        ))}
+        <circle cx={from.x} cy={from.y} r={3} />
+      </g>
+    )
+  }
   const g = arrowGeom(from, to, true)
   return (
     <g className="connect-preview">
@@ -1143,7 +1564,21 @@ function BusEditor({
   )
 }
 
-function LabelEditor({ x, y, initial, onDone }: { x: number; y: number; initial: string; onDone: (text: string | null) => void }) {
+function LabelEditor({
+  x,
+  y,
+  initial,
+  onDone,
+  wide,
+  placeholder = '레이블',
+}: {
+  x: number
+  y: number
+  initial: string
+  onDone: (text: string | null) => void
+  wide?: boolean
+  placeholder?: string
+}) {
   const [draft, setDraft] = useState(initial)
   const done = useRef(false)
   const ref = useRef<HTMLInputElement>(null)
@@ -1160,9 +1595,9 @@ function LabelEditor({ x, y, initial, onDone }: { x: number; y: number; initial:
     <input
       ref={ref}
       className="label-editor"
-      style={{ left: x - 70, top: y - 13 }}
+      style={{ left: x - 70, top: y - 13, ...(wide ? { width: 140 } : {}) }}
       value={draft}
-      placeholder="레이블"
+      placeholder={placeholder}
       spellCheck={false}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => finish(draft)}

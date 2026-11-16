@@ -16,11 +16,18 @@ import {
   slotCount,
   transitions,
 } from './model'
+import { type FlatEntry, flattenDomain } from './groups'
+import type { RowGroup } from './model'
 
 export const NAME_W = 232
 export const HEADER_H = 26
 export const CLOCK_H = 34
 export const ROW_H = 40
+/** 그룹 머리줄 높이. 접으면 이 줄이 요약 레인이 된다. */
+export const GROUP_H = 28
+/** 행 높이 설정: 좁게 / 보통 / 넓게 */
+export type RowDensity = 'compact' | 'normal' | 'roomy'
+export const ROW_HEIGHTS: Record<RowDensity, number> = { compact: 32, normal: ROW_H, roomy: 48 }
 /** 파형 선이 행 위아래 가장자리에서 떨어지는 거리 */
 export const WAVE_PAD = 9
 
@@ -35,7 +42,32 @@ export type LayoutItem =
   | { kind: 'header'; id: string; domain: Domain; y: number; h: number }
   | { kind: 'clock'; id: string; domain: Domain; y: number; h: number }
   | { kind: 'empty'; id: string; domain: Domain; y: number; h: number }
-  | { kind: 'row'; id: string; domain: Domain; row: SignalRow; index: number; y: number; h: number }
+  | { kind: 'row'; id: string; domain: Domain; row: SignalRow; index: number; y: number; h: number; depth?: number }
+
+/** 그룹 머리줄. 행 사이에 끼므로 layout.items 가 아닌 layout.groups 에 둔다. */
+export interface GroupItem {
+  id: string
+  domain: Domain
+  group: RowGroup
+  /** 최상위 그룹이 0 */
+  depth: number
+  collapsed: boolean
+  /** 그룹이 차지하는 행 번호 범위(안쪽 그룹 포함) */
+  first: number
+  last: number
+  count: number
+  y: number
+  h: number
+}
+
+/** 접힌 그룹 안에 숨은 행 */
+export interface HiddenRow {
+  row: SignalRow
+  domain: Domain
+  index: number
+  /** 이 행을 숨긴 접힌 그룹 머리줄의 id */
+  groupId: string
+}
 
 export interface DomainBand {
   domain: Domain
@@ -55,13 +87,21 @@ export interface Layout {
   height: number
   pxPerNs: number
   edgeStyle: EdgeStyle
+  /** 그룹 머리줄(위에서 아래 순서) */
+  groups: GroupItem[]
+  /** 접혀서 그려지지 않는 행. 키는 행 id. */
+  hidden: Record<string, HiddenRow>
+  /** 신호 행 하나의 높이(px) */
+  rowH: number
 }
 
 /** zoom = 기준 도메인 한 사이클의 px 폭 */
-export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'square'): Layout {
+export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'square', rowH: number = ROW_H): Layout {
   const pxPerNs = zoom / baseDomain(doc).period
   const items: LayoutItem[] = []
   const bands: DomainBand[] = []
+  const groups: GroupItem[] = []
+  const hidden: Record<string, HiddenRow> = {}
   let y = 0
   for (const domain of doc.domains) {
     items.push({ kind: 'header', id: `hdr:${domain.id}`, domain, y, h: HEADER_H })
@@ -73,16 +113,28 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
     }
     const rowsY = y
     if (domain.rows.length === 0) {
-      items.push({ kind: 'empty', id: `empty:${domain.id}`, domain, y, h: ROW_H })
-      y += ROW_H
+      items.push({ kind: 'empty', id: `empty:${domain.id}`, domain, y, h: rowH })
+      y += rowH
     }
-    domain.rows.forEach((row, index) => {
-      items.push({ kind: 'row', id: row.id, domain, row, index, y, h: ROW_H })
-      y += ROW_H
+    const groupY = new Map<string, number>()
+    flattenDomain(domain).forEach((e: FlatEntry) => {
+      if (e.type === 'group') {
+        if (e.hiddenBy) return
+        groupY.set(e.group.id, y)
+        groups.push({ id: `grp:${e.group.id}`, domain, group: e.group, depth: e.depth, collapsed: e.group.collapsed, first: e.first, last: e.last, count: e.count, y, h: GROUP_H })
+        y += GROUP_H
+        return
+      }
+      if (e.hiddenBy) {
+        hidden[e.row.id] = { row: e.row, domain, index: e.index, groupId: `grp:${e.hiddenBy}` }
+        return
+      }
+      items.push({ kind: 'row', id: e.row.id, domain, row: e.row, index: e.index, y, h: rowH, depth: e.depth })
+      y += rowH
     })
     bands.push({ domain, y0, rowsY, y1: y, slots: slotCount(doc, domain), slotW: (domain.period / 2) * pxPerNs })
   }
-  return { items, bands, width: Math.ceil(duration(doc) * pxPerNs), height: y, pxPerNs, edgeStyle }
+  return { items, bands, width: Math.ceil(duration(doc) * pxPerNs), height: y, pxPerNs, edgeStyle, groups, hidden, rowH }
 }
 
 export function bandOf(layout: Layout, domainId: string): DomainBand | undefined {
@@ -95,6 +147,37 @@ export function itemAtY(layout: Layout, y: number): LayoutItem | undefined {
 
 export function itemById(layout: Layout, id: string): LayoutItem | undefined {
   return layout.items.find((it) => it.id === id)
+}
+
+export function groupAtY(layout: Layout, y: number): GroupItem | undefined {
+  return layout.groups.find((g) => y >= g.y && y < g.y + g.h)
+}
+
+/** 도메인의 행 번호가 놓인 세로 구간. 숨은 행은 그 행을 숨긴 그룹 머리줄 자리를 돌려준다. */
+export function rowSpanY(layout: Layout, domainId: string, index: number): { y: number; h: number } | null {
+  const it = layout.items.find((x) => x.kind === 'row' && x.domain.id === domainId && x.index === index)
+  if (it) return { y: it.y, h: it.h }
+  const band = bandOf(layout, domainId)
+  const row = band?.domain.rows[index]
+  const hid = row ? layout.hidden[row.id] : undefined
+  const gi = hid ? layout.groups.find((g) => g.id === hid.groupId) : undefined
+  return gi ? { y: gi.y, h: gi.h } : null
+}
+
+/** y 좌표에 해당하는(그룹 머리줄이면 가장 가까운) 보이는 행의 번호. 보이는 행이 없으면 -1. */
+export function rowIndexAtY(layout: Layout, domainId: string, y: number): number {
+  let best = -1
+  let bestD = Infinity
+  for (const it of layout.items) {
+    if (it.kind !== 'row' || it.domain.id !== domainId) continue
+    if (y >= it.y && y < it.y + it.h) return it.index
+    const d = y < it.y ? it.y - y : y - (it.y + it.h)
+    if (d < bestD) {
+      bestD = d
+      best = it.index
+    }
+  }
+  return best
 }
 
 /* ── 연결점 ─────────────────────────────────────────────────────────── */
@@ -124,6 +207,14 @@ export function allAnchors(layout: Layout): AnchorPoint[] {
 
 /** 화살표 끝점 좌표. 행이 사라졌으면 null. */
 export function anchorPoint(layout: Layout, anchor: Anchor): { x: number; y: number } | null {
+  const hid = layout.hidden[anchor.rowId]
+  if (hid) {
+    // 접힌 그룹 안의 행: 그룹 요약 레인의 같은 시각에 붙는다
+    const gi = layout.groups.find((g) => g.id === hid.groupId)
+    const band = bandOf(layout, hid.domain.id)
+    if (!gi || !band) return null
+    return { x: anchor.b * band.slotW + dataOffset(band.slotW, hid.row.kind, layout.edgeStyle), y: gi.y + gi.h / 2 }
+  }
   const it = itemById(layout, anchor.rowId)
   if (!it || it.kind === 'header' || it.kind === 'empty') return null
   const band = bandOf(layout, it.domain.id)
@@ -330,4 +421,57 @@ export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: numb
   const by = p2.y - uy * hl
   const head = `${f(p2.x)},${f(p2.y)} ${f(bx - uy * hw)},${f(by + ux * hw)} ${f(bx + uy * hw)},${f(by - ux * hw)}`
   return { d, head, mid }
+}
+
+/* ── 시간 치수 ─────────────────────────────────────────────────────── */
+
+/** 치수 글자의 화면 폭 추정(11px): 한글은 두 칸 */
+export function dimTextWidth(text: string): number {
+  let w = 0
+  for (const ch of text) w += ch.charCodeAt(0) > 0x2000 ? 11 : 6.3
+  return Math.ceil(w)
+}
+
+export interface DimGeom {
+  x1: number
+  x2: number
+  /** 치수선의 y */
+  y: number
+  /** 끝점에서 치수선까지의 보조선 */
+  ext: string
+  line: string
+  /** 양 끝 화살촉 */
+  heads: string[]
+  /** 글자 중심 */
+  tx: number
+  ty: number
+  /** 글자가 치수선 위에 얹히는가(좁으면 오른쪽 바깥) */
+  inside: boolean
+  /** 글자 상자(가로 중심 기준 폭, 높이 17) */
+  boxW: number
+}
+
+const DIM_OFFSET = 15
+const HEAD_L = 7
+const HEAD_W = 3
+
+/** 두 끝점 사이의 치수선. side 는 두 끝점 행의 위(above)나 아래(below)로 띄운다. */
+export function dimGeom(p1: { x: number; y: number }, p2: { x: number; y: number }, side: 'above' | 'below', textW: number): DimGeom {
+  const x1 = Math.min(p1.x, p2.x)
+  const x2 = Math.max(p1.x, p2.x)
+  const y = side === 'above' ? Math.min(p1.y, p2.y) - DIM_OFFSET : Math.max(p1.y, p2.y) + DIM_OFFSET
+  const over = side === 'above' ? -3 : 3
+  const ext = [p1, p2].map((p) => `M${f(p.x)} ${f(p.y)}V${f(y + over)}`).join('')
+  const span = x2 - x1
+  const inward = span < HEAD_L * 2 + 4
+  const head = (x: number, dir: 1 | -1) => `${f(x)},${f(y)} ${f(x + dir * HEAD_L)},${f(y - HEAD_W)} ${f(x + dir * HEAD_L)},${f(y + HEAD_W)}`
+  // 좁으면 화살촉을 바깥에서 안쪽으로 향하게 하고 선을 바깥으로 뺀다
+  const heads = inward ? [head(x1, -1), head(x2, 1)] : [head(x1, 1), head(x2, -1)]
+  const line = inward ? `M${f(x1 - 12)} ${f(y)}H${f(x2 + 12)}` : `M${f(x1)} ${f(y)}H${f(x2)}`
+  const boxW = textW + 10
+  const inside = span >= boxW + 2 * HEAD_L + 6
+  // 좁으면 글자를 치수선 바깥쪽(위 또는 아래)으로 비켜 놓는다
+  const tx = (x1 + x2) / 2
+  const ty = inside ? y : side === 'above' ? y - 11 : y + 11
+  return { x1, x2, y, ext, line, heads, tx, ty, inside, boxW }
 }

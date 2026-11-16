@@ -1,8 +1,87 @@
+use std::path::Path;
+use std::sync::Mutex;
+
+use tauri::Manager;
+
+/// Files the app was launched with (file association or "open with"). The frontend takes them once
+/// after it mounts; later requests arrive as `open-files` events from the single-instance callback.
+#[derive(Default)]
+struct LaunchFiles(Mutex<Vec<String>>);
+
+fn is_openable(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    matches!(
+        ext.as_deref(),
+        Some("wavejson") | Some("json") | Some("json5") | Some("vcd")
+    ) && path.is_file()
+}
+
+/// Picks the openable file paths out of command-line arguments. `args` must not include the
+/// executable. Relative paths are resolved against `cwd` when given.
+fn files_from_args<I: IntoIterator<Item = String>>(args: I, cwd: Option<&str>) -> Vec<String> {
+    args.into_iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(|a| match cwd {
+            Some(dir) if Path::new(&a).is_relative() => Path::new(dir).join(&a),
+            _ => Path::new(&a).to_path_buf(),
+        })
+        .filter(|p| is_openable(p))
+        .filter_map(|p| p.to_str().map(|s| s.to_string()))
+        .collect()
+}
+
+/// Paths from outside the app are not in the fs scope (dialog picks and drops are added by their
+/// plugins), so allow exactly these files for reading and saving.
+#[cfg(desktop)]
+fn allow_files(app: &tauri::AppHandle, paths: &[String]) {
+    use tauri_plugin_fs::FsExt;
+    let scope = app.fs_scope();
+    for p in paths {
+        let _ = scope.allow_file(p);
+    }
+}
+
+#[tauri::command]
+fn take_launch_files(state: tauri::State<'_, LaunchFiles>) -> Vec<String> {
+    std::mem::take(&mut *state.0.lock().unwrap())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Must be the first plugin. A second launch (for example double-clicking another .wavejson)
+    // hands its arguments to the running window instead of starting a new app.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        use tauri::Emitter;
+        let files = files_from_args(argv.into_iter().skip(1), Some(&cwd));
+        if !files.is_empty() {
+            allow_files(app, &files);
+            let _ = app.emit("open-files", files);
+        }
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }));
+
+    let builder = builder
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        .manage(LaunchFiles::default())
+        .invoke_handler(tauri::generate_handler![take_launch_files])
+        .setup(|app| {
+            let files = files_from_args(std::env::args().skip(1), None);
+            #[cfg(desktop)]
+            allow_files(app.handle(), &files);
+            *app.state::<LaunchFiles>().0.lock().unwrap() = files;
+            Ok(())
+        });
 
     // 창 위치만 다음 실행에 복원한다. 높이는 화면(JS)이 내용물에 맞춰 정한다.
     #[cfg(desktop)]
@@ -17,8 +96,11 @@ pub fn run() {
 
     // Update checks need the endpoint and public key from the release build's config override
     // (scripts/write-updater-config.mjs); a plain build has none and never updates.
+    // The process plugin provides the restart after an update is installed.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
 
     builder
         .run(tauri::generate_context!())

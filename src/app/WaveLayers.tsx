@@ -3,9 +3,10 @@
  * 색은 Pal 로 받는다 — 화면은 CSS 변수, 내보내기는 실제 색값.
  */
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
-import { type WaveDoc, rowValues } from '../core/model'
+import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { formatDelta, markerDelta, markerLabel } from '../core/markers'
+import { dimText, dimsOf } from '../core/annotations'
 import {
   HEADER_H,
   type Layout,
@@ -15,6 +16,9 @@ import {
   bitShape,
   busShape,
   clockPath,
+  dataOffset,
+  dimGeom,
+  dimTextWidth,
   fitText,
 } from '../core/geometry'
 
@@ -330,6 +334,132 @@ export function ArrowsBody({
                 onPointerDown={(e) => handlers.onDown?.(a.id, e)}
                 onDoubleClick={(e) => handlers.onDoubleClick?.(a.id, e)}
                 onContextMenu={(e) => handlers.onContextMenu?.(a.id, e)}
+              />
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/** 그룹 머리줄 띠. 접힌 그룹은 안쪽 행의 전이를 눈금으로 모아 보이는 요약 레인이 된다. */
+export function GroupsBody({ layout, pal }: { layout: Layout; pal: Pal }) {
+  if (layout.groups.length === 0) return null
+  const W = layout.width
+  return (
+    <g className="groups-body" pointerEvents="none">
+      {layout.groups.map((g) => {
+        const band = layout.bands.find((b) => b.domain.id === g.domain.id)
+        const cy = g.y + g.h / 2
+        const ticks: string[] = []
+        if (g.collapsed && band) {
+          const set = new Set<number>()
+          for (const row of g.domain.rows.slice(g.first, g.last + 1)) for (const b of transitions(rowValues(row, band.slots))) set.add(b)
+          const off = dataOffset(band.slotW, 'bit', layout.edgeStyle)
+          for (const b of [...set].sort((a, c) => a - c)) {
+            const x = Math.round((b * band.slotW + off) * 100) / 100
+            ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
+          }
+        }
+        return (
+          <g key={g.id}>
+            <rect x={0} y={g.y} width={W} height={g.h} fill={pal.band} />
+            <line x1={0} x2={W} y1={g.y + 0.5} y2={g.y + 0.5} stroke={pal.divider} />
+            <line x1={0} x2={W} y1={g.y + g.h - 0.5} y2={g.y + g.h - 0.5} stroke={pal.divider} />
+            {g.collapsed && (
+              <>
+                <line x1={0} x2={W} y1={cy} y2={cy} stroke={pal.grid} strokeWidth={1} />
+                <path d={ticks.join('')} fill="none" stroke={pal.wave} strokeWidth={1.4} strokeLinecap="round" opacity={0.75} />
+              </>
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/** 이미지 내보내기용: 이름 열의 그룹 머리줄 */
+export function GroupNameBand({ layout, pal, nameW }: { layout: Layout; pal: Pal; nameW: number }) {
+  return (
+    <g>
+      {layout.groups.map((g) => {
+        const x = 8 + g.depth * 12
+        const cy = g.y + g.h / 2
+        const chevron = g.collapsed ? `${x},${cy - 4} ${x + 7},${cy} ${x},${cy + 4}` : `${x - 1},${cy - 3} ${x + 7},${cy - 3} ${x + 3},${cy + 4}`
+        return (
+          <g key={g.id}>
+            <rect x={0} y={g.y} width={nameW} height={g.h} fill={pal.band} />
+            <line x1={0} x2={nameW} y1={g.y + 0.5} y2={g.y + 0.5} stroke={pal.divider} />
+            <line x1={0} x2={nameW} y1={g.y + g.h - 0.5} y2={g.y + g.h - 0.5} stroke={pal.divider} />
+            <polygon points={chevron} fill={pal.textDim} />
+            <text x={x + 14} y={cy + 4} fontSize={12} fontWeight={650} fill={pal.text}>
+              {g.group.name}
+              <tspan fill={pal.textDim} fontWeight={400}>{`  ${g.count}`}</tspan>
+            </text>
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+export interface DimHandlers {
+  onDown?: (id: string, e: ReactPointerEvent) => void
+  onDoubleClick?: (id: string, e: ReactMouseEvent) => void
+  onContextMenu?: (id: string, e: ReactMouseEvent) => void
+}
+
+/** 시간 치수: 보조선, 양방향 화살표, 글자. 화면과 내보내기가 같은 그림을 쓴다. */
+export function DimensionsBody({
+  doc,
+  layout,
+  pal,
+  selectedId,
+  handlers,
+}: {
+  doc: WaveDoc
+  layout: Layout
+  pal: Pal
+  selectedId?: string | null
+  handlers?: DimHandlers
+}) {
+  return (
+    <g className="dims-body">
+      {dimsOf(doc).map((dim) => {
+        const p1 = anchorPoint(layout, dim.from)
+        const p2 = anchorPoint(layout, dim.to)
+        if (!p1 || !p2) return null
+        const text = dimText(doc, dim)
+        const g = dimGeom(p1, p2, dim.side, dimTextWidth(text))
+        const selected = dim.id === selectedId
+        const color = selected ? pal.arrowSel : pal.arrow
+        return (
+          <g key={dim.id} className="dim">
+            <path d={g.ext} fill="none" stroke={color} strokeWidth={1} strokeDasharray="2 2" opacity={0.75} />
+            <path d={g.line} fill="none" stroke={color} strokeWidth={selected ? 1.8 : 1.3} />
+            {g.heads.map((pts, i) => (
+              <polygon key={i} points={pts} fill={color} />
+            ))}
+            {text && (
+              <g>
+                <rect x={g.tx - g.boxW / 2} y={g.ty - 8.5} width={g.boxW} height={17} rx={4} fill={pal.labelBg} />
+                <text x={g.tx} y={g.ty + 4} textAnchor="middle" fontSize={11} fill={color}>
+                  {text}
+                </text>
+              </g>
+            )}
+            {handlers && (
+              <path
+                d={`${g.ext}${g.line}`}
+                className="dim-hit"
+                fill="none"
+                stroke="transparent"
+                strokeWidth={11}
+                onPointerDown={(e) => handlers.onDown?.(dim.id, e)}
+                onDoubleClick={(e) => handlers.onDoubleClick?.(dim.id, e)}
+                onContextMenu={(e) => handlers.onContextMenu?.(dim.id, e)}
               />
             )}
           </g>
