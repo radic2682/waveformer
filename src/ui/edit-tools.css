@@ -174,8 +174,8 @@
 .pe-btn:hover:not(:disabled) { background: var(--chrome-hover); color: var(--ink); }
 .pe-btn:active:not(:disabled) { background: var(--divider); }
 .pe-btn:disabled { opacity: .45; cursor: default; }
-.pe-primary { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
-.pe-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); color: var(--paper); }
+.pe-primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.pe-primary:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); color: var(--on-accent); }
 .pe-primary:active:not(:disabled) { background: var(--accent); filter: brightness(.95); }
 
 /* ── WaveJSON 소스 창 ────────────────────────────────────────────── */
@@ -297,4 +297,4 @@
 }
 .src-foot svg { flex: 0 0 auto; }
 .src-foot-err { color: var(--danger); }
-.tb-text.on { background: var(--cell-select); color: var(--accent); }
+.tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }

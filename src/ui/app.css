@@ -360,6 +360,8 @@ img { -webkit-user-drag: none; }
   gap: 3px;
 }
 .ins-zone:hover .ins-chips { display: flex; }
+/* 머리줄 바로 아래 자리는 머리줄 글자를 가리지 않게 칩을 아래로 내린다 */
+.ins-zone.first .ins-chips { top: 1px; }
 .ins-chips button {
   display: inline-flex;
   align-items: center;
@@ -622,7 +624,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .btn:hover { background: var(--chrome-hover); }
 .btn:active { background: var(--divider); }
-.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
+.btn.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.1); background: var(--accent); }
 .btn.primary:active { filter: brightness(.92); }
 .btn.danger { border-color: transparent; background: none; color: var(--danger); }

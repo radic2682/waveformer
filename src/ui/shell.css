@@ -79,7 +79,7 @@
 .start-inner { display: flex; gap: 36px; max-width: 960px; min-height: 100%; margin: 0 auto; padding: 20px 28px; }
 .start-main { flex: 0 0 292px; }
 .start-examples { flex: 1 1 0; min-width: 0; }
-.start-title { margin: 0 0 12px; color: var(--text-strong); font-size: 18px; font-weight: 650; line-height: 24px; }
+.start-title { margin: 0 0 4px; color: var(--text-strong); font-size: 18px; font-weight: 650; line-height: 24px; }
 .start-actions { display: grid; gap: 6px; margin-bottom: 16px; }
 .start-act {
   display: flex;
@@ -98,9 +98,9 @@
 .start-act kbd { color: var(--text-dim); font: 11px/1 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
 .start-act:hover { background: var(--chrome-hover); border-color: var(--divider-strong); }
 .start-act:active { background: var(--divider); }
-.start-act.primary { border-color: var(--accent); background: var(--accent); color: var(--paper); font-weight: 600; }
+.start-act.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .start-act.primary kbd { color: inherit; opacity: .8; }
-.start-act.primary:hover { filter: brightness(1.08); background: var(--accent); }
+.start-act.primary:hover { filter: brightness(1.1); background: var(--accent-fill); }
 .start-act.primary:active { filter: brightness(.92); }
 .start-head { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-bottom: 4px; }
 .start-head h2 { margin: 0; color: var(--text-muted); font-size: 11.5px; font-weight: 650; }
