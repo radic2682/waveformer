@@ -11,7 +11,11 @@ const SETTLE_MS = 700
  * 사용자가 창을 직접 끌어 크기를 바꾸면 그 높이를 기억하고, 그보다 작게는 줄이지 않는다
  * (행이 늘어 내용이 더 커지면 그만큼은 늘린다). 화면보다 커지지는 않는다.
  */
-export function useWindowFit(contentHeight: number) {
+/** VCD 보기 화면이 열려 있을 때 창이 키울 만한 높이 */
+const VIEWER_HEIGHT = 720
+
+export function useWindowFit(contentHeight: number, viewerOpen = false) {
+  const beforeViewer = useRef<number | null>(null)
   const userHeight = useRef<number | null>(null)
   const quietUntil = useRef(Date.now() + 1500) // 창이 처음 뜰 때의 resize 는 사용자 조작이 아니다
 
@@ -31,7 +35,25 @@ export function useWindowFit(contentHeight: number) {
     }
   }, [])
 
+  // VCD 보기 화면은 높이가 필요하다. 열릴 때 키우고, 편집 화면으로 돌아오면 원래 높이로 돌린다.
   useEffect(() => {
+    if (viewerOpen) {
+      if (beforeViewer.current === null) beforeViewer.current = window.innerHeight
+      const target = Math.min(VIEWER_HEIGHT, window.screen.availHeight - 24)
+      if (target > window.innerHeight + 1) {
+        quietUntil.current = Date.now() + SETTLE_MS
+        void setWindowInnerHeight(target)
+      }
+    } else if (beforeViewer.current !== null) {
+      const back = beforeViewer.current
+      beforeViewer.current = null
+      quietUntil.current = Date.now() + SETTLE_MS
+      void setWindowInnerHeight(back)
+    }
+  }, [viewerOpen])
+
+  useEffect(() => {
+    if (viewerOpen) return
     // 화면에 그려진 뒤에 잰다
     const raf = requestAnimationFrame(() => {
       const scroller = document.querySelector<HTMLElement>('.wave-scroll')
@@ -48,5 +70,5 @@ export function useWindowFit(contentHeight: number) {
       void setWindowInnerHeight(target)
     })
     return () => cancelAnimationFrame(raf)
-  }, [contentHeight])
+  }, [contentHeight, viewerOpen])
 }

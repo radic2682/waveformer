@@ -38,7 +38,8 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
     rows: [
       [['Ctrl', '+'], 'sc.zoomIn'],
       [['Ctrl', '-'], 'sc.zoomOut'],
-      [['Ctrl', '0'], 'sc.actualSize'],
+      [['Ctrl', '0'], 'sc.fitWidth'],
+      [['Ctrl', '1'], 'sc.actualSize'],
       [['Ctrl', { key: 'sc.wheel' }], 'sc.zoom'],
       [['?'], 'sc.showShortcuts'],
     ],

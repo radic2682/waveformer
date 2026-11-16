@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Waveform } from '@phosphor-icons/react'
+import { Pulse } from '@phosphor-icons/react'
 import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import {
   ArrowClockwise,
@@ -23,7 +23,7 @@ import {
   Plus,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, MAX_CYCLES, MIN_CYCLES, addDomain, deleteArrow, setCycles } from '../core/model'
+import { type Grain, type WaveDoc, nameWidthOf, MAX_CYCLES, MIN_CYCLES, addDomain, deleteArrow, setCycles } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -59,18 +59,24 @@ import type { UpdateCheckState } from './shell/UpdateSettings'
 import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
-import { type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
+import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { WindowControls } from './WindowControls'
 import { Menu } from './Floating'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { loadExportOptions } from './export/options'
-import { type EdgeStyle, layoutDoc } from '../core/geometry'
+import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
 
 
 const DEFAULT_ZOOM = 48
+
+/** 예제나 가져온 문서를 처음 열 때의 zoom. 창 폭에 맞추되 너무 작거나 커지지 않게 한다. */
+function autoFitZoom(doc: WaveDoc): number {
+  const z = fitZoomFor(doc, window.innerWidth, nameWidthOf(doc) + RIGHT_PAD)
+  return Math.max(28, Math.min(160, Math.floor(z)))
+}
 
 type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
@@ -155,7 +161,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight)
+  useWindowFit(contentHeight, vcd !== null)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -312,7 +318,7 @@ export function App() {
 
   /** 문서를 새 탭에 연다. 같은 파일이 이미 열려 있으면 그 탭으로 간다. */
   const openInTab = useCallback(
-    (next: WaveDoc, ref: FileRef, opts: { replacePristine?: boolean } = {}) => {
+    (next: WaveDoc, ref: FileRef, opts: { replacePristine?: boolean; fit?: boolean } = {}) => {
       stashActive()
       const existing = ref.path ? findByPath(tabsRef.current.tabs, ref.path) : undefined
       if (existing) {
@@ -320,7 +326,7 @@ export function App() {
         return
       }
       const active = tabsRef.current.tabs.find((t) => t.id === tabsRef.current.activeId)
-      const tab: TabState = { id: newTabId(), doc: next, saved: next, past: [], future: [], file: ref, zoom: DEFAULT_ZOOM, scroll: { left: 0, top: 0 } }
+      const tab: TabState = { id: newTabId(), doc: next, saved: next, past: [], future: [], file: ref, zoom: opts.fit ? autoFitZoom(next) : DEFAULT_ZOOM, scroll: { left: 0, top: 0 } }
       // 손대지 않은 빈 새 탭은 쌓지 않고 바꿔 쓴다
       commitTabs({ type: 'open', tab, replaceId: opts.replacePristine && active && isPristine(active) ? active.id : undefined })
       loadLive(tab)
@@ -335,7 +341,7 @@ export function App() {
   const openExample = useCallback(
     (ex: Example) => {
       try {
-        openInTab(loadExample(ex), { path: null, name: t(ex.titleKey) }, { replacePristine: true })
+        openInTab(loadExample(ex), { path: null, name: t(ex.titleKey) }, { replacePristine: true, fit: true })
       } catch (cause) {
         void showError(`${t('app.err.openExample')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
@@ -621,6 +627,14 @@ export function App() {
   }, [runUpdateCheck])
 
   /* ── 단축키 ── */
+  /** 문서 전체가 가로로 꼭 들어오는 zoom. 이름 열과 오른쪽 여백을 뺀 폭 기준. */
+  const fitZoom = useCallback(() => {
+    const sc = document.querySelector<HTMLElement>('.wave-scroll')
+    const w = sc ? sc.clientWidth : window.innerWidth
+    const z = fitZoomFor(historyRef.current.present, w, nameWidthOf(historyRef.current.present) + RIGHT_PAD)
+    setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.floor(z))))
+    requestAnimationFrame(() => sc?.scrollTo({ left: 0 }))
+  }, [])
   const changeZoom = useCallback((z: number) => setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))), [])
   const actions = {
     newDoc,
@@ -632,6 +646,7 @@ export function App() {
       const id = tabsRef.current.activeId
       if (id) void closeTab(id)
     },
+    fitZoom,
     cycleTab: (delta: number) => {
       const id = cycleTabId(tabsRef.current, delta)
       if (id) switchTo(id)
@@ -661,7 +676,8 @@ export function App() {
         else if (k === ',') setDlg({ k: 'settings' })
         else if (k === '=' || k === '+') setZoom((z) => Math.min(ZOOM_MAX, z * 1.2))
         else if (k === '-') setZoom((z) => Math.max(ZOOM_MIN, z / 1.2))
-        else if (k === '0') setZoom(DEFAULT_ZOOM)
+        else if (k === '0') a.fitZoom()
+        else if (k === '1') setZoom(DEFAULT_ZOOM)
         else return
         e.preventDefault()
         return
@@ -767,7 +783,7 @@ export function App() {
             <FolderOpen size={17} />
           </button>
           <button type="button" className="tb-btn" title={t('tb.vcdTip')} aria-label={t('tb.vcd')} onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
-            <Waveform size={17} />
+            <Pulse size={17} />
           </button>
           <button type="button" className="tb-btn" title={t('tb.recent')} aria-label={t('tb.recent')} onClick={openRecentMenu}>
             <ClockCounterClockwise size={17} />
@@ -845,7 +861,7 @@ export function App() {
               <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => changeZoom(zoom / 1.2)}>
                 <MagnifyingGlassMinus size={17} />
               </button>
-              <button type="button" className="tb-zoom" title={t('tb.zoomResetTip')} onClick={() => setZoom(DEFAULT_ZOOM)}>
+              <button type="button" className="tb-zoom" title={t('tb.zoomResetTip')} onClick={fitZoom}>
                 {zoomPct}%
               </button>
               <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => changeZoom(zoom * 1.2)}>
@@ -1005,7 +1021,8 @@ export function App() {
                   'sep' as const,
                   { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => changeZoom(zoom * 1.2) },
                   { label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: () => changeZoom(zoom / 1.2) },
-                  { label: t('sc.actualSize'), hint: 'Ctrl+0', onSelect: () => setZoom(DEFAULT_ZOOM) },
+                  { label: t('sc.fitWidth'), hint: 'Ctrl+0', onSelect: fitZoom },
+                  { label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: () => setZoom(DEFAULT_ZOOM) },
                   'sep' as const,
                   { label: t('menu.addDomain'), onSelect: () => history.apply(addDomain) },
                 ]
@@ -1065,7 +1082,7 @@ export function App() {
             source={vcd}
             onBack={() => setVcd(null)}
             onImport={(next, name) => {
-              openInTab(next, { path: null, name }, { replacePristine: true })
+              openInTab(next, { path: null, name }, { replacePristine: true, fit: true })
               setVcd(null)
             }}
           />

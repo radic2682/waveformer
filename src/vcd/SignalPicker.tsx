@@ -51,12 +51,6 @@ function buildIndex(h: VcdHeader): Index {
   return { childScopes, rootScopes, scopeVars, rootVars, paths, lower, subtree }
 }
 
-function compact(n: number): string {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
-  if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k`
-  return String(n)
-}
-
 export interface SignalPickerProps {
   header: VcdHeader
   /** 저장소별 변화 수(색인이 끝나면) */
@@ -206,7 +200,8 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
         <div style={{ height: items.length * ITEM_H, position: 'relative' }}>
           {items.slice(first, last + 1).map((it, k) => {
             const flat = first + k
-            const style = { top: flat * ITEM_H, height: ITEM_H, paddingLeft: 8 + it.depth * 14 }
+            // 신호 이름이 같은 깊이의 모듈 이름과 세로로 맞도록 화살표 자리만큼 들인다(검색 결과는 평평한 목록)
+            const style = { top: flat * ITEM_H, height: ITEM_H, paddingLeft: 8 + it.depth * 14 + (it.k === 'var' && !searching ? 17 : 0) }
             if (it.k === 'scope') {
               const sc = header.scopes[it.scope]!
               return (
@@ -249,16 +244,15 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                 style={style}
                 role="treeitem"
                 aria-selected={picked.has(it.v)}
-                title={it.path ?? index.paths[it.v]}
+                title={`${it.path ?? index.paths[it.v]}${c != null ? `\n${t('vcd.pick.changes', { n: c.toLocaleString() })}` : ''}`}
                 onClick={(e) => clickVar(e, flat, it.v)}
                 onDoubleClick={() => {
                   if (!shown) onAdd([it.v])
                   setPicked(new Set())
                 }}
               >
-                <span className="vp-kind">{v.kind === 'bit' ? '' : v.kind === 'real' ? 'real' : `[${v.width - 1}:0]`}</span>
                 <span className="vp-name">{it.path ?? v.name}</span>
-                {c != null ? <span className="vp-n">{compact(c)}</span> : null}
+                {v.kind === 'bit' ? null : <span className="vp-kind">{v.kind === 'real' ? 'real' : `[${v.width - 1}:0]`}</span>}
                 {shown ? (
                   <Check size={12} className="vp-check" />
                 ) : (

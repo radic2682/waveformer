@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROW_H, allAnchors, anchorPoint, bandOf, layoutDoc } from './geometry'
+import { ROW_H, allAnchors, anchorPoint, bandOf, fitZoomFor, layoutDoc } from './geometry'
 import { createDoc, deleteRow } from './model'
 import { formatDelta } from './markers'
 
@@ -28,5 +28,16 @@ describe('marker delta text', () => {
   it('reads ns and cycles in Korean without a separator dot', () => {
     expect(formatDelta({ ns: 50, cycles: 5 })).toBe('50 ns, 5사이클')
     expect(formatDelta({ ns: 12.5, cycles: 1.25 })).toBe('12.5 ns, 1.25사이클')
+  })
+})
+
+describe('fitZoomFor', () => {
+  it('returns a zoom whose layout fills the available width', () => {
+    const doc = createDoc()
+    const avail = 1200
+    const reserved = 280
+    const z = fitZoomFor(doc, avail, reserved)
+    const w = layoutDoc(doc, z).width
+    expect(Math.abs(w - (avail - reserved))).toBeLessThanOrEqual(1)
   })
 })

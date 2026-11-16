@@ -22,7 +22,7 @@ import { type WaveViewerHandle, WaveViewer, newVid } from './WaveViewer'
 import { SignalPicker } from './SignalPicker'
 import { RegionPanel } from './RegionPanel'
 import { ImportDialog, importWindows } from './ImportDialog'
-import { type ShownRow, type VcdMarker, type VcdRegion, deserializeSession, resolveRows, serializeSession, sessionFileName } from './session'
+import { type ShownRow, type VcdMarker, type VcdRegion, defaultVars, deserializeSession, resolveRows, serializeSession, sessionFileName } from './session'
 import { type VecRadix, formatTime } from './query'
 import { pickSessionText, saveSessionText } from './files'
 import { useT } from '../i18n/react'
@@ -80,7 +80,10 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
   }, [])
 
   /* ── 파일 열기: 헤더는 바로, 색인은 뒤에서 ── */
+  const seeded = useRef(false)
   useEffect(() => {
+    seeded.current = false
+    setRows([])
     const f = new VcdFile(source, {
       onHeader: (h) => setHeader(h),
       onProgress: (p) => setProgress(p),
@@ -161,6 +164,13 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     setRows((prev) => prev.filter((r) => !pending.has(headerRef.current?.vars[r.varIndex]?.store ?? -1)))
     setPending(new Set())
   }
+
+  /* ── 처음 열면 눈에 띄는 신호부터 보여 준다. 다 지우면 안내 문구가 나온다. ── */
+  useEffect(() => {
+    if (!header || seeded.current) return
+    seeded.current = true
+    addVars(defaultVars(header))
+  }, [header, addVars])
 
   /* ── 구간 길이 ── */
   const range = useMemo(() => {

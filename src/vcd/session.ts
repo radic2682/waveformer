@@ -152,3 +152,28 @@ export function resolveRows(header: VcdHeader, rows: ViewerSession['rows'], newI
 export function sessionFileName(vcdName: string): string {
   return `${vcdName.replace(/\.vcd$/i, '')}.wfview.json`
 }
+
+const CLOCK_NAME = /(^|[_.])(clk|clock|ck)([_\d]|$)/i
+
+/**
+ * 파일을 처음 열 때 보여 줄 신호 번호. 클럭처럼 보이는 1비트 신호를 먼저, 이어서 가장 바깥 모듈의
+ * 신호를 헤더 순서대로 채워 최대 `max` 개. 바깥 모듈에 신호가 없으면 첫 하위 모듈로 내려간다.
+ */
+export function defaultVars(header: Pick<VcdHeader, 'scopes' | 'vars'>, max = 8): number[] {
+  const byScope = new Map<number, VcdVar[]>()
+  for (const v of header.vars) {
+    const list = byScope.get(v.scope)
+    if (list) list.push(v)
+    else byScope.set(v.scope, [v])
+  }
+  const pool: VcdVar[] = []
+  // 신호가 있는 가장 바깥(번호가 앞선) 모듈부터, 모자라면 다음 모듈로
+  const order = [-1, ...header.scopes.map((_, i) => i)]
+  for (const s of order) {
+    for (const v of byScope.get(s) ?? []) pool.push(v)
+    if (pool.length >= max) break
+  }
+  const clocks = pool.filter((v) => v.kind === 'bit' && CLOCK_NAME.test(v.name))
+  const rest = pool.filter((v) => !clocks.includes(v))
+  return [...clocks, ...rest].slice(0, max).map((v) => v.index)
+}

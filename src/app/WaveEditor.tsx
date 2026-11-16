@@ -82,7 +82,7 @@ export const ZOOM_MAX = 240
 /** 두 테마 모두에서 읽히는 중간 밝기 색 */
 export const ROW_COLORS = ['#3b82c4', '#14949a', '#3a9a5f', '#c27a12', '#d0507f', '#7c62d6', '#d14b3c', '#7a8794']
 
-const RIGHT_PAD = 48
+export const RIGHT_PAD = 48
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
 export const CONTENT_PAD = 48
 const SNAP = 12
@@ -1154,7 +1154,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             zones.map((z) => (
               <div
                 key={`${z.domainId}:${z.index}:${z.y}`}
-                className="ins-zone"
+                className={`ins-zone${z.index === 0 ? ' first' : ''}`}
                 style={{ top: z.y - 6 }}
                 onMouseEnter={() => setInsertHover(z)}
                 onMouseLeave={() => setInsertHover(null)}

@@ -137,6 +137,16 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
   return { items, bands, width: Math.ceil(duration(doc) * pxPerNs), height: y, pxPerNs, edgeStyle, groups, hidden, rowH }
 }
 
+/**
+ * 가로 `availW`(px) 안에 문서 전체가 들어오는 zoom(기준 사이클 한 칸의 px 폭).
+ * `reserved` 는 이름 열과 오른쪽 여백처럼 파형이 쓰지 못하는 폭이다.
+ */
+export function fitZoomFor(doc: WaveDoc, availW: number, reserved: number): number {
+  const d = duration(doc)
+  if (d <= 0) return 48
+  return ((availW - reserved) * baseDomain(doc).period) / d
+}
+
 export function bandOf(layout: Layout, domainId: string): DomainBand | undefined {
   return layout.bands.find((b) => b.domain.id === domainId)
 }

@@ -456,7 +456,11 @@ export function drawRuler(ctx: CanvasRenderingContext2D, scene: Scene, extra: Ru
   ctx.fillStyle = P.textDim
   for (const t of ticks) {
     const x = xAtTime(view, t)
-    ctx.fillText(formatTime(t, scene.secondsPerTick, unit), x + 4, RULER_H - 22)
+    const text = formatTime(t, scene.secondsPerTick, unit)
+    const tw = ctx.measureText(text).width
+    // 오른쪽 끝에서 잘릴 글자는 눈금 왼쪽에 붙여 쓰고, 그래도 안 들어가면 그리지 않는다
+    if (x + 4 + tw <= width - 2) ctx.fillText(text, x + 4, RULER_H - 22)
+    else if (x - 4 - tw >= 2 && x <= width) ctx.fillText(text, x - 4 - tw, RULER_H - 22)
   }
   // 구간 띠와 이름
   const stripY = 3
