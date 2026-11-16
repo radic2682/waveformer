@@ -13,6 +13,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'S'], '저장'],
       [['Ctrl', 'Shift', 'S'], '다른 이름으로 저장'],
       [['Ctrl', 'Shift', 'C'], '이미지 복사'],
+      [['Ctrl', 'Shift', 'E'], '내보내기 설정'],
     ],
   },
   {
@@ -20,6 +21,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
     rows: [
       [['H'], '그리기'],
       [['P'], '연결'],
+      [['Alt', '끌기'], '연결 도구에서 시간 치수 만들기'],
       [['S'], '선택'],
       [['Ctrl', '끌기'], '그리기 도구에서 범위 선택'],
       [['G'], '1T와 ½T 전환'],

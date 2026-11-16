@@ -16,17 +16,19 @@ export interface BuildExtra {
   palette?: ExportPalette
   /** undefined 면 옵션을 따르고, null 이면 투명, 문자열이면 그 색 */
   background?: string | null
+  /** 화면 스타일의 행 높이(설정값) */
+  rowH?: number
 }
 
 export function buildSvg(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, extra: BuildExtra = {}): string {
   const o: ExportOptions = { ...loadExportOptions(), ...extra.options, format: 'svg', selectedOnly: false, from: null, to: null, title: '', caption: '' }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, pick: getExportPick() }).svg}`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH, pick: getExportPick() }).svg}`
 }
 
 export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, scale?: 1 | 2 | 3, extra: BuildExtra = {}): Promise<Blob> {
   const base = loadExportOptions()
   const o: ExportOptions = { ...base, ...extra.options, format: 'png', scale: scale ?? base.scale, selectedOnly: false, from: null, to: null, title: '', caption: '' }
-  const built = buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background })
+  const built = buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH })
   const r = await rasterize(built.svg, built.width, built.height, o.scale)
   if (!r) throw new Error('이미지를 만들지 못했습니다.')
   return r.blob

@@ -11,6 +11,7 @@ import {
   setRowKind,
   updateRow,
 } from './model'
+import { moveRowInGroups, repairGroups } from './groups'
 
 function usedNames(doc: WaveDoc): Set<string> {
   const used = new Set<string>()
@@ -43,6 +44,7 @@ export function orderedRowIds(doc: WaveDoc, ids: Iterable<string>): string[] {
  * 고른 행을 복제한다. 복제본은 같은 도메인에서 고른 행들의 맨 아래 바로 뒤에 순서대로 들어간다.
  * newIds 는 복제본 id 로 문서 순서대로 쓴다(바깥에서 만들어 넘긴다 — StrictMode 가 갱신 함수를 두 번 부른다).
  * 화살표와 값은 복제하지 않는다. 값은 그대로 복사한다.
+ * 복제본은 맨 아래 고른 행과 같은 그룹에 들어가 그룹이 끊기지 않는다.
  */
 export function duplicateRows(doc: WaveDoc, ids: Iterable<string>, newIds: readonly string[]): { doc: WaveDoc; ids: string[] } {
   const ordered = orderedRowIds(doc, ids)
@@ -59,12 +61,12 @@ export function duplicateRows(doc: WaveDoc, ids: Iterable<string>, newIds: reado
       const name = copyName(r.name, used)
       used.add(name)
       made.push(id)
-      return { ...r, id, name, values: r.values.slice() }
+      return { ...r, id, name, values: r.values.slice(), group: picked[picked.length - 1]!.group ?? null }
     })
     const last = domain.rows.map((r) => r.id).lastIndexOf(picked[picked.length - 1]!.id)
     const rows = domain.rows.slice()
     rows.splice(last + 1, 0, ...copies)
-    return { ...domain, rows }
+    return repairGroups({ ...domain, rows })
   })
   return { doc: { ...doc, domains }, ids: made }
 }
@@ -72,10 +74,13 @@ export function duplicateRows(doc: WaveDoc, ids: Iterable<string>, newIds: reado
 export function deleteRows(doc: WaveDoc, ids: Iterable<string>): WaveDoc {
   const gone = new Set(orderedRowIds(doc, ids))
   if (gone.size === 0) return doc
+  const touches = (a: { from: { rowId: string }; to: { rowId: string } }) => gone.has(a.from.rowId) || gone.has(a.to.rowId)
   return {
     ...doc,
-    domains: doc.domains.map((d) => (d.rows.some((r) => gone.has(r.id)) ? { ...d, rows: d.rows.filter((r) => !gone.has(r.id)) } : d)),
-    arrows: doc.arrows.filter((a) => !gone.has(a.from.rowId) && !gone.has(a.to.rowId)),
+    // 비어 버린 그룹은 repairGroups 가 치운다
+    domains: doc.domains.map((d) => (d.rows.some((r) => gone.has(r.id)) ? repairGroups({ ...d, rows: d.rows.filter((r) => !gone.has(r.id)) }) : d)),
+    arrows: doc.arrows.filter((a) => !touches(a)),
+    ...(doc.dims ? { dims: doc.dims.filter((a) => !touches(a)) } : {}),
   }
 }
 
@@ -94,28 +99,34 @@ export function setRowsKind(doc: WaveDoc, ids: Iterable<string>, kind: RowKind):
 /**
  * 고른 행을 한 칸 위나 아래로 옮긴다. 도메인마다 따로 움직이고 서로의 순서는 그대로다.
  * 이미 맨 위(아래)에 닿은 행은 멈추고, 그 아래(위)의 고른 행도 같이 멈춘다.
+ * 그룹 경계를 넘으면 그룹에서 나오거나 들어가며, 그룹은 언제나 이웃한 행으로 남는다.
  */
 export function moveRowsBy(doc: WaveDoc, ids: Iterable<string>, dir: -1 | 1): WaveDoc {
   const picked = new Set(ids)
   let changed = false
   const domains = doc.domains.map((domain) => {
     if (!domain.rows.some((r) => picked.has(r.id))) return domain
-    const rows = domain.rows.slice()
-    const order = dir === -1 ? rows.map((_, i) => i) : rows.map((_, i) => rows.length - 1 - i)
+    let d = domain
+    const order = domain.rows.map((_, i) => (dir === -1 ? i : domain.rows.length - 1 - i))
     // 막힌 곳(경계)에서부터 쌓이는 행은 움직이지 않는다
     let blocked = true
     for (const i of order) {
-      const r = rows[i]!
+      const r = d.rows[i]!
       if (!picked.has(r.id)) {
         blocked = false
         continue
       }
       if (blocked) continue
-      const j = i + dir
-      ;[rows[i], rows[j]] = [rows[j]!, rows[i]!]
-      changed = true
+      // 같은 그룹의 이웃과 자리를 바꾸는 것이면 그룹을 지킨다. 그룹 밖 이웃과 바꾸면 양옆 행을 따른다.
+      const over = d.rows[i + dir]
+      const stay = over && (over.group ?? null) === (r.group ?? null) ? (r.group ?? null) : undefined
+      const next = moveRowInGroups(d, i, dir === -1 ? i - 1 : i + 2, stay)
+      if (next !== d) {
+        d = next
+        changed = true
+      }
     }
-    return { ...domain, rows }
+    return d
   })
   return changed ? { ...doc, domains } : doc
 }

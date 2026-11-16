@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaveDoc } from '../../core/model'
 import type { EdgeStyle } from '../../core/geometry'
+import { useRowHeight } from '../shell/settings'
 import { copyImageToClipboard, saveImageFile, showError } from '../../bridge/files'
 import { Dialog } from '../shell/Dialog'
 import {
@@ -129,6 +130,7 @@ export function ExportDialog({
   onNotify: (text: string) => void
 }) {
   const [o, setO] = useState<ExportOptions>(loadExportOptions)
+  const rowH = useRowHeight()
   const pick = useMemo(() => validPick(doc, getExportPick()), [doc])
   const [built, setBuilt] = useState<BuiltSvg | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -151,7 +153,7 @@ export function ExportDialog({
   useEffect(() => {
     const mine = (token.current += 1)
     const t = setTimeout(() => {
-      void buildExportSvgAsync(doc, o, { zoom, edgeStyle, pick, previewCycles: PREVIEW_CYCLES }, () => token.current !== mine).then((b) => {
+      void buildExportSvgAsync(doc, o, { zoom, edgeStyle, pick, rowH, previewCycles: PREVIEW_CYCLES }, () => token.current !== mine).then((b) => {
         if (!b || token.current !== mine) return
         setBuilt(b)
         setPreviewUrl((old) => {
@@ -161,11 +163,11 @@ export function ExportDialog({
       })
     }, 90)
     return () => clearTimeout(t)
-  }, [doc, o, zoom, edgeStyle, pick])
+  }, [doc, o, zoom, edgeStyle, pick, rowH])
   useEffect(() => () => setPreviewUrl((old) => (old && URL.revokeObjectURL(old), null)), [])
 
   async function makeFull(): Promise<BuiltSvg> {
-    const b = await buildExportSvgAsync(doc, o, { zoom, edgeStyle, pick })
+    const b = await buildExportSvgAsync(doc, o, { zoom, edgeStyle, pick, rowH })
     if (!b) throw new Error('이미지를 만들지 못했습니다.')
     return b
   }

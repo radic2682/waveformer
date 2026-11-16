@@ -2,13 +2,24 @@
  * 내보내기용 SVG 만들기. 문자열로 직접 쓰므로 React 도 앱 CSS 도 필요 없다.
  * 모든 색과 글꼴은 속성으로 박고, 패턴·마스크·클래스를 쓰지 않아 어떤 뷰어에서도 같게 열린다.
  * 큰 문서에서 화면이 멈추지 않도록 제너레이터로 만들어 중간중간 쉴 수 있게 했다.
+ *
+ * 치수(metrics) 규칙
+ *  - 화면 스타일: 편집 화면과 같은 치수. 이름 열은 nameWidthOf(doc), 행 높이는 사용자가 정한 행 높이
+ *    (ctx.rowH, 없으면 보통), 파형 여백·클럭 줄·그룹 줄 높이는 geometry 의 값.
+ *  - 문서·어둡게 스타일: 이름 열을 글자 폭에 맞춰 줄이고 행 높이 36 으로 촘촘하게 둔다. 문서에 넣거나
+ *    슬라이드에 얹을 때 빈 공간이 없는 쪽이 낫기 때문이다.
  */
 import { type WaveDoc, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { displayBusValue } from '../../core/busvalue'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
 import { dimText, dimsOf } from '../../core/annotations'
 import { formatDelta, markerDelta, markerLabel } from '../../core/markers'
+import { nameWidthOf } from '../../core/model'
 import {
+  CLOCK_H,
+  GROUP_H,
+  ROW_H as SCREEN_ROW_H,
+  WAVE_PAD,
   type EdgeStyle,
   anchorPoint,
   arrowGeom,
@@ -48,6 +59,8 @@ export interface BuildContext {
   palette?: ExportPalette
   /** undefined 면 옵션을 따르고, null 이면 투명, 문자열이면 그 색 */
   background?: string | null
+  /** 화면 스타일에서 쓸 행 높이(px). 설정의 행 높이를 넘긴다. 없으면 보통(40). */
+  rowH?: number
 }
 
 export interface BuiltSvg {
@@ -60,10 +73,10 @@ export interface BuiltSvg {
 }
 
 const M = 2
-const ROW_H = 36
-/** 그룹 머리줄 높이 */
-const GROUP_ROW_H = 26
-const AMP_PAD = 8
+/** 문서·어둡게 스타일의 치수. 화면 스타일은 geometry 의 값을 쓴다. */
+const PAPER_ROW_H = 36
+const PAPER_GROUP_H = 26
+const PAPER_AMP_PAD = 8
 const RULER_H = 22
 const LANE_H = 16
 const DOMAIN_HEAD_H = 20
@@ -145,6 +158,11 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const wave = crispWidth(style.waveW, snap)
   const hair = 1 / snap
   const edge: EdgeStyle = o.edge === 'auto' ? ctx.edgeStyle : o.edge
+  const onScreen = o.style === 'screen'
+  const ROW_H = onScreen ? (ctx.rowH ?? SCREEN_ROW_H) : PAPER_ROW_H
+  const CLOCK_ROW_H = onScreen ? CLOCK_H : PAPER_ROW_H
+  const GROUP_ROW_H = onScreen ? GROUP_H : PAPER_GROUP_H
+  const AMP_PAD = onScreen ? WAVE_PAD : PAPER_AMP_PAD
 
   // 범위와 행 선택 적용
   let range = resolveRange(doc0, o.from, o.to)
@@ -183,9 +201,11 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         longest = Math.max(longest, measure(r.name, fName) + (suffix ? measure(suffix, fDim) : 0))
       }
     }
-    nameW = Math.ceil(longest) + 28
+    nameW = onScreen ? nameWidthOf(doc0) : Math.ceil(longest) + 28
   }
 
+  /** 이름이 이름 열보다 길면 뒤를 …로 줄인다(화면의 이름 열 너비를 따를 때) */
+  const fitName = (text: string, extra = 0) => ellipsize(text, nameW - 28 - extra, fName, measure)
   const title = o.title.trim()
   const caption = o.caption.trim()
   const ox = o.padding + M
@@ -202,6 +222,8 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const texts: string[] = []
   const heads: string[] = []
   const rowCy = new Map<string, number>()
+  /** 버스 값 글자가 차지하는 칸(파형 영역 기준). 표지 점선이 글자를 가로지르지 않게 한다. */
+  const busBoxes: { x0: number; x1: number; y0: number; y1: number }[] = []
   /** 접힌 그룹 안에 숨은 행 id → 그 그룹 머리줄 id */
   const hiddenAt = new Map<string, string>()
   const rulerLines: string[] = []
@@ -290,13 +312,14 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         y += GROUP_ROW_H
         continue
       }
+      const rh = r.kind === 'clock' ? CLOCK_ROW_H : ROW_H
       const top = y + AMP_PAD
-      const bottom = y + ROW_H - AMP_PAD
+      const bottom = y + rh - AMP_PAD
       const mid = (top + bottom) / 2
-      rowCy.set(r.id, y + ROW_H / 2)
+      rowCy.set(r.id, y + rh / 2)
       rowCount += 1
       if (r.kind === 'clock') {
-        if (o.names) texts.push(`<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${pal.inkDim}">${esc(d.name)}</text>`)
+        if (o.names) texts.push(`<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${pal.inkDim}">${esc(fitName(d.name))}</text>`)
         let g = `<path d="${clockPath(band.slots, slotW, top, bottom)}" stroke="${pal.clock}"/>`
         if (cPx >= 28) {
           const marks: string[] = []
@@ -311,9 +334,10 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         const row = d.rows[r.idx]!
         const color = row.color ?? pal.wave
         if (o.names) {
+          const suffixW = row.kind === 'bus' ? measure(` [${row.width - 1}:0]`, fDim) : 0
           const suffix = row.kind === 'bus' ? `<tspan font-size="10.5" fill="${pal.inkDim}">${esc(` [${row.width - 1}:0]`)}</tspan>` : ''
           texts.push(
-            `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${row.color ?? pal.ink}">${esc(row.name)}${suffix}</text>`,
+            `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${row.color ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
           )
         }
         const values = rowValues(row, band.slots)
@@ -347,12 +371,16 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           for (const s of segs) {
             if (s.kind !== 'data') continue
             const shown = ellipsize(displayBusValue(s.text, row.radix, row.width), s.x1 - s.x0 - 2 * s.s - 10, fBus, measure)
-            if (shown) t.push(`<text x="${f((s.x0 + s.x1) / 2)}" y="${f(mid + 4)}" text-anchor="middle">${esc(shown)}</text>`)
+            if (!shown) continue
+            const cx = (s.x0 + s.x1) / 2
+            const hw = measure(shown, fBus) / 2 + 3
+            busBoxes.push({ x0: cx - hw, x1: cx + hw, y0: mid - 8, y1: mid + 8 })
+            t.push(`<text x="${f(cx)}" y="${f(mid + 4)}" text-anchor="middle">${esc(shown)}</text>`)
           }
           if (t.length) texts.push(`<g transform="translate(${f(X0)} 0)" font-family="${MONO}" font-size="11" fill="${pal.ink}">${t.join('')}</g>`)
         }
       }
-      y += ROW_H
+      y += rh
       if (((tick += 1) & 7) === 0) yield
     }
     bands.push({ y0, y1: y })
@@ -372,8 +400,19 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     if (cy !== undefined) rowCy.set(rid, cy)
   }
 
+  /** 글자 아래를 바탕색으로 지운 레이블. 투명 배경이어도 스타일 바탕색으로 지운다. */
+  const labelBox = (text: string, cx: number, cy: number): string => {
+    const w = measure(text, fLbl) + 10
+    return (
+      `<rect x="${f(cx - w / 2)}" y="${f(cy - 8.5)}" width="${f(w)}" height="17" rx="3" fill="${knock}" stroke="none"/>` +
+      `<text x="${f(cx)}" y="${f(cy + 3.6)}" text-anchor="middle" font-size="10.5" fill="${pal.arrow}" stroke="none">${esc(text)}</text>`
+    )
+  }
+
   // 화살표
   const arrows: string[] = []
+  /** 화살표·치수 글자는 선과 표지 점선 위에 얹어 바탕색으로 지운 자리에 쓴다 */
+  const labels: string[] = []
   const arrowW = style.arrowW
   for (const a of doc.arrows) {
     const p1r = anchorPoint(layout, a.from)
@@ -419,11 +458,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     g += `<path d="${d}" stroke="${pal.arrow}" stroke-width="${f(arrowW)}"/>`
     g += `<polygon points="${head}" fill="${pal.arrow}" stroke="${pal.arrow}" stroke-width="0.6" stroke-linejoin="round"/>`
     g += `<circle cx="${f(p1.x)}" cy="${f(p1.y)}" r="2" fill="${pal.arrow}" stroke="none"/>`
-    if (a.label) {
-      const w = measure(a.label, fLbl) + 8
-      g += `<rect x="${f(mid.x - w / 2)}" y="${f(mid.y - 8)}" width="${f(w)}" height="16" rx="3" fill="${knock}" stroke="none"/>`
-      g += `<text x="${f(mid.x)}" y="${f(mid.y + 3.6)}" text-anchor="middle" font-size="10.5" fill="${pal.arrow}" stroke="none">${esc(a.label)}</text>`
-    }
+    if (a.label) labels.push(labelBox(a.label, mid.x, mid.y))
     arrows.push(`<g>${g}</g>`)
   }
 
@@ -440,11 +475,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     let s = `<path d="${g.ext}" stroke="${pal.arrow}" stroke-width="${f(hair)}" stroke-dasharray="2 2" stroke-opacity="0.75" stroke-linecap="butt"/>`
     s += `<path d="${g.line}" stroke="${pal.arrow}" stroke-width="${f(arrowW)}" stroke-linecap="butt"/>`
     for (const pts of g.heads) s += `<polygon points="${pts}" fill="${pal.arrow}" stroke="${pal.arrow}" stroke-width="0.6" stroke-linejoin="round"/>`
-    if (text) {
-      const w = measure(text, fLbl) + 8
-      s += `<rect x="${f(g.tx - w / 2)}" y="${f(g.ty - 8)}" width="${f(w)}" height="16" rx="3" fill="${knock}" stroke="none"/>`
-      s += `<text x="${f(g.tx)}" y="${f(g.ty + 3.6)}" text-anchor="middle" font-size="10.5" fill="${pal.arrow}" stroke="none">${esc(text)}</text>`
-    }
+    if (text) labels.push(labelBox(text, g.tx, g.ty))
     dimsOut.push(`<g>${s}</g>`)
   }
 
@@ -457,7 +488,16 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     const mt = laneTop
     for (const m of sorted) {
       const x = snapLine(X0 + xOf(m.t), 1, snap) - X0
-      markers.push(`<path d="M${f(x)} ${f(mt + LANE_H - 1)}V${f(bottomY)}" stroke="${pal.marker}" stroke-width="${f(hair)}" stroke-dasharray="4 3" stroke-linecap="butt"/>`)
+      // 버스 값 글자 자리는 비워 두고 그 위아래만 긋는다
+      const cuts = busBoxes.filter((b) => x >= b.x0 && x <= b.x1).sort((a, b) => a.y0 - b.y0)
+      let from = mt + LANE_H - 1
+      let dline = ''
+      for (const c of cuts) {
+        if (c.y0 > from) dline += `M${f(x)} ${f(from)}V${f(c.y0)}`
+        from = Math.max(from, c.y1)
+      }
+      if (bottomY > from) dline += `M${f(x)} ${f(from)}V${f(bottomY)}`
+      if (dline) markers.push(`<path d="${dline}" stroke="${pal.marker}" stroke-width="${f(hair)}" stroke-dasharray="4 3" stroke-linecap="butt"/>`)
       markers.push(`<rect x="${f(xOf(m.t) - 7)}" y="${f(mt)}" width="14" height="14" rx="3.5" fill="${pal.marker}" stroke="none"/>`)
       markers.push(
         `<text x="${f(xOf(m.t))}" y="${f(mt + 10.6)}" text-anchor="middle" font-family="${MONO}" font-size="10" font-weight="700" fill="${pal.markerInk}" stroke="none">${esc(labelOf(m.id))}</text>`,
@@ -501,7 +541,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   if (rulerTicks.length) out.push(`<path d="${rulerTicks.join('')}" stroke="${pal.rulerLine}" stroke-width="${f(hair)}" stroke-linecap="butt"/>`)
   out.push(...ruler.map((r) => r))
   out.push(`<g transform="translate(${f(X0 + off)} ${f(off)})" stroke-width="${f(wave.px)}">${waves.join('')}</g>`)
-  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}</g>`)
+  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}</g>`)
   out.push(`<g>${heads.join('')}${texts.join('')}${cap.join('')}</g>`)
   out.push('</svg>')
   return { svg: out.join('\n'), width, height, cycles: doc.cycles, rows: rowCount }

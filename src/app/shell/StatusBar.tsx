@@ -45,7 +45,7 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
   }
   if (o.arrowSelected) return 'Del을 누르면 선택한 화살표가 삭제됩니다.'
   if (o.tool === 'select') return '끌어서 칸 범위를 고릅니다. Ctrl+C와 Ctrl+V로 복사하고 붙여넣습니다.'
-  if (o.tool === 'point') return '전이 지점에서 끌어 다른 전이에 놓으면 화살표가 생깁니다.'
+  if (o.tool === 'point') return o.alt ? '전이에서 끌어 다른 전이에 놓으면 시간 치수가 생깁니다.' : '전이에서 끌어 다른 전이에 놓으면 화살표가 생깁니다. Alt+끌기는 시간 치수입니다.'
   if (o.shift) return '누른 채로 칸을 누르면 X로 칠합니다.'
   if (o.alt) return '누른 채로 칸을 누르면 Z로 칠합니다.'
   return '칸을 누르면 값이 바뀌고, 끌면 같은 값으로 칠해집니다.'

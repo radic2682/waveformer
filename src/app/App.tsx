@@ -132,7 +132,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null)
   const dirty = doc !== saved
   const vw = useViewportWidth()
-  const compact = vw < 1200
+  const compact = vw < 1320
   const narrow = vw < 1040
   const rowH = useRowHeight()
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -475,24 +475,24 @@ export function App() {
     async (kind: 'png' | 'svg') => {
       try {
         const blob =
-          kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle)], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle)
+          kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle, undefined, { rowH })
         const where = await saveImageFile(blob, kind, file.name)
         if (where) flash(`${kind.toUpperCase()}로 저장했습니다`)
       } catch (cause) {
         await showError(`이미지를 저장하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
     },
-    [doc, zoom, edgeStyle, file.name, flash],
+    [doc, zoom, edgeStyle, rowH, file.name, flash],
   )
 
   const copyImage = useCallback(async () => {
     try {
-      await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle))
+      await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH }))
       flash('이미지를 클립보드에 복사했습니다')
     } catch (cause) {
       await showError(`복사하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
     }
-  }, [doc, zoom, edgeStyle, flash])
+  }, [doc, zoom, edgeStyle, rowH, flash])
 
   /* 창을 닫을 때 저장 안 한 변경 확인 */
   useEffect(() => {
