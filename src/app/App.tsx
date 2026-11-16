@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { Waveform } from '@phosphor-icons/react'
+import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -124,6 +126,7 @@ export function App() {
   const dlgRef = useRef<Dlg>(null)
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
+  const [vcd, setVcd] = useState<VcdSource | null>(null)
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -371,14 +374,17 @@ export function App() {
     [openInTab],
   )
 
-  /** VCD 열기. 가져오기는 VCD 쪽 구현이 붙을 자리다(경로가 없으면 파일 선택부터). */
-  const openVcdRef = useRef<(path?: string) => void>(() => flash('VCD 파일은 아직 열 수 없습니다.'))
+  const showVcd = useCallback(
+    (x: { file?: File; path?: string }) =>
+      void vcdSourceOf(x).then(setVcd, (cause) => showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)),
+    [],
+  )
 
   /** 경로로 파일을 연다(시작 인자, 두 번째 실행, 끌어다 놓기) */
   const openPath = useCallback(
     async (path: string) => {
       if (/\.vcd$/i.test(path)) {
-        openVcdRef.current(path)
+        showVcd({ path })
         return
       }
       if (!isWaveFileName(baseName(path))) {
@@ -391,7 +397,7 @@ export function App() {
         await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
     },
-    [openOpened],
+    [openOpened, showVcd],
   )
   const openPathRef = useRef(openPath)
   openPathRef.current = openPath
@@ -423,8 +429,9 @@ export function App() {
       await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
       return
     }
-    if (opened) await openOpened(opened)
-  }, [openOpened])
+    if (opened?.vcd) showVcd(opened.vcd)
+    else if (opened) await openOpened(opened)
+  }, [openOpened, showVcd])
 
   const openRecent = useCallback(
     async (r: RecentFile) => {
@@ -511,6 +518,10 @@ export function App() {
   openDroppedRef.current = (f) => {
     if (typeof f === 'string') {
       void openPathRef.current(f)
+      return
+    }
+    if (isVcdFileName(f.name)) {
+      showVcd({ file: f })
       return
     }
     if (!isWaveFileName(f.name)) {
@@ -719,7 +730,7 @@ export function App() {
           recent={recent}
           onNew={() => void newDoc()}
           onOpen={() => void openDoc()}
-          onOpenVcd={() => openVcdRef.current()}
+          onOpenVcd={() => void pickVcd().then((x) => x && setVcd(x))}
           onOpenRecent={(r) => void openRecent(r)}
           onClearRecent={() => setRecent(clearRecent())}
           onExample={openExample}
@@ -738,6 +749,9 @@ export function App() {
           </button>
           <button type="button" className="tb-btn" title="열기 (Ctrl+O)" aria-label="열기" onClick={() => void openDoc()}>
             <FolderOpen size={17} />
+          </button>
+          <button type="button" className="tb-btn" title="VCD 파일을 엽니다" aria-label="VCD 열기" onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
+            <Waveform size={17} />
           </button>
           <button type="button" className="tb-btn" title="최근 파일" aria-label="최근 파일" onClick={openRecentMenu}>
             <ClockCounterClockwise size={17} />
@@ -1020,6 +1034,18 @@ export function App() {
         <div className="drop-veil">
           <div className="drop-card">파일을 놓으면 엽니다</div>
         </div>
+      )}
+      {vcd && (
+        <Suspense fallback={null}>
+          <VcdScreenLazy
+            source={vcd}
+            onBack={() => setVcd(null)}
+            onImport={(next, name) => {
+              openInTab(next, { path: null, name }, { replacePristine: true })
+              setVcd(null)
+            }}
+          />
+        </Suspense>
       )}
       {toast && <div className="toast">{toast}</div>}
     </div>

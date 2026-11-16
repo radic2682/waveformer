@@ -1,0 +1,682 @@
+/**
+ * 큰 파형 보기. 파형은 canvas 3장(눈금자, 파형, 위 층)에 그리고, 이름 열만 DOM 이다.
+ * 보기 상태(시간 창, 세로 스크롤, 커서)는 ref 에 두고 requestAnimationFrame 으로 다시 그려서
+ * 마우스를 움직이는 동안 React 가 다시 그려지지 않게 한다.
+ */
+import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DotsSixVertical, X } from '@phosphor-icons/react'
+import type { TrackData, VcdHeader } from './types'
+import { type VecRadix, formatTime, indexAt, valueText } from './query'
+import { type TimeRange, type View, clampPan, fitView, panBy, timeAtX, viewOfSpan, zoomAt } from './view'
+import { HIGHLIGHT_KEYS, type HighlightKey, type ShownRow, type VcdMarker, type VcdRegion, varPath } from './session'
+import { type DrawRow, type Palette, ROW_H, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
+import { Floating } from '../app/Floating'
+
+export const NAME_W = 248
+let idSeq = 0
+export const newVid = (p: string) => `${p}${(idSeq += 1).toString(36)}${Math.random().toString(36).slice(2, 5)}`
+
+export interface WaveViewerHandle {
+  fit: () => void
+  zoomTo: (t0: number, t1: number) => void
+  zoomBy: (factor: number) => void
+  getView: () => { t0: number; t1: number }
+  setView: (t0: number, t1: number) => void
+  scrollToRow: (index: number) => void
+}
+
+export interface WaveViewerProps {
+  ref?: Ref<WaveViewerHandle>
+  header: VcdHeader
+  tracks: Map<number, TrackData>
+  /** 아직 불러오는 중인 저장소 번호 */
+  pending: Set<number>
+  range: TimeRange
+  rows: ShownRow[]
+  radix: VecRadix
+  regions: VcdRegion[]
+  markers: VcdMarker[]
+  selectedRegion: string | null
+  onRows: (rows: ShownRow[]) => void
+  onRegions: (r: VcdRegion[]) => void
+  onMarkers: (m: VcdMarker[]) => void
+  onSelectRegion: (id: string | null) => void
+  /** 보기 창이 바뀔 때 부른다(맞춤 버튼 상태 등) */
+  onViewChange?: () => void
+}
+
+const PERF_RING = 240
+
+export function WaveViewer(props: WaveViewerProps) {
+  const { header, tracks, pending, range, rows, radix, regions, markers, selectedRegion } = props
+  const rootRef = useRef<HTMLDivElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const rulerRef = useRef<HTMLCanvasElement>(null)
+  const waveRef = useRef<HTMLCanvasElement>(null)
+  const overlayRef = useRef<HTMLCanvasElement>(null)
+  const [size, setSize] = useState({ w: 800, h: 400 })
+  const sizeRef = useRef(size)
+  sizeRef.current = size
+  const viewRef = useRef<View>({ t0: 0, scale: 1 })
+  const scrollRef = useRef(0)
+  const [scrollTop, setScrollTopState] = useState(0)
+  const cursorRef = useRef<number | null>(null)
+  const hoverRef = useRef<number | null>(null)
+  const draftRef = useRef<{ t0: number; t1: number } | null>(null)
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const [cursorStyle, setCursorStyle] = useState<'grab' | 'grabbing' | 'crosshair'>('grab')
+  const moved = useRef(false)
+  const userMoved = useRef(false)
+  const paletteRef = useRef<Palette | null>(null)
+  const dirty = useRef({ wave: true, ruler: true, overlay: true })
+  const raf = useRef(0)
+  const anim = useRef(0)
+  const propsRef = useRef(props)
+  propsRef.current = props
+  const perf = useRef<number[]>([])
+
+  const secondsPerTick = header.timescale.seconds
+
+  const drawRows = useMemo<DrawRow[]>(
+    () =>
+      rows.map((r) => {
+        const v = header.vars[r.varIndex]
+        const store = v?.store ?? -1
+        return { track: tracks.get(store) ?? null, pending: pending.has(store), radix: r.radix ?? radix, color: r.color }
+      }),
+    [rows, header, tracks, pending, radix],
+  )
+
+  const sceneRef = useRef<Scene | null>(null)
+  const contentH = rows.length * ROW_H
+  const maxScroll = Math.max(0, contentH - size.h)
+
+  const schedule = useCallback((layers: Partial<typeof dirty.current>) => {
+    Object.assign(dirty.current, layers)
+    if (raf.current) return
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0
+      const sc = sceneRef.current
+      const palette = paletteRef.current
+      if (!sc || !palette) return
+      const d = dirty.current
+      dirty.current = { wave: false, ruler: false, overlay: false }
+      const extra = { cursor: cursorRef.current, hover: hoverRef.current, draft: draftRef.current, regionDraft: draftRef.current !== null }
+      const scene: Scene = { ...sc, view: viewRef.current, scrollTop: scrollRef.current }
+      if (d.wave) {
+        const ctx = waveRef.current?.getContext('2d')
+        if (ctx) {
+          const t = performance.now()
+          drawWave(ctx, scene)
+          const ring = perf.current
+          ring.push(performance.now() - t)
+          if (ring.length > PERF_RING) ring.shift()
+        }
+      }
+      if (d.ruler) {
+        const ctx = rulerRef.current?.getContext('2d')
+        if (ctx) drawRuler(ctx, scene, extra)
+      }
+      if (d.overlay) {
+        const ctx = overlayRef.current?.getContext('2d')
+        if (ctx) drawOverlay(ctx, scene, extra)
+      }
+    })
+  }, [])
+
+  const setView = useCallback(
+    (v: View, user = true) => {
+      viewRef.current = v
+      if (user) userMoved.current = true
+      schedule({ wave: true, ruler: true, overlay: true })
+      propsRef.current.onViewChange?.()
+    },
+    [schedule],
+  )
+
+  const setScroll = useCallback(
+    (y: number) => {
+      const max = Math.max(0, propsRef.current.rows.length * ROW_H - sizeRef.current.h)
+      const next = Math.min(max, Math.max(0, y))
+      if (next === scrollRef.current) return
+      scrollRef.current = next
+      setScrollTopState(next)
+      schedule({ wave: true })
+    },
+    [schedule],
+  )
+
+  const animateTo = useCallback(
+    (to: View, ms = 200) => {
+      cancelAnimationFrame(anim.current)
+      const from = viewRef.current
+      const start = performance.now()
+      const tick = (now: number) => {
+        const k = Math.min(1, (now - start) / ms)
+        const e = 1 - Math.pow(1 - k, 3)
+        // 확대 비율은 로그로 섞어야 가운데가 일정하게 움직인다
+        const scale = Math.exp(Math.log(from.scale) + (Math.log(to.scale) - Math.log(from.scale)) * e)
+        const cx = sizeRef.current.w / 2
+        const tc = from.t0 + cx / from.scale
+        const tcTo = to.t0 + cx / to.scale
+        const tm = tc + (tcTo - tc) * e
+        setView({ t0: tm - cx / scale, scale })
+        if (k < 1) anim.current = requestAnimationFrame(tick)
+      }
+      anim.current = requestAnimationFrame(tick)
+    },
+    [setView],
+  )
+
+  const plotW = Math.max(40, size.w)
+  const fit = useCallback(
+    (animate = false) => {
+      const to = fitView(propsRef.current.range, sizeRef.current.w)
+      userMoved.current = false
+      if (animate) animateTo(to)
+      else setView(to, false)
+    },
+    [animateTo, setView],
+  )
+
+  useImperativeHandle(
+    props.ref,
+    () => ({
+      fit: () => fit(true),
+      zoomTo: (a, b) => {
+        userMoved.current = true
+        animateTo(viewOfSpan(a, b, sizeRef.current.w))
+      },
+      zoomBy: (factor) => {
+        userMoved.current = true
+        const w = sizeRef.current.w
+        animateTo(zoomAt(viewRef.current, w / 2, factor, propsRef.current.range, w), 140)
+      },
+      getView: () => ({ t0: viewRef.current.t0, t1: viewRef.current.t0 + sizeRef.current.w / viewRef.current.scale }),
+      setView: (a, b) => {
+        userMoved.current = true
+        setView(viewOfSpan(a, b, sizeRef.current.w, 0))
+      },
+      scrollToRow: (i) => setScroll(i * ROW_H - ROW_H),
+    }),
+    [animateTo, fit, setScroll, setView],
+  )
+
+  /* ── 크기와 테마 ── */
+  useLayoutEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect()
+      setSize({ w: Math.max(40, Math.round(r.width)), h: Math.max(40, Math.round(r.height)) })
+    })
+    ro.observe(el)
+    const r = el.getBoundingClientRect()
+    setSize({ w: Math.max(40, Math.round(r.width)), h: Math.max(40, Math.round(r.height)) })
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const refresh = () => {
+      paletteRef.current = readPalette(el)
+      schedule({ wave: true, ruler: true, overlay: true })
+    }
+    refresh()
+    const mo = new MutationObserver(refresh)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    mq.addEventListener('change', refresh)
+    return () => {
+      mo.disconnect()
+      mq.removeEventListener('change', refresh)
+    }
+  }, [schedule])
+
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+  useEffect(() => {
+    const palette = paletteRef.current
+    if (!palette) return
+    sceneRef.current = {
+      width: plotW,
+      height: size.h,
+      dpr,
+      view: viewRef.current,
+      scrollTop: scrollRef.current,
+      rows: drawRows,
+      regions,
+      markers,
+      palette,
+      secondsPerTick,
+      selectedRegion,
+    }
+    // 신호를 지워 스크롤 범위가 줄면 맞춘다
+    if (scrollRef.current > maxScroll) setScroll(maxScroll)
+    schedule({ wave: true, ruler: true, overlay: true })
+  }, [drawRows, regions, markers, secondsPerTick, selectedRegion, plotW, size.h, dpr, maxScroll, schedule, setScroll])
+
+  // 구간 길이가 처음 정해지거나 바뀌면, 사용자가 만지기 전까지는 전체 맞춤을 유지한다
+  useEffect(() => {
+    if (!userMoved.current) fit(false)
+  }, [range.start, range.end, plotW, fit])
+
+  // 개발 확인용: 마지막 그리기 시간
+  useEffect(() => {
+    ;(window as unknown as { __vcdPerf?: () => number[] }).__vcdPerf = () => perf.current.slice()
+  }, [])
+
+  /* ── 좌표 ── */
+  const localX = (e: { clientX: number }) => e.clientX - (wrapRef.current?.getBoundingClientRect().left ?? 0)
+  const timeOf = (e: { clientX: number }) => timeAtX(viewRef.current, localX(e))
+
+  const updateHover = (t: number | null) => {
+    hoverRef.current = t
+    schedule({ overlay: true, ruler: true })
+    setHover(t)
+  }
+
+  const setCursorTime = (t: number | null) => {
+    cursorRef.current = t
+    setCursor(t)
+    schedule({ overlay: true, ruler: true })
+  }
+
+  const commitRegion = (a: number, b: number) => {
+    const lo = Math.min(a, b)
+    const hi = Math.max(a, b)
+    const used = new Set(propsRef.current.regions.map((r) => r.color))
+    const color = HIGHLIGHT_KEYS.find((k) => !used.has(k)) ?? HIGHLIGHT_KEYS[propsRef.current.regions.length % HIGHLIGHT_KEYS.length]!
+    const region: VcdRegion = { id: newVid('g'), t0: lo, t1: hi, color, label: '' }
+    propsRef.current.onRegions([...propsRef.current.regions, region])
+    propsRef.current.onSelectRegion(region.id)
+  }
+
+  /* ── 파형 위 마우스 ── */
+  const drag = useRef<null | { kind: 'pan' | 'region'; x: number; y: number; startT: number; id: number }>(null)
+
+  const onPlotDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    moved.current = false
+    const startT = timeOf(e)
+    if (e.altKey) {
+      drag.current = { kind: 'region', x: e.clientX, y: e.clientY, startT, id: e.pointerId }
+      draftRef.current = { t0: startT, t1: startT }
+      setCursorStyle('crosshair')
+    } else {
+      drag.current = { kind: 'pan', x: e.clientX, y: e.clientY, startT, id: e.pointerId }
+      cancelAnimationFrame(anim.current)
+      setCursorStyle('grabbing')
+    }
+  }
+
+  const onPlotMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) {
+      updateHover(timeOf(e))
+      setCursorStyle(e.altKey ? 'crosshair' : 'grab')
+      return
+    }
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved.current = true
+    if (d.kind === 'pan') {
+      d.x = e.clientX
+      d.y = e.clientY
+      if (dx) setView(panBy(viewRef.current, dx, propsRef.current.range, sizeRef.current.w))
+      if (dy) setScroll(scrollRef.current - dy)
+      updateHover(timeOf(e))
+    } else {
+      draftRef.current = { t0: d.startT, t1: timeOf(e) }
+      hoverRef.current = timeOf(e)
+      schedule({ overlay: true, ruler: true })
+    }
+  }
+
+  const onPlotUp = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    try {
+      ;(e.currentTarget as HTMLElement).releasePointerCapture(d.id)
+    } catch {
+      /* 이미 놓았다 */
+    }
+    setCursorStyle(e.altKey ? 'crosshair' : 'grab')
+    if (d.kind === 'region') {
+      const t = timeOf(e)
+      draftRef.current = null
+      if (Math.abs(t - d.startT) * viewRef.current.scale >= 3) commitRegion(d.startT, t)
+      schedule({ overlay: true, ruler: true })
+      return
+    }
+    if (!moved.current) {
+      const t = Math.round(timeOf(e))
+      if (e.shiftKey) {
+        propsRef.current.onMarkers([...propsRef.current.markers, { id: newVid('m'), t }])
+      } else setCursorTime(t)
+    }
+  }
+
+  /* ── 눈금자 마우스 ── */
+  const onRulerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    moved.current = false
+    const startT = timeOf(e)
+    // 구간 띠를 누르면 그 구간을 고른다
+    if (e.nativeEvent.offsetY <= 18) {
+      const hit = propsRef.current.regions.find((r) => startT >= r.t0 && startT <= r.t1)
+      if (hit) {
+        propsRef.current.onSelectRegion(hit.id)
+        return
+      }
+    }
+    drag.current = { kind: 'region', x: e.clientX, y: e.clientY, startT, id: e.pointerId }
+    draftRef.current = { t0: startT, t1: startT }
+  }
+  const onRulerMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) {
+      updateHover(timeOf(e))
+      return
+    }
+    if (Math.abs(e.clientX - d.x) > 3) moved.current = true
+    draftRef.current = { t0: d.startT, t1: timeOf(e) }
+    hoverRef.current = timeOf(e)
+    schedule({ overlay: true, ruler: true })
+  }
+  const onRulerUp = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    const t = timeOf(e)
+    draftRef.current = null
+    if (Math.abs(t - d.startT) * viewRef.current.scale >= 3) commitRegion(d.startT, t)
+    else setCursorTime(Math.round(t))
+    schedule({ overlay: true, ruler: true })
+  }
+
+  /* ── 휠: 확대·가로 이동, 이름 열은 세로 스크롤 ── */
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+      const dy = e.deltaY * unit
+      const dx = e.deltaX * unit
+      const w = sizeRef.current.w
+      const rangeNow = propsRef.current.range
+      if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+        setView(panBy(viewRef.current, -(dx || dy), rangeNow, w))
+        return
+      }
+      cancelAnimationFrame(anim.current)
+      const factor = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018))
+      const x = e.clientX - el.getBoundingClientRect().left
+      setView(zoomAt(viewRef.current, x, factor, rangeNow, w))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [setView])
+
+  /* ── 키보드 ── */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement
+    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
+    const k = e.key.toLowerCase()
+    const w = sizeRef.current.w
+    const pan = (frac: number) => setView(panBy(viewRef.current, frac * w, propsRef.current.range, w))
+    if (e.ctrlKey || e.metaKey) return
+    if (k === 'f') fit(true)
+    else if (k === '=' || k === '+') zoomStep(1.6)
+    else if (k === '-') zoomStep(1 / 1.6)
+    else if (k === 'arrowleft') pan(e.shiftKey ? 0.5 : 0.1)
+    else if (k === 'arrowright') pan(e.shiftKey ? -0.5 : -0.1)
+    else if (k === 'home') setView(clampPan({ t0: range.start - 24 / viewRef.current.scale, scale: viewRef.current.scale }, range, w))
+    else if (k === 'end') setView(clampPan({ t0: range.end - (w - 24) / viewRef.current.scale, scale: viewRef.current.scale }, range, w))
+    else if (k === 'm') {
+      const t0 = cursorRef.current ?? Math.round(timeAtX(viewRef.current, w / 2))
+      props.onMarkers([...markers, { id: newVid('m'), t: t0 }])
+    } else if (k === 'escape') {
+      setCursorTime(null)
+      props.onSelectRegion(null)
+    } else if (k === 'pageup') setScroll(scrollRef.current - sizeRef.current.h * 0.8)
+    else if (k === 'pagedown') setScroll(scrollRef.current + sizeRef.current.h * 0.8)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const zoomStep = (factor: number) => {
+    const w = sizeRef.current.w
+    userMoved.current = true
+    animateTo(zoomAt(viewRef.current, w / 2, factor, propsRef.current.range, w), 140)
+  }
+
+  /* ── 이름 열 ── */
+  const probeT = cursor ?? hover
+  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 1)
+  const last = Math.min(rows.length - 1, Math.ceil((scrollTop + size.h) / ROW_H))
+  const values = useMemo(() => {
+    const out: string[] = []
+    if (probeT == null) return out
+    for (let i = first; i <= last; i += 1) {
+      const row = drawRows[i]
+      if (!row?.track) continue
+      const idx = indexAt(row.track.times, row.track.n, probeT)
+      out[i] = valueText(row.track, idx, row.radix)
+    }
+    return out
+  }, [probeT, first, last, drawRows])
+
+  const [dragRow, setDragRow] = useState<{ id: string; over: number } | null>(null)
+  const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null)
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+
+  const startRowDrag = (e: React.PointerEvent, id: string) => {
+    e.preventDefault()
+    const body = e.currentTarget.closest('.vw-names-body') as HTMLElement
+    const top = body.getBoundingClientRect().top
+    const target = e.currentTarget as HTMLElement
+    target.setPointerCapture(e.pointerId)
+    const overOf = (ev: PointerEvent) => {
+      const y = ev.clientY - top + scrollRef.current
+      return Math.max(0, Math.min(rowsRef.current.length, Math.round(y / ROW_H)))
+    }
+    setDragRow({ id, over: overOf(e.nativeEvent) })
+    const move = (ev: PointerEvent) => setDragRow({ id, over: overOf(ev) })
+    const up = (ev: PointerEvent) => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', up)
+      const over = overOf(ev)
+      setDragRow(null)
+      const cur = rowsRef.current
+      const from = cur.findIndex((r) => r.id === id)
+      if (from < 0) return
+      const next = cur.slice()
+      const [item] = next.splice(from, 1)
+      next.splice(over > from ? over - 1 : over, 0, item!)
+      props.onRows(next)
+    }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+  }
+
+  const onNamesWheel = (e: React.WheelEvent) => setScroll(scrollRef.current + e.deltaY)
+
+  // 세로 스크롤 막대
+  const thumbH = contentH > size.h ? Math.max(28, (size.h / contentH) * size.h) : 0
+  const thumbTop = maxScroll > 0 ? (scrollTop / maxScroll) * (size.h - thumbH) : 0
+  const onThumbDown = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const el = e.currentTarget as HTMLElement
+    el.setPointerCapture(e.pointerId)
+    const y0 = e.clientY
+    const s0 = scrollRef.current
+    const move = (ev: PointerEvent) => setScroll(s0 + ((ev.clientY - y0) / Math.max(1, size.h - thumbH)) * maxScroll)
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+  }
+
+  /* ── 읽는 값 줄 ── */
+  const readout = useMemo(() => {
+    const parts: { key: string; text: string }[] = []
+    if (probeT != null) parts.push({ key: 'c', text: `${cursor != null ? '커서' : '위치'} ${formatTime(probeT, secondsPerTick)}` })
+    markers.slice(0, 6).forEach((m, i) => {
+      if (probeT != null) parts.push({ key: m.id, text: `M${i + 1} 대비 ${sign(probeT - m.t)}${formatTime(Math.abs(probeT - m.t), secondsPerTick)}` })
+    })
+    if (markers.length >= 2) {
+      const a = markers[markers.length - 2]!
+      const b = markers[markers.length - 1]!
+      parts.push({ key: 'ab', text: `M${markers.length - 1}~M${markers.length} ${formatTime(Math.abs(b.t - a.t), secondsPerTick)}` })
+    }
+    return parts
+  }, [probeT, cursor, markers, secondsPerTick])
+
+  const emptyHint = rows.length === 0
+
+  return (
+    <div className="vw" ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
+      <div className="vw-names" style={{ width: NAME_W }}>
+        <div className="vw-names-head" style={{ height: RULER_H }}>
+          <span>신호 {rows.length}개</span>
+          <span className="vw-names-sub">{cursor != null ? '커서 값' : '위치 값'}</span>
+        </div>
+        <div className="vw-names-body" onWheel={onNamesWheel}>
+          {rows.slice(first, last + 1).map((r, k) => {
+            const i = first + k
+            const v = header.vars[r.varIndex]
+            if (!v) return null
+            const path = varPath(header, v)
+            const text = values[i]
+            return (
+              <div
+                key={r.id}
+                className={`vw-name${dragRow?.id === r.id ? ' dragging' : ''}`}
+                style={{ top: i * ROW_H - scrollTop, height: ROW_H }}
+                title={path}
+              >
+                <span className="vw-handle" title="끌어서 순서를 바꿉니다" onPointerDown={(e) => startRowDrag(e, r.id)}>
+                  <DotsSixVertical size={14} />
+                </span>
+                <button
+                  type="button"
+                  className={`vw-swatch${r.color ? ` hl-${r.color}` : ''}`}
+                  title="행 강조 색"
+                  aria-label="행 강조 색"
+                  onClick={(e) => {
+                    const b = e.currentTarget.getBoundingClientRect()
+                    setPalette({ id: r.id, x: b.left, y: b.bottom + 4 })
+                  }}
+                />
+                <span className="vw-name-text">
+                  {v.name}
+                  {v.range ? <span className="vw-range"> {v.range}</span> : null}
+                </span>
+                {text ? <span className={`vw-val${/[xz]/i.test(text) ? ' bad' : ''}`}>{text}</span> : null}
+                <button
+                  type="button"
+                  className="icon-btn vw-del"
+                  title="이 신호를 뺍니다"
+                  aria-label="이 신호를 뺍니다"
+                  onClick={() => props.onRows(rows.filter((x) => x.id !== r.id))}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )
+          })}
+          {dragRow ? <div className="vw-ins" style={{ top: dragRow.over * ROW_H - scrollTop - 1 }} /> : null}
+        </div>
+      </div>
+
+      <div className="vw-plot">
+        <canvas
+          ref={rulerRef}
+          className="vw-ruler"
+          style={{ width: plotW, height: RULER_H }}
+          onPointerDown={onRulerDown}
+          onPointerMove={onRulerMove}
+          onPointerUp={onRulerUp}
+          onPointerLeave={() => !drag.current && updateHover(null)}
+        />
+        <div
+          ref={wrapRef}
+          className="vw-canvas-wrap"
+          style={{ cursor: cursorStyle }}
+          onPointerDown={onPlotDown}
+          onPointerMove={onPlotMove}
+          onPointerUp={onPlotUp}
+          onPointerLeave={() => !drag.current && updateHover(null)}
+          onDoubleClick={(e) => {
+            if (e.shiftKey) return
+            const w = sizeRef.current.w
+            userMoved.current = true
+            animateTo(zoomAt(viewRef.current, localX(e), 2.5, propsRef.current.range, w), 160)
+          }}
+        >
+          <canvas ref={waveRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
+          <canvas ref={overlayRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
+          {emptyHint ? <div className="vw-empty">왼쪽 목록에서 신호를 추가하세요</div> : null}
+          {thumbH > 0 ? (
+            <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
+              <div className="vw-thumb" style={{ height: thumbH, transform: `translateY(${thumbTop}px)` }} onPointerDown={onThumbDown} />
+            </div>
+          ) : null}
+        </div>
+        <div className="vw-readout">
+          {readout.length ? readout.map((p) => <span key={p.key}>{p.text}</span>) : <span className="dim">Alt를 누른 채 끌면 구간을 만듭니다. Shift+클릭은 표지를 놓습니다.</span>}
+        </div>
+      </div>
+
+      {palette ? (
+        <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
+          <div className="pop-title">행 강조 색</div>
+          <div className="swatches">
+            <button
+              type="button"
+              className="swatch swatch-default"
+              title="강조 없음"
+              onClick={() => {
+                props.onRows(rows.map((r) => (r.id === palette.id ? { ...r, color: null } : r)))
+                setPalette(null)
+              }}
+            />
+            {HIGHLIGHT_KEYS.map((k: HighlightKey) => (
+              <button
+                key={k}
+                type="button"
+                className={`swatch hl-${k}`}
+                title={COLOR_NAME[k]}
+                onClick={() => {
+                  props.onRows(rows.map((r) => (r.id === palette.id ? { ...r, color: k } : r)))
+                  setPalette(null)
+                }}
+              />
+            ))}
+          </div>
+        </Floating>
+      ) : null}
+    </div>
+  )
+}
+
+export const COLOR_NAME: Record<HighlightKey, string> = {
+  yellow: '노랑',
+  green: '초록',
+  blue: '파랑',
+  pink: '분홍',
+  orange: '주황',
+  violet: '보라',
+}
+
+const sign = (n: number) => (n < 0 ? '-' : '+')
+
