@@ -27,6 +27,7 @@ import {
   transitions,
   trimDoc,
 } from './model'
+import { t } from '../i18n'
 import { MAX_GROUP_DEPTH, nestByGroups, repairGroups } from './groups'
 import { dimText, dimsOf } from './annotations'
 
@@ -203,9 +204,9 @@ export function parseWaveFile(text: string): WaveDoc {
   try {
     raw = JSON5.parse(text)
   } catch (cause) {
-    throw new Error(`JSON을 읽지 못했습니다. ${cause instanceof Error ? cause.message : String(cause)}`)
+    throw new Error(t('wave.err.json', { detail: cause instanceof Error ? cause.message : String(cause) }))
   }
-  if (!raw || typeof raw !== 'object') throw new Error('WaveJSON 파일이 아닙니다.')
+  if (!raw || typeof raw !== 'object') throw new Error(t('wave.err.notWave'))
   const obj = raw as Record<string, unknown>
 
   const ext = obj.waveformer as { doc?: unknown } | undefined
@@ -223,7 +224,7 @@ export function parseWaveFile(text: string): WaveDoc {
     // 우리 예전 형식(문서 그대로)도 받아 준다
     const direct = coerceDoc(raw)
     if (direct) return direct
-    throw new Error('"signal" 배열이 없습니다. WaveJSON 파일이 아닙니다.')
+    throw new Error(t('wave.err.noSignalArray'))
   }
   const imported = importWaveJson(obj.signal as unknown[], Array.isArray(obj.edge) ? (obj.edge as unknown[]) : [])
   if (embedded) {
@@ -371,7 +372,7 @@ function expandWave(sig: RawSig): { first: Value; second: Value }[] {
 
 function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   const groups = collectGroups(signal)
-  if (groups.length === 0) throw new Error('신호가 없습니다.')
+  if (groups.length === 0) throw new Error(t('wave.err.noSignals'))
 
   const domains: Domain[] = []
   const nodeAt = new Map<string, Anchor>()
@@ -389,7 +390,7 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
       // 클럭 신호가 없는 묶음은 async 로 본다
       clock: clock !== null,
       rows: [],
-      ...(g.groups.length ? { groups: g.groups.map((x) => ({ ...x, name: x.name || `그룹${++unnamed}` })) } : {}),
+      ...(g.groups.length ? { groups: g.groups.map((x) => ({ ...x, name: x.name || t('group.defaultName', { n: ++unnamed }) })) } : {}),
     }
     const slotNs = periodNs / 2
 

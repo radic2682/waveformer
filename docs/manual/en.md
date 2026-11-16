@@ -130,6 +130,7 @@ the mouse wheel scrolls sideways.
 
 Open them with the gear button in the top bar (Ctrl+,).
 
+- Display: choose the language, `System`, `한국어` or `English`. System follows the computer's language (Korean if it starts with `ko`, English otherwise). The change applies at once and is remembered.
 - Display: choose the theme, `System`, `Dark` or `Light`. System follows Windows. The chosen theme applies on start without a flash.
 - New document: the cycle count and base clock period used by New, and the transition shape.
 - About: version, license, and the GitHub and blog addresses. In the desktop app clicking an address copies it, in the browser it opens a new tab.

@@ -1,5 +1,6 @@
 /** SVG 를 PNG 로 굽는다. 큰 그림은 세로 띠로 나눠 굽고 띠 사이마다 화면에 양보한다. */
 import { rasterSize } from './options'
+import { t } from '../../i18n'
 
 export interface RasterResult {
   blob: Blob
@@ -22,7 +23,7 @@ async function loadImage(svg: string): Promise<{ img: HTMLImageElement; done: ()
     await img.decode()
   } catch {
     URL.revokeObjectURL(url)
-    throw new Error('이미지를 만들지 못했습니다.')
+    throw new Error(t('export.err.create'))
   }
   return { img, done: () => URL.revokeObjectURL(url) }
 }
@@ -39,7 +40,7 @@ export async function rasterize(svg: string, width: number, height: number, scal
       ;(canvas as HTMLCanvasElement).height = size.height
     }
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | null
-    if (!ctx) throw new Error('이미지를 만들지 못했습니다.')
+    if (!ctx) throw new Error(t('export.err.create'))
     const k = size.scale
     const tileUnits = Math.max(64, Math.floor(TILE / k))
     let last = performance.now()
@@ -58,7 +59,7 @@ export async function rasterize(svg: string, width: number, height: number, scal
     const blob = off
       ? await off.convertToBlob({ type: 'image/png' })
       : await new Promise<Blob>((resolve, reject) =>
-      (canvas as HTMLCanvasElement).toBlob((b) => (b ? resolve(b) : reject(new Error('PNG로 변환하지 못했습니다.'))), 'image/png'),
+      (canvas as HTMLCanvasElement).toBlob((b) => (b ? resolve(b) : reject(new Error(t('export.err.png')))), 'image/png'),
     )
     return { blob, scale: size.scale, clamped: size.clamped, width: size.width, height: size.height }
   } finally {

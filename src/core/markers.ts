@@ -2,6 +2,7 @@
  * 시간 표지. 문서 시각(ns)에 세로선을 세우고, 두 표지 사이의 간격을 ns 와 사이클로 읽는다.
  * 표지는 `waveformer.doc` 안에만 저장되고 WaveJSON 신호 데이터에는 들어가지 않는다.
  */
+import { t } from '../i18n'
 import { type Marker, type WaveDoc, baseDomain, duration, newId } from './model'
 
 export const MAX_MARKERS = 8
@@ -60,7 +61,7 @@ export function markerDelta(doc: WaveDoc, a: Marker, b: Marker): MarkerDelta {
 
 export function formatDelta(d: MarkerDelta): string {
   const cyc = trimNumber(d.cycles)
-  return `${trimNumber(d.ns)} ns, ${cyc}사이클`
+  return t('delta.text', { ns: trimNumber(d.ns), cyc })
 }
 
 /** 상태 표시줄 글자: 가장 최근에 만든 두 표지의 간격. 표지가 둘 미만이면 null. */

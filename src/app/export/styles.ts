@@ -2,6 +2,7 @@
  * 내보내기 전용 스타일. 화면 CSS 변수에 기대지 않고 실제 색값만 쓴다.
  * 글꼴은 Windows 와 macOS 에서 비슷하게 보이는 순서로 적는다.
  */
+import type { MessageKey } from '../../i18n'
 import type { ExportStyleId } from './options'
 
 export const SANS = "'Helvetica Neue', Helvetica, Arial, 'Segoe UI', 'Noto Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
@@ -25,7 +26,7 @@ export interface ExportPalette {
 
 export interface ExportStyle {
   id: ExportStyleId
-  label: string
+  labelKey: MessageKey
   pal: ExportPalette
   /** 파형 선 굵기 기준값(px). 기기 픽셀에 맞춰 다시 계산한다. */
   waveW: number
@@ -35,7 +36,7 @@ export interface ExportStyle {
 export const STYLES: Record<ExportStyleId, ExportStyle> = {
   paper: {
     id: 'paper',
-    label: '문서',
+    labelKey: 'export.style.paper',
     waveW: 1.5,
     arrowW: 1,
     pal: {
@@ -56,7 +57,7 @@ export const STYLES: Record<ExportStyleId, ExportStyle> = {
   },
   screen: {
     id: 'screen',
-    label: '화면',
+    labelKey: 'export.style.screen',
     waveW: 1.5,
     arrowW: 1.2,
     pal: {
@@ -77,7 +78,7 @@ export const STYLES: Record<ExportStyleId, ExportStyle> = {
   },
   dark: {
     id: 'dark',
-    label: '어둡게',
+    labelKey: 'export.style.dark',
     waveW: 1.5,
     arrowW: 1.2,
     pal: {

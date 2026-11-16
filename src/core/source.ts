@@ -4,6 +4,7 @@
  * 소스 창에서는 waveformer 블록을 기본으로 숨기고, 숨긴 동안에는 지금 문서를 그 자리에 대신 넣어 읽는다.
  */
 import JSON5 from 'json5'
+import { t } from '../i18n'
 import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, trimDoc } from './model'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from './wavedrom'
 
@@ -34,17 +35,17 @@ export function parseSource(text: string, current: WaveDoc, showExt: boolean): S
   } catch (cause) {
     const e = cause as { lineNumber?: number; columnNumber?: number }
     const line = typeof e.lineNumber === 'number' ? e.lineNumber : null
-    return { ok: false, line, message: line ? `${line}줄에서 읽지 못했습니다. 괄호와 쉼표를 확인하세요.` : '읽지 못했습니다. 괄호와 쉼표를 확인하세요.' }
+    return { ok: false, line, message: line ? t('source.err.line', { line }) : t('source.err.parse') }
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, line: null, message: '맨 바깥은 { } 여야 합니다.' }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, line: null, message: t('source.err.notObject') }
   const obj = raw as Record<string, unknown>
-  if (!Array.isArray(obj.signal)) return { ok: false, line: null, message: '"signal" 배열이 없습니다.' }
+  if (!Array.isArray(obj.signal)) return { ok: false, line: null, message: t('source.err.noSignal') }
   if (!showExt) obj.waveformer = { version: DOC_VERSION, doc: current }
   let parsed: WaveDoc
   try {
     parsed = parseWaveFile(JSON.stringify(obj))
   } catch (cause) {
-    return { ok: false, line: null, message: cause instanceof Error ? cause.message : '읽지 못했습니다.' }
+    return { ok: false, line: null, message: cause instanceof Error ? cause.message : t('source.err.generic') }
   }
   const merged = mergeDoc(current, parsed)
   return { ok: true, doc: sameDoc(merged, current) ? current : merged }

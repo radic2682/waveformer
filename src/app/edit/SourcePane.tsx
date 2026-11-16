@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Eye, EyeSlash, WarningCircle, X } from '@phosphor-icons/react'
 import type { WaveDoc } from '../../core/model'
 import { mapCursor, parseSource, sourceText } from '../../core/source'
+import { useT } from '../../i18n/react'
 
 const KEY = 'waveformer.sourcePane'
 const MIN_W = 260
@@ -47,6 +48,7 @@ export function SourcePane({
   end: () => void
   onClose: () => void
 }) {
+  const t = useT()
   const [prefs, setPrefs] = useState(loadPrefs)
   const [text, setText] = useState(() => sourceText(doc, prefs.ext))
   const [error, setError] = useState<{ message: string; line: number | null } | null>(null)
@@ -164,14 +166,14 @@ export function SourcePane({
   const lines = Array.from({ length: lineCount }, (_, i) => i + 1)
 
   return (
-    <aside className="src-pane" ref={root} aria-label="WaveJSON 소스">
+    <aside className="src-pane" ref={root} aria-label={t('src.label')}>
       <div
         className="src-split"
         role="separator"
         aria-orientation="vertical"
-        aria-label="소스 창 너비"
+        aria-label={t('src.widthLabel')}
         tabIndex={0}
-        title="끌어서 소스 창 너비를 바꿉니다."
+        title={t('src.widthTip')}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           e.preventDefault()
@@ -195,13 +197,13 @@ export function SourcePane({
         <button
           type="button"
           className={`src-btn src-ext${prefs.ext ? ' on' : ''}`}
-          title="waveformer 블록을 보거나 숨깁니다."
+          title={t('src.extTip')}
           aria-pressed={prefs.ext}
           onClick={toggleExt}
         >
           {prefs.ext ? <Eye size={14} /> : <EyeSlash size={14} />} waveformer
         </button>
-        <button type="button" className="src-btn src-close" title="닫기 (Ctrl+Shift+J)" aria-label="닫기" onClick={onClose}>
+        <button type="button" className="src-btn src-close" title={t('src.closeTip')} aria-label={t('common.close')} onClick={onClose}>
           <X size={14} weight="bold" />
         </button>
       </header>
@@ -241,7 +243,7 @@ export function SourcePane({
             <WarningCircle size={14} weight="fill" /> <span>{error.message}</span>
           </>
         ) : (
-          <span>고치면 바로 문서에 적용합니다.</span>
+          <span>{t('src.live')}</span>
         )}
       </footer>
     </aside>

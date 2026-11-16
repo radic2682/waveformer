@@ -6,6 +6,7 @@
  *  - index: 헤더를 읽고, 본문은 신호별 변화 수와 끝 시각만 센다(값은 저장하지 않는다).
  *  - load : 고른 저장소만 값까지 타입 배열에 모은다.
  */
+import type { MessageKey } from '../i18n'
 import type { IndexResult, ParseProgress, TimeUnit, TrackData, VarKind, VcdHeader, VcdScope, VcdTimescale, VcdVar } from './types'
 
 const LUT_SIZE = 95 * 95 * 95
@@ -358,7 +359,7 @@ export class VcdParser {
 
   /* ── 본문 ───────────────────────────────────────────────────────── */
 
-  private warn(msg: string): void {
+  private warn(msg: MessageKey): void {
     if (this.warnings.length < 20) this.warnings.push(msg)
   }
 
@@ -366,7 +367,7 @@ export class VcdParser {
     if (v < this.time) {
       if (!this.warnedTime) {
         this.warnedTime = true
-        this.warn('시각이 거꾸로 가는 곳이 있어 앞 시각으로 맞췄습니다')
+        this.warn('vcd.warn.timeBackwards')
       }
       v = this.time
     }

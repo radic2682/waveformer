@@ -6,6 +6,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 're
 import { CaretDown, CaretRight, Check, MagnifyingGlass, Plus, X } from '@phosphor-icons/react'
 import type { VcdHeader } from './types'
 import { varPath } from './session'
+import { useT } from '../i18n/react'
 
 const ITEM_H = 24
 const MAX_FOLDER_ADD = 400
@@ -65,6 +66,7 @@ export interface SignalPickerProps {
 }
 
 export const SignalPicker = memo(function SignalPicker({ header, counts, shownVars, onAdd }: SignalPickerProps) {
+  const t = useT()
   const index = useMemo(() => buildIndex(header), [header])
   const [query, setQuery] = useState('')
   const deferred = useDeferredValue(query)
@@ -177,8 +179,8 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
         <MagnifyingGlass size={14} />
         <input
           value={query}
-          placeholder="신호 이름 검색"
-          aria-label="신호 이름 검색"
+          placeholder={t('vcd.pick.search')}
+          aria-label={t('vcd.pick.search')}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setQuery('')
@@ -187,16 +189,16 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
           }}
         />
         {query ? (
-          <button type="button" className="icon-btn" title="검색어 지우기" aria-label="검색어 지우기" onClick={() => setQuery('')}>
+          <button type="button" className="icon-btn" title={t('vcd.pick.clear')} aria-label={t('vcd.pick.clear')} onClick={() => setQuery('')}>
             <X size={12} />
           </button>
         ) : null}
       </div>
       <div className="vp-meta">
-        <span>{searching ? `${total.toLocaleString()}개 찾음${truncated ? `, 앞 ${MAX_SEARCH.toLocaleString()}개만 보입니다` : ''}` : `신호 ${header.vars.length.toLocaleString()}개`}</span>
+        <span>{searching ? (truncated ? t('vcd.pick.foundTruncated', { total: total.toLocaleString(), max: MAX_SEARCH.toLocaleString() }) : t('vcd.pick.found', { total: total.toLocaleString() })) : t('vcd.pick.total', { n: header.vars.length.toLocaleString() })}</span>
         {searching && items.length > 0 ? (
-          <button type="button" className="vp-link" title={`보이는 신호를 모두 추가합니다`} onClick={addAllVisible}>
-            모두 추가
+          <button type="button" className="vp-link" title={t('vcd.pick.addAllTip')} onClick={addAllVisible}>
+            {t('vcd.pick.addAll')}
           </button>
         ) : null}
       </div>
@@ -223,8 +225,8 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                   <button
                     type="button"
                     className="icon-btn vp-add"
-                    title="이 모듈의 신호를 모두 추가합니다"
-                    aria-label="이 모듈의 신호를 모두 추가합니다"
+                    title={t('vcd.pick.addModule')}
+                    aria-label={t('vcd.pick.addModule')}
                     onClick={(e) => {
                       e.stopPropagation()
                       const list: number[] = []
@@ -263,8 +265,8 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                   <button
                     type="button"
                     className="icon-btn vp-add"
-                    title="이 신호를 추가합니다"
-                    aria-label="이 신호를 추가합니다"
+                    title={t('vcd.pick.addSignal')}
+                    aria-label={t('vcd.pick.addSignal')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onAdd([it.v])
@@ -277,11 +279,11 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
             )
           })}
         </div>
-        {items.length === 0 ? <div className="vp-none">{searching ? '찾은 신호가 없습니다' : '신호가 없습니다'}</div> : null}
+        {items.length === 0 ? <div className="vp-none">{searching ? t('vcd.pick.noMatch') : t('vcd.pick.none')}</div> : null}
       </div>
       <div className="vp-foot">
         <button type="button" className="btn primary" disabled={picked.size === 0} onClick={addPicked}>
-          {picked.size ? `추가 ${picked.size}개` : '추가'}
+          {picked.size ? t('vcd.pick.addN', { n: picked.size }) : t('vcd.pick.add')}
         </button>
       </div>
     </div>

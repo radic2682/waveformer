@@ -7,6 +7,8 @@ import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth 
 import { isDesktop } from '../../bridge/window'
 import { UpdateSettings, type UpdateSettingsProps } from './UpdateSettings'
 import pkg from '../../../package.json'
+import { useLangSetting, useT } from '../../i18n/react'
+import { type LangSetting, setLangSetting } from '../../i18n'
 
 export const REPO_URL = 'https://github.com/radic2682/waveformer'
 export const BLOG_URL = 'https://sunhong.dev'
@@ -65,17 +67,18 @@ function NumberField({
 }
 
 function Link({ href, onNotify }: { href: string; onNotify: (msg: string) => void }) {
+  const t = useT()
   return (
     <a
       className="set-link"
       href={href}
       target="_blank"
       rel="noreferrer"
-      title={isDesktop() ? '주소를 복사합니다.' : '새 탭에서 엽니다.'}
+      title={isDesktop() ? t('set.linkCopyTip') : t('set.linkOpenTip')}
       onClick={(e) => {
         if (!isDesktop()) return
         e.preventDefault()
-        void navigator.clipboard.writeText(href).then(() => onNotify('주소를 복사했습니다'), () => undefined)
+        void navigator.clipboard.writeText(href).then(() => onNotify(t('set.linkCopied')), () => undefined)
       }}
     >
       {href.replace('https://', '')}
@@ -105,23 +108,39 @@ export function SettingsDialog({
   updates?: UpdateSettingsProps
   onClose: () => void
 }) {
+  const t = useT()
   const themes: [ThemePreference, string][] = [
-    ['system', '시스템'],
-    ['dark', '어둡게'],
-    ['light', '밝게'],
+    ['system', t('set.theme.system')],
+    ['dark', t('set.theme.dark')],
+    ['light', t('set.theme.light')],
+  ]
+  const langSetting = useLangSetting()
+  const languages: [LangSetting, string][] = [
+    ['system', t('set.theme.system')],
+    ['ko', t('set.language.ko')],
+    ['en', t('set.language.en')],
   ]
   const density = useRowDensity()
   const densities: [RowDensity, string][] = [
-    ['compact', '좁게'],
-    ['normal', '보통'],
-    ['roomy', '넓게'],
+    ['compact', t('set.density.compact')],
+    ['normal', t('set.density.normal')],
+    ['roomy', t('set.density.roomy')],
   ]
   return (
-    <Dialog title="설정" width={480} onClose={onClose}>
+    <Dialog title={t('set.title')} width={480} onClose={onClose}>
       <section className="set-section">
-        <h3>화면</h3>
-        <Row title="테마" desc="시스템을 고르면 Windows 설정을 따릅니다.">
-          <div className="seg" role="group" aria-label="테마">
+        <h3>{t('set.display')}</h3>
+        <Row title={t('set.language')} desc={t('set.languageDesc')}>
+          <div className="seg" role="group" aria-label={t('set.language')}>
+            {languages.map(([v, label]) => (
+              <button key={v} type="button" className={langSetting === v ? 'on' : ''} aria-pressed={langSetting === v} onClick={() => setLangSetting(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row title={t('set.theme')} desc={t('set.themeDesc')}>
+          <div className="seg" role="group" aria-label={t('set.theme')}>
             {themes.map(([v, label]) => (
               <button key={v} type="button" className={theme === v ? 'on' : ''} aria-pressed={theme === v} onClick={() => onTheme(v)}>
                 {label}
@@ -131,44 +150,44 @@ export function SettingsDialog({
         </Row>
       </section>
       <section className="set-section">
-        <h3>새 문서</h3>
-        <Row title="사이클 수" desc="새로 만들 때의 기준 클럭 사이클 수입니다.">
+        <h3>{t('set.newDoc')}</h3>
+        <Row title={t('set.cycles')} desc={t('set.cyclesDesc')}>
           <NumberField
             value={defaults.cycles}
             min={MIN_CYCLES}
             max={MAX_CYCLES}
-            unit="사이클"
-            label="기본 사이클 수"
+            unit={t('set.cyclesUnit')}
+            label={t('set.cyclesLabel')}
             parse={clampCycles}
             onCommit={(cycles) => onDefaults({ ...defaults, cycles })}
           />
         </Row>
-        <Row title="클럭 주기" desc="기준 클럭의 주기입니다.">
+        <Row title={t('set.period')} desc={t('set.periodDesc')}>
           <NumberField
             value={defaults.period}
             min={PERIOD_MIN}
             max={PERIOD_MAX}
             unit="ns"
-            label="기본 클럭 주기"
+            label={t('set.periodLabel')}
             parse={(n) => n}
             onCommit={(period) => onDefaults({ ...defaults, period })}
           />
         </Row>
-        <Row title="전이 모양" desc="직각은 edge에서 바로, 사선은 edge 직후에 바뀝니다.">
-          <div className="seg" role="group" aria-label="전이 모양">
+        <Row title={t('set.edge')} desc={t('set.edgeDesc')}>
+          <div className="seg" role="group" aria-label={t('set.edge')}>
             <button type="button" className={edgeStyle === 'square' ? 'on' : ''} aria-pressed={edgeStyle === 'square'} onClick={() => onEdgeStyle('square')}>
-              직각
+              {t('set.square')}
             </button>
             <button type="button" className={edgeStyle === 'slope' ? 'on' : ''} aria-pressed={edgeStyle === 'slope'} onClick={() => onEdgeStyle('slope')}>
-              사선
+              {t('set.slanted')}
             </button>
           </div>
         </Row>
       </section>
       <section className="set-section">
-        <h3>행</h3>
-        <Row title="행 높이" desc="신호 행 하나의 높이입니다. 모든 문서에 적용됩니다.">
-          <div className="seg" role="group" aria-label="행 높이">
+        <h3>{t('set.rows')}</h3>
+        <Row title={t('set.rowHeight')} desc={t('set.rowHeightDesc')}>
+          <div className="seg" role="group" aria-label={t('set.rowHeight')}>
             {densities.map(([v, label]) => (
               <button key={v} type="button" className={density === v ? 'on' : ''} aria-pressed={density === v} onClick={() => saveRowDensity(v)}>
                 {label}
@@ -176,13 +195,13 @@ export function SettingsDialog({
             ))}
           </div>
         </Row>
-        <Row title="이름 열 너비" desc="새 문서의 기본 너비입니다.">
+        <Row title={t('set.nameWidth')} desc={t('set.nameWidthDesc')}>
           <NumberField
             value={defaults.nameWidth}
             min={NAME_WIDTH_MIN}
             max={NAME_WIDTH_MAX}
             unit="px"
-            label="기본 이름 열 너비"
+            label={t('set.nameWidthLabel')}
             parse={clampNameWidth}
             onCommit={(nameWidth) => onDefaults({ ...defaults, nameWidth })}
           />
@@ -190,14 +209,14 @@ export function SettingsDialog({
       </section>
       {updates && <UpdateSettings {...updates} />}
       <section className="set-section">
-        <h3>정보</h3>
+        <h3>{t('set.about')}</h3>
         <div className="about">
           <div className="about-row">
-            <span>버전</span>
+            <span>{t('set.version')}</span>
             <span>{pkg.version}</span>
           </div>
           <div className="about-row">
-            <span>라이선스</span>
+            <span>{t('set.license')}</span>
             <span>MIT</span>
           </div>
           <div className="about-row">
@@ -205,7 +224,7 @@ export function SettingsDialog({
             <Link href={REPO_URL} onNotify={onNotify} />
           </div>
           <div className="about-row">
-            <span>제작자 블로그</span>
+            <span>{t('set.blog')}</span>
             <Link href={BLOG_URL} onNotify={onNotify} />
           </div>
         </div>

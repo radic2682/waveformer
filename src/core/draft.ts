@@ -4,6 +4,7 @@
  * 파일 저장을 대신하지 않는다 — 저장하지 않은 변경인지(dirty)도 같이 기억한다.
  */
 import { type WaveDoc, coerceDoc } from './model'
+import { untitledFile } from './untitled'
 
 export interface Draft {
   doc: WaveDoc
@@ -37,7 +38,7 @@ export function loadDraft(store: DraftStorage | undefined = storage()): Draft | 
     const o = JSON.parse(raw) as Partial<Draft>
     const doc = coerceDoc(o.doc)
     if (!doc) return null
-    const file = o.file && typeof o.file.name === 'string' ? { path: typeof o.file.path === 'string' ? o.file.path : null, name: o.file.name } : { path: null, name: '제목 없음' }
+    const file = o.file && typeof o.file.name === 'string' ? { path: typeof o.file.path === 'string' ? o.file.path : null, name: o.file.name } : untitledFile()
     return { doc, file, dirty: o.dirty === true, at: typeof o.at === 'number' ? o.at : 0 }
   } catch {
     return null
@@ -85,7 +86,7 @@ export function serializeSession(s: Omit<Session, 'at'>, at: number): string {
 function coerceFile(raw: unknown): { path: string | null; name: string } {
   const f = raw as { path?: unknown; name?: unknown } | null | undefined
   if (f && typeof f.name === 'string') return { path: typeof f.path === 'string' ? f.path : null, name: f.name }
-  return { path: null, name: '제목 없음' }
+  return untitledFile()
 }
 
 /** 깨진 탭은 건너뛰고, 아이디가 겹치면 뒤쪽을 버린다. 읽을 수 있는 탭이 없으면 빈 세션. */

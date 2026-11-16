@@ -4,6 +4,7 @@
  * 취소는 Worker 를 끊는 것으로 한다. 파일은 File.stream() 으로 덩어리씩 읽고,
  * 파일 객체가 없으면(데스크톱 경로 읽기) 메인이 덩어리를 보내 준다.
  */
+import type { MessageKey } from '../i18n'
 import { VcdParser } from './parser'
 import type { IndexResult, ParseProgress, TrackData, VcdHeader } from './types'
 
@@ -44,7 +45,7 @@ function finishJob(): void {
   p.finish()
   report(true)
   if (!p.headerDone) {
-    post({ type: 'error', message: 'VCD 헤더를 읽지 못했습니다' })
+    post({ type: 'error', message: 'vcd.err.header' satisfies MessageKey })
     return
   }
   const result = p.indexResult()

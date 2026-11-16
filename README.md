@@ -61,7 +61,7 @@ npx tauri build       # installer (NSIS)
 | Async | Hover a clock row and use the trash button: a domain without a clock (time grid only). The clock button in the header row restores it |
 | Zoom | Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 |
 | Image | `Image` saves PNG/SVG, `Copy` (Ctrl+Shift+C) copies a PNG |
-| Settings | Gear button (Ctrl+,): theme (system, dark, light), defaults for new documents, about |
+| Settings | Gear button (Ctrl+,): language (system, Korean, English), theme (system, dark, light), defaults for new documents, about |
 | Shortcuts | `Shortcuts` in the status bar, or ? |
 | Recent files, drop | Clock button in the toolbar. Dropping a `.json`, `.json5` or `.wavejson` file on the window opens it |
 | Unsaved changes | New, open and closing the window ask: Save, Don't save, Cancel |

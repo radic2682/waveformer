@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from '@phosphor-icons/react'
 import { dropIndex } from './tabsState'
+import { useT } from '../../i18n/react'
+import { displayName } from '../../core/untitled'
 
 export interface TabItem {
   id: string
@@ -40,6 +42,7 @@ export function TabBar({
   onNew: () => void
   onReorder: (from: number, to: number) => void
 }) {
+  const tr = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const refs = useRef(new Map<string, HTMLDivElement>())
@@ -90,7 +93,7 @@ export function TabBar({
 
   return (
     <>
-      <div className="tabs" role="tablist" aria-label="열린 문서" ref={scroller} onWheel={onWheel}>
+      <div className="tabs" role="tablist" aria-label={tr('tabs.label')} ref={scroller} onWheel={onWheel}>
         {tabs.map((t, i) => {
           const on = t.id === activeId
           const dragging = drag?.moved && drag.id === t.id
@@ -134,18 +137,18 @@ export function TabBar({
                 }
               }}
             >
-              <span className="tab-name">{t.name}</span>
-              <button type="button" className="tab-x" title="탭 닫기 (Ctrl+W)" aria-label={`${t.name} 닫기`} tabIndex={-1} onClick={() => onClose(t.id)}>
+              <span className="tab-name">{displayName(t)}</span>
+              <button type="button" className="tab-x" title={tr('tabs.closeTip')} aria-label={tr('tabs.close', { name: displayName(t) })} tabIndex={-1} onClick={() => onClose(t.id)}>
                 <svg viewBox="0 0 10 10" aria-hidden="true" className="tab-x-icon">
                   <path d="M2 2l6 6M8 2L2 8" />
                 </svg>
-                {t.dirty && <span className="tab-dot" title="저장하지 않은 변경이 있습니다." />}
+                {t.dirty && <span className="tab-dot" title={tr('tabs.dirty')} />}
               </button>
             </div>
           )
         })}
       </div>
-      <button type="button" className="tab-new" title="새 탭 (Ctrl+T)" aria-label="새 탭" onClick={onNew}>
+      <button type="button" className="tab-new" title={tr('tabs.newTip')} aria-label={tr('tabs.new')} onClick={onNew}>
         <Plus size={14} weight="bold" />
       </button>
     </>

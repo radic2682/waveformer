@@ -9,6 +9,7 @@ import { VcdParser } from '../src/vcd/parser'
 import { vcdToDoc } from '../src/vcd/toDoc'
 import { varPath } from '../src/vcd/session'
 import type { VcdHeader, VcdVar } from '../src/vcd/types'
+import { t, type MessageKey } from '../src/i18n'
 import { ToolError } from './errors'
 import { resolvePath } from './store'
 
@@ -169,6 +170,6 @@ export async function vcdToDiagram(a: VcdToDiagramArgs): Promise<VcdConversion> 
   if (!r.doc) throw new ToolError(r.message ?? 'Could not convert this range.')
   if (r.message) notes.push(r.message)
   if (r.truncated) notes.push('The range was cut to the maximum diagram length; narrow from_ns/to_ns.')
-  notes.push(...result.warnings.slice(0, 3))
+  notes.push(...result.warnings.slice(0, 3).map((w) => t(w as MessageKey)))
   return { doc: r.doc, notes }
 }

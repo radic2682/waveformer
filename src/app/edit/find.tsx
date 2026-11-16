@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CaretDown, CaretUp, Funnel, X } from '@phosphor-icons/react'
 import type { WaveDoc } from '../../core/model'
+import { useT } from '../../i18n/react'
 
 /** 이름에 query 가 들어 있는(대소문자 무시) 신호 행 id, 문서 순서 */
 export function findRows(doc: WaveDoc, query: string): string[] {
@@ -81,6 +82,7 @@ export function useFind(doc: WaveDoc): FindState {
 
 /** 이름 열 위에 뜨는 작은 찾기 줄 */
 export function FindBar({ find, width }: { find: FindState; width: number }) {
+  const t = useT()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!find.open) return
@@ -96,8 +98,8 @@ export function FindBar({ find, width }: { find: FindState; width: number }) {
         ref={input}
         className={`find-input${none ? ' find-none' : ''}`}
         value={find.query}
-        placeholder="이름 찾기"
-        aria-label="이름 찾기"
+        placeholder={t('find.placeholder')}
+        aria-label={t('find.placeholder')}
         spellCheck={false}
         onChange={(e) => find.setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -113,25 +115,25 @@ export function FindBar({ find, width }: { find: FindState; width: number }) {
         }}
       />
       <span className={`find-count${none ? ' find-none' : ''}`} aria-live="polite">
-        {find.query.trim() === '' ? '' : count === 0 ? '없음' : `${find.index + 1}/${count}`}
+        {find.query.trim() === '' ? '' : count === 0 ? t('find.none') : `${find.index + 1}/${count}`}
       </span>
-      <button type="button" className="find-btn" title="이전 (Shift+Enter)" aria-label="이전" disabled={count < 2} onClick={find.prev}>
+      <button type="button" className="find-btn" title={t('find.prevTip')} aria-label={t('find.prev')} disabled={count < 2} onClick={find.prev}>
         <CaretUp size={13} weight="bold" />
       </button>
-      <button type="button" className="find-btn" title="다음 (Enter)" aria-label="다음" disabled={count < 2} onClick={find.next}>
+      <button type="button" className="find-btn" title={t('find.nextTip')} aria-label={t('find.next')} disabled={count < 2} onClick={find.next}>
         <CaretDown size={13} weight="bold" />
       </button>
       <button
         type="button"
         className={`find-btn${find.filter ? ' on' : ''}`}
-        title="맞는 행만 진하게 봅니다."
-        aria-label="맞는 행만 보기"
+        title={t('find.dimTip')}
+        aria-label={t('find.dimLabel')}
         aria-pressed={find.filter}
         onClick={() => find.setFilter(!find.filter)}
       >
         <Funnel size={13} />
       </button>
-      <button type="button" className="find-btn" title="닫기 (Esc)" aria-label="닫기" onClick={find.close}>
+      <button type="button" className="find-btn" title={t('common.closeEsc')} aria-label={t('common.close')} onClick={find.close}>
         <X size={13} weight="bold" />
       </button>
     </div>

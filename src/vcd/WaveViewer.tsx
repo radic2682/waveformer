@@ -11,6 +11,8 @@ import { type TimeRange, type View, clampPan, fitView, panBy, timeAtX, viewOfSpa
 import { HIGHLIGHT_KEYS, type HighlightKey, type ShownRow, type VcdMarker, type VcdRegion, varPath } from './session'
 import { type DrawRow, type Palette, ROW_H, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
 import { Floating } from '../app/Floating'
+import { useLang, useT } from '../i18n/react'
+import type { MessageKey } from '../i18n'
 
 export const NAME_W = 248
 let idSeq = 0
@@ -48,6 +50,7 @@ export interface WaveViewerProps {
 const PERF_RING = 240
 
 export function WaveViewer(props: WaveViewerProps) {
+  const t = useT()
   const { header, tracks, pending, range, rows, radix, regions, markers, selectedRegion } = props
   const rootRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -527,11 +530,12 @@ export function WaveViewer(props: WaveViewerProps) {
   }
 
   /* ── 읽는 값 줄 ── */
+  const lang = useLang()
   const readout = useMemo(() => {
     const parts: { key: string; text: string }[] = []
-    if (probeT != null) parts.push({ key: 'c', text: `${cursor != null ? '커서' : '위치'} ${formatTime(probeT, secondsPerTick)}` })
+    if (probeT != null) parts.push({ key: 'c', text: t(cursor != null ? 'vcd.view.cursor' : 'vcd.view.position', { time: formatTime(probeT, secondsPerTick) }) })
     markers.slice(0, 6).forEach((m, i) => {
-      if (probeT != null) parts.push({ key: m.id, text: `M${i + 1} 대비 ${sign(probeT - m.t)}${formatTime(Math.abs(probeT - m.t), secondsPerTick)}` })
+      if (probeT != null) parts.push({ key: m.id, text: t('vcd.view.rel', { i: i + 1, sign: sign(probeT - m.t), d: formatTime(Math.abs(probeT - m.t), secondsPerTick) }) })
     })
     if (markers.length >= 2) {
       const a = markers[markers.length - 2]!
@@ -547,8 +551,8 @@ export function WaveViewer(props: WaveViewerProps) {
     <div className="vw" ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="vw-names" style={{ width: NAME_W }}>
         <div className="vw-names-head" style={{ height: RULER_H }}>
-          <span>신호 {rows.length}개</span>
-          <span className="vw-names-sub">{cursor != null ? '커서 값' : '위치 값'}</span>
+          <span>{t('vcd.pick.total', { n: rows.length })}</span>
+          <span className="vw-names-sub">{cursor != null ? t('vcd.view.cursorValue') : t('vcd.view.positionValue')}</span>
         </div>
         <div className="vw-names-body" onWheel={onNamesWheel}>
           {rows.slice(first, last + 1).map((r, k) => {
@@ -564,14 +568,14 @@ export function WaveViewer(props: WaveViewerProps) {
                 style={{ top: i * ROW_H - scrollTop, height: ROW_H }}
                 title={path}
               >
-                <span className="vw-handle" title="끌어서 순서를 바꿉니다" onPointerDown={(e) => startRowDrag(e, r.id)}>
+                <span className="vw-handle" title={t('vcd.view.reorderTip')} onPointerDown={(e) => startRowDrag(e, r.id)}>
                   <DotsSixVertical size={14} />
                 </span>
                 <button
                   type="button"
                   className={`vw-swatch${r.color ? ` hl-${r.color}` : ''}`}
-                  title="행 강조 색"
-                  aria-label="행 강조 색"
+                  title={t('vcd.rowHighlight')}
+                  aria-label={t('vcd.rowHighlight')}
                   onClick={(e) => {
                     const b = e.currentTarget.getBoundingClientRect()
                     setPalette({ id: r.id, x: b.left, y: b.bottom + 4 })
@@ -585,8 +589,8 @@ export function WaveViewer(props: WaveViewerProps) {
                 <button
                   type="button"
                   className="icon-btn vw-del"
-                  title="이 신호를 뺍니다"
-                  aria-label="이 신호를 뺍니다"
+                  title={t('vcd.view.removeSignal')}
+                  aria-label={t('vcd.view.removeSignal')}
                   onClick={() => props.onRows(rows.filter((x) => x.id !== r.id))}
                 >
                   <X size={12} />
@@ -625,7 +629,7 @@ export function WaveViewer(props: WaveViewerProps) {
         >
           <canvas ref={waveRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
           <canvas ref={overlayRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
-          {emptyHint ? <div className="vw-empty">왼쪽 목록에서 신호를 추가하세요</div> : null}
+          {emptyHint ? <div className="vw-empty">{t('vcd.view.emptyHint')}</div> : null}
           {thumbH > 0 ? (
             <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
               <div className="vw-thumb" style={{ height: thumbH, transform: `translateY(${thumbTop}px)` }} onPointerDown={onThumbDown} />
@@ -633,18 +637,18 @@ export function WaveViewer(props: WaveViewerProps) {
           ) : null}
         </div>
         <div className="vw-readout">
-          {readout.length ? readout.map((p) => <span key={p.key}>{p.text}</span>) : <span className="dim">Alt를 누른 채 끌면 구간을 만듭니다. Shift+클릭은 표지를 놓습니다.</span>}
+          {readout.length ? readout.map((p) => <span key={p.key}>{p.text}</span>) : <span className="dim">{t('vcd.view.hint')}</span>}
         </div>
       </div>
 
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
-          <div className="pop-title">행 강조 색</div>
+          <div className="pop-title">{t('vcd.rowHighlight')}</div>
           <div className="swatches">
             <button
               type="button"
               className="swatch swatch-default"
-              title="강조 없음"
+              title={t('vcd.noHighlight')}
               onClick={() => {
                 props.onRows(rows.map((r) => (r.id === palette.id ? { ...r, color: null } : r)))
                 setPalette(null)
@@ -655,7 +659,7 @@ export function WaveViewer(props: WaveViewerProps) {
                 key={k}
                 type="button"
                 className={`swatch hl-${k}`}
-                title={COLOR_NAME[k]}
+                title={t(COLOR_KEY[k])}
                 onClick={() => {
                   props.onRows(rows.map((r) => (r.id === palette.id ? { ...r, color: k } : r)))
                   setPalette(null)
@@ -669,13 +673,13 @@ export function WaveViewer(props: WaveViewerProps) {
   )
 }
 
-export const COLOR_NAME: Record<HighlightKey, string> = {
-  yellow: '노랑',
-  green: '초록',
-  blue: '파랑',
-  pink: '분홍',
-  orange: '주황',
-  violet: '보라',
+export const COLOR_KEY: Record<HighlightKey, MessageKey> = {
+  yellow: 'vcd.color.yellow',
+  green: 'vcd.color.green',
+  blue: 'vcd.color.blue',
+  pink: 'vcd.color.pink',
+  orange: 'vcd.color.orange',
+  violet: 'vcd.color.violet',
 }
 
 const sign = (n: number) => (n < 0 ? '-' : '+')

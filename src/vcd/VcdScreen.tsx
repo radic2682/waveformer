@@ -25,6 +25,7 @@ import { ImportDialog, importWindows } from './ImportDialog'
 import { type ShownRow, type VcdMarker, type VcdRegion, deserializeSession, resolveRows, serializeSession, sessionFileName } from './session'
 import { type VecRadix, formatTime } from './query'
 import { pickSessionText, saveSessionText } from './files'
+import { useT } from '../i18n/react'
 import '../ui/vcd.css'
 
 export interface VcdScreenProps {
@@ -47,6 +48,7 @@ function compact(n: number): string {
 }
 
 export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
+  const t = useT()
   const [header, setHeader] = useState<VcdHeader | null>(null)
   const [index, setIndex] = useState<IndexResult | null>(null)
   const [progress, setProgress] = useState<ParseProgress | null>(null)
@@ -185,9 +187,9 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
       view: v,
     })
     try {
-      if (await saveSessionText(text, sessionFileName(source.name))) flash('보기 상태를 저장했습니다')
+      if (await saveSessionText(text, sessionFileName(source.name))) flash(t('vcd.session.saved'))
     } catch (e) {
-      setError(`저장하지 못했습니다. ${e instanceof Error ? e.message : String(e)}`)
+      setError(t('vcd.session.saveFailed', { detail: e instanceof Error ? e.message : String(e) }))
     }
   }
 
@@ -198,7 +200,7 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     if (text === null) return
     const s = deserializeSession(text)
     if (!s) {
-      setError('보기 상태 파일을 읽지 못했습니다. Waveformer가 저장한 파일인지 확인하세요.')
+      setError(t('vcd.session.readFailed'))
       return
     }
     const resolved = resolveRows(h, s.rows, () => newVid('r'))
@@ -211,7 +213,7 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     queue.current.push(...need)
     pump()
     if (s.view) viewer.current?.setView(s.view.t0, s.view.t1)
-    flash(resolved.missing ? `신호 ${resolved.missing}개를 찾지 못했습니다` : '보기 상태를 불러왔습니다')
+    flash(resolved.missing ? t('vcd.session.missing', { n: resolved.missing }) : t('vcd.session.loaded'))
   }
 
   /* ── 구간으로 확대: 고른 구간, 없으면 마지막 표지 둘 사이 ── */
@@ -253,62 +255,62 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
       </header>
 
       <div className="toolbar">
-        <button type="button" className="tb-text" title="편집 화면으로 돌아갑니다" onClick={onBack}>
-          <ArrowLeft size={16} /> 편집
+        <button type="button" className="tb-text" title={t('vcd.backTip')} onClick={onBack}>
+          <ArrowLeft size={16} /> {t('vcd.back')}
         </button>
         <div className="tb-sep" />
         <button
           type="button"
           className={`tb-btn${showPicker ? ' on' : ''}`}
-          title="신호 목록을 보이거나 숨깁니다"
-          aria-label="신호 목록"
+          title={t('vcd.signalListTip')}
+          aria-label={t('vcd.signalList')}
           aria-pressed={showPicker}
           onClick={() => setShowPicker((v) => !v)}
         >
           <SidebarSimple size={17} />
         </button>
         <div className="tb-group">
-          <button type="button" className="tb-btn" title="전체를 화면에 맞춥니다 (F)" aria-label="화면 맞춤" onClick={() => viewer.current?.fit()}>
+          <button type="button" className="tb-btn" title={t('vcd.fitTip')} aria-label={t('vcd.fit')} onClick={() => viewer.current?.fit()}>
             <FrameCorners size={17} />
           </button>
           <button
             type="button"
             className="tb-btn"
-            title="고른 구간으로 확대합니다"
-            aria-label="구간으로 확대"
+            title={t('vcd.zoomRegionTip')}
+            aria-label={t('vcd.zoomRegion')}
             disabled={!selection}
             onClick={() => selection && viewer.current?.zoomTo(selection.t0, selection.t1)}
           >
             <SelectionIcon size={17} />
           </button>
-          <button type="button" className="tb-btn" title="축소 (-)" aria-label="축소" onClick={() => viewer.current?.zoomBy(1 / 2)}>
+          <button type="button" className="tb-btn" title={t('vcd.zoomOutTip')} aria-label={t('vcd.zoomOut')} onClick={() => viewer.current?.zoomBy(1 / 2)}>
             <MagnifyingGlassMinus size={17} />
           </button>
-          <button type="button" className="tb-btn" title="확대 (+)" aria-label="확대" onClick={() => viewer.current?.zoomBy(2)}>
+          <button type="button" className="tb-btn" title={t('vcd.zoomInTip')} aria-label={t('vcd.zoomIn')} onClick={() => viewer.current?.zoomBy(2)}>
             <MagnifyingGlassPlus size={17} />
           </button>
         </div>
         <div className="tb-sep" />
-        <div className="seg" role="group" aria-label="버스 진법">
+        <div className="seg" role="group" aria-label={t('vcd.busBase')}>
           {(['hex', 'dec', 'bin'] as VecRadix[]).map((r) => (
             <button
               key={r}
               type="button"
               className={radix === r ? 'on' : ''}
               aria-pressed={radix === r}
-              title={r === 'hex' ? '버스를 16진수로 봅니다' : r === 'dec' ? '버스를 10진수로 봅니다' : '버스를 2진수로 봅니다'}
+              title={t(`vcd.radix.${r}Tip`)}
               onClick={() => setRadix(r)}
             >
-              {r === 'hex' ? '16진' : r === 'dec' ? '10진' : '2진'}
+              {t(`vcd.radix.${r}`)}
             </button>
           ))}
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
-          <button type="button" className="tb-btn" title="보기 상태를 저장합니다" aria-label="보기 상태 저장" disabled={!header} onClick={() => void saveSession()}>
+          <button type="button" className="tb-btn" title={t('vcd.saveViewTip')} aria-label={t('vcd.saveView')} disabled={!header} onClick={() => void saveSession()}>
             <FloppyDisk size={17} />
           </button>
-          <button type="button" className="tb-btn" title="저장한 보기 상태를 불러옵니다" aria-label="보기 상태 불러오기" disabled={!header} onClick={() => void openSession()}>
+          <button type="button" className="tb-btn" title={t('vcd.loadViewTip')} aria-label={t('vcd.loadView')} disabled={!header} onClick={() => void openSession()}>
             <FolderOpen size={17} />
           </button>
         </div>
@@ -316,36 +318,36 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
         <div className="vcd-status">
           {loadProgress !== null ? (
             <>
-              <span>신호 불러오는 중 {Math.round(loadProgress * 100)}%</span>
-              <button type="button" className="icon-btn" title="불러오기를 멈춥니다" aria-label="불러오기를 멈춥니다" onClick={cancelLoad}>
+              <span>{t('vcd.loadingSignals', { pct: Math.round(loadProgress * 100) })}</span>
+              <button type="button" className="icon-btn" title={t('vcd.stopLoading')} aria-label={t('vcd.stopLoading')} onClick={cancelLoad}>
                 <X size={13} />
               </button>
             </>
           ) : pct !== null ? (
-            <span>파일 읽는 중 {pct}%</span>
+            <span>{t('vcd.reading', { pct })}</span>
           ) : index ? (
             <span>
-              신호 {header?.vars.length.toLocaleString()}개, 변화 {compact(index.changes)}개, {formatTime(index.endTime, secondsPerTick)}
+              {t('vcd.stats', { vars: header?.vars.length.toLocaleString() ?? '0', changes: compact(index.changes), time: formatTime(index.endTime, secondsPerTick) })}
             </span>
           ) : header ? (
-            <span>파일 읽는 중</span>
+            <span>{t('vcd.readingPlain')}</span>
           ) : null}
           <span className="vcd-size">{formatBytes(source.size)}</span>
         </div>
         <button
           type="button"
           className="tb-text"
-          title="고른 구간을 편집 문서로 바꿉니다"
+          title={t('vcd.importTip')}
           disabled={!header || rows.length === 0}
           onClick={openImport}
         >
-          <Table size={16} /> 편집 문서로 가져오기
+          <Table size={16} /> {t('vcd.importButton')}
         </button>
         <button
           type="button"
           className={`tb-btn${showRegions ? ' on' : ''}`}
-          title="구간 목록을 보이거나 숨깁니다"
-          aria-label="구간 목록"
+          title={t('vcd.regionListTip')}
+          aria-label={t('vcd.regionList')}
           aria-pressed={showRegions}
           onClick={() => setShowRegions((v) => !v)}
         >
@@ -383,7 +385,7 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
               onSelectRegion={setSelectedRegion}
             />
           ) : (
-            <div className="vcd-wait">{error ? '' : 'VCD 헤더를 읽는 중입니다'}</div>
+            <div className="vcd-wait">{error ? '' : t('vcd.waitHeader')}</div>
           )}
         </main>
         {showRegions && header ? (
@@ -404,8 +406,8 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
 
       {error ? (
         <div className="vcd-error" role="alert">
-          <span>{error.includes('헤더') ? 'VCD를 읽지 못했습니다. VCD 형식인지 확인하세요.' : error}</span>
-          <button type="button" className="icon-btn" title="닫기" aria-label="닫기" onClick={() => setError(null)}>
+          <span>{error === t('vcd.err.header') ? t('vcd.errHeader') : error}</span>
+          <button type="button" className="icon-btn" title={t('common.close')} aria-label={t('common.close')} onClick={() => setError(null)}>
             <X size={13} />
           </button>
         </div>

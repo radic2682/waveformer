@@ -4,6 +4,7 @@
  * 모든 함수는 순수하다. 문서를 고치지 않고 새 문서를 돌려준다.
  */
 import { formatBusValue, parseBusValue } from './busvalue'
+import { t } from '../i18n'
 import { type Radix, type SignalRow, type Value, type WaveDoc, mapDomain, rowValues } from './model'
 import { type Selection, clampSelection } from './selection'
 
@@ -49,12 +50,12 @@ function positive(n: number): number {
 export function patternError(spec: PatternSpec): string | null {
   switch (spec.kind) {
     case 'repeat':
-      return parseRepeat(spec.text, 'bit') || parseRepeat(spec.text, 'bus') ? null : '패턴을 입력하세요'
+      return parseRepeat(spec.text, 'bit') || parseRepeat(spec.text, 'bus') ? null : t('pattern.err.empty')
     case 'toggle':
     case 'pulse':
       return null
     case 'counter':
-      return parseBusValue(spec.start, spec.radix) === null ? '시작 값을 읽지 못했습니다' : null
+      return parseBusValue(spec.start, spec.radix) === null ? t('pattern.err.start') : null
   }
 }
 

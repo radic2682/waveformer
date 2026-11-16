@@ -17,40 +17,47 @@ alongside where a Korean file exists.
 
 Keep these terms fixed everywhere (UI, README, manual).
 
-| English | Korean | Notes |
-|---|---|---|
-| signal | 신호 | a one-bit row |
-| bus | 버스 | a multi-bit row with values |
-| clock | 클럭 | a row that toggles at the domain period |
-| clock domain | 클럭 도메인 | `도메인` when short |
-| async domain | async | a domain with no clock, time grid only |
-| cycle | 사이클 | `1T` = one cycle, `½T` = half cycle |
-| cell | 칸 | one cycle or half cycle of one row |
-| transition | 전이 | an edge where the value changes |
-| arrow | 화살표 | links two transitions |
-| label | 레이블 | text on an arrow or bus cell |
-| row | 행 | `이름 열` holds the row names |
-| header row | 머리줄 | domain name and period |
-| high / low | High / Low | proper nouns, as in simulators |
-| X / Z | X / Z | unknown / high impedance |
-| period | 주기 | in ns |
-| edge | edge | clock edge, kept in English |
-| gated clock | gated clock | kept in English |
-| hand tool / point tool / select tool | 손 도구 / 점 도구 / 선택 도구 | toolbar names `그리기` / `연결` / `선택` |
-| range | 범위 | a selected block of cells |
-| time marker | 표지 | named A, B, C on the ruler |
-| ruler | 눈금 | cycle numbers on the header row |
-| insert / delete cycle | 사이클 삽입 / 사이클 삭제 | delete a row or item is `삭제`, clear cell values is `지우기` |
-| settings | 설정 | |
-| shortcut sheet | 단축키 | |
-| square / slanted transition | 직각 / 사선 | |
-| export image | 이미지 내보내기 | |
-| draft (auto-save) | 임시 저장 | kept on this computer |
-| undo / redo | 실행 취소 / 다시 실행 | |
-| zoom | 확대 / 축소 | |
-| WaveJSON, WaveDrom | WaveJSON, WaveDrom | proper nouns |
+| English | Korean | UI English | Notes |
+|---|---|---|---|
+| signal | 신호 | signal | a one-bit row |
+| bus | 버스 | bus | a multi-bit row with values |
+| clock | 클럭 | clock | a row that toggles at the domain period |
+| clock domain | 클럭 도메인 | clock domain / domain | `도메인` when short |
+| async domain | async | async domain | a domain with no clock, time grid only |
+| cycle | 사이클 | cycle | `1T` = one cycle, `½T` = half cycle |
+| cell | 칸 | cell | one cycle or half cycle of one row |
+| transition | 전이 | transition | an edge where the value changes |
+| arrow | 화살표 | arrow | links two transitions |
+| label | 레이블 | label | text on an arrow or bus cell |
+| row | 행 | row | `이름 열` holds the row names |
+| header row | 머리줄 | header row | domain name and period |
+| high / low | High / Low | High / Low | proper nouns, as in simulators |
+| X / Z | X / Z | X / Z | unknown / high impedance |
+| period | 주기 | period | in ns |
+| edge | edge | edge | clock edge, kept in English |
+| gated clock | gated clock | gated clock | kept in English |
+| hand tool / point tool / select tool | 손 도구 / 점 도구 / 선택 도구 | Draw / Link / Select | toolbar names `그리기` / `연결` / `선택` |
+| range | 범위 | range | a selected block of cells |
+| time marker | 표지 | marker | named A, B, C on the ruler |
+| ruler | 눈금 | ruler | cycle numbers on the header row |
+| insert / delete cycle | 사이클 삽입 / 사이클 삭제 | Insert cycle / Delete cycle | delete a row or item is `삭제`, clear cell values is `지우기` |
+| settings | 설정 | Settings | |
+| shortcut sheet | 단축키 | Shortcuts | |
+| square / slanted transition | 직각 / 사선 | Square / Slanted | |
+| export image | 이미지 내보내기 | Export image | |
+| draft (auto-save) | 임시 저장 | draft | kept on this computer |
+| undo / redo | 실행 취소 / 다시 실행 | Undo / Redo | |
+| zoom | 확대 / 축소 | Zoom in / Zoom out | |
+| WaveJSON, WaveDrom | WaveJSON, WaveDrom | WaveJSON, WaveDrom | proper nouns |
+
+Extra English terms: dimension (치수, a measured time between two transitions), group (그룹), region (구간, VCD viewer), marker (표지), step (편집 단위, 1T or ½T), Draw / Link / Select (그리기 / 연결 / 선택, the tools).
 
 ## English style
 
-Plain, short, sentence case. Same terms as the glossary (signal, bus, clock, clock domain, cycle, cell, transition, arrow).
-No marketing language.
+Native-sounding UI English in the tone of a polished pro app. Sentence case everywhere, no marketing language, no exclamation marks.
+
+- Tooltips are short imperative or noun phrases without a final period: `Add bus`, `Zoom in (Ctrl+=)`. Shortcuts go in parentheses at the end.
+- Status hints and errors are full sentences with a period. Errors say what happened and what to do: `Can't open the file.`
+- Use the glossary terms above and nothing else (signal, bus, clock, clock domain, cycle, cell, transition, arrow, marker, dimension, group, range).
+- Plurals use `{n#cycle|cycles}`-style forms in the catalog, Korean particles use `{name@을/를}`.
+- Catalogs live in `src/i18n/ko.ts` (source of truth) and `src/i18n/en.ts`; a missing key is a type error. Proper nouns and units (WaveDrom, PNG, SVG, VCD, ns, MHz, hex, dec, bin, 1T, ½T) are not translated.

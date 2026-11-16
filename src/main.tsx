@@ -10,7 +10,7 @@ import './ui/export.css'
 import './ui/groups-annotations.css'
 
 const root = document.getElementById('root')
-if (!root) throw new Error('#root가 없습니다. index.html을 확인하세요.')
+if (!root) throw new Error('Missing #root element. Check index.html.')
 createRoot(root).render(
   <StrictMode>
     <App />

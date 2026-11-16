@@ -1,6 +1,8 @@
 import { Hand, Keyboard, LineSegment, Selection as SelectionIcon } from '@phosphor-icons/react'
 import type { Grain } from '../../core/model'
 import type { Tool } from '../WaveEditor'
+import { t } from '../../i18n'
+import { useT } from '../../i18n/react'
 
 export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | null
 
@@ -24,31 +26,31 @@ export function hoverKindOf(target: EventTarget | null): HoverKind {
 export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: boolean; arrowSelected: boolean }): string {
   switch (o.hover) {
     case 'handle':
-      return '끌어서 행 순서를 바꿉니다.'
+      return t('hint.handle')
     case 'color':
-      return '눌러서 신호 색을 바꿉니다.'
+      return t('hint.color')
     case 'kind':
-      return '눌러서 신호와 버스를 바꿉니다.'
+      return t('hint.kind')
     case 'name':
-      return '눌러서 이름을 고칩니다.'
+      return t('hint.name')
     case 'period':
-      return '클럭 주기를 ns 단위로 고칩니다.'
+      return t('hint.period')
     case 'delete':
-      return '눌러서 삭제합니다.'
+      return t('hint.delete')
     case 'insert':
-      return '눌러서 이 자리에 신호를 추가합니다. 버스와 클럭도 고를 수 있습니다.'
+      return t('hint.insert')
     case 'addDomain':
-      return '주기가 다른 클럭 도메인을 추가합니다.'
+      return t('hint.addDomain')
     case 'arrow':
-      return '더블클릭으로 레이블을 고치고, 우클릭으로 곡선과 직선을 바꿉니다.'
+      return t('hint.arrow')
     default:
   }
-  if (o.arrowSelected) return 'Del을 누르면 선택한 화살표가 삭제됩니다.'
-  if (o.tool === 'select') return '끌어서 칸 범위를 고릅니다. Ctrl+C와 Ctrl+V로 복사하고 붙여넣습니다.'
-  if (o.tool === 'point') return o.alt ? '전이에서 끌어 다른 전이에 놓으면 시간 치수가 생깁니다.' : '전이에서 끌어 다른 전이에 놓으면 화살표가 생깁니다. Alt+끌기는 시간 치수입니다.'
-  if (o.shift) return '누른 채로 칸을 누르면 X로 칠합니다.'
-  if (o.alt) return '누른 채로 칸을 누르면 Z로 칠합니다.'
-  return '칸을 누르면 값이 바뀌고, 끌면 같은 값으로 칠해집니다.'
+  if (o.arrowSelected) return t('hint.arrowSelected')
+  if (o.tool === 'select') return t('hint.select')
+  if (o.tool === 'point') return o.alt ? t('hint.pointAlt') : t('hint.point')
+  if (o.shift) return t('hint.shift')
+  if (o.alt) return t('hint.alt')
+  return t('hint.draw')
 }
 
 export function StatusBar({
@@ -85,43 +87,44 @@ export function StatusBar({
   update?: string | null
   onUpdate?: () => void
 }) {
+  const t = useT()
   return (
     <footer className="statusbar">
-      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'point' ? '그리기 도구로 바꿉니다 (H)' : tool === 'select' ? '그리기 도구로 바꿉니다 (H)' : '연결 도구로 바꿉니다 (P)'} onClick={onToggleTool}>
+      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'hand' ? t('status.toLinkTip') : t('status.toDrawTip')} onClick={onToggleTool}>
         {tool === 'hand' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
-        {tool === 'hand' ? '그리기' : tool === 'select' ? '선택' : '연결'}
+        {tool === 'hand' ? t('tool.draw') : tool === 'select' ? t('tool.select') : t('tool.link')}
       </button>
       <span className="status-hint" title={hint}>
         {hint}
       </span>
-      <button type="button" className="status-btn" title="단축키 보기 (?)" onClick={onShortcuts}>
+      <button type="button" className="status-btn" title={t('status.shortcutsTip')} onClick={onShortcuts}>
         <Keyboard size={14} />
-        단축키
+        {t('status.shortcuts')}
       </button>
       <span className="status-sep" />
       <span className="status-meta">
         {update && (
-          <button type="button" className="status-chip update" title="새 버전을 설치합니다." onClick={onUpdate}>
+          <button type="button" className="status-chip update" title={t('status.updateTip')} onClick={onUpdate}>
             <span className="status-dot update-dot" />
-            새 버전 {update}
+            {t('status.update', { version: update })}
           </button>
         )}
         {draftAt !== null && (
-          <span className="status-chip" title="이 컴퓨터에 임시 저장했습니다.">
+          <span className="status-chip" title={t('status.draftTip')}>
             <span className="status-dot" />
-            임시 저장 {clockTime(draftAt)}
+            {t('status.draft', { time: clockTime(draftAt) })}
           </span>
         )}
-        {markers && <span className="status-chip static" title="가장 최근에 추가한 두 표지 사이의 간격입니다.">{markers}</span>}
-        <button type="button" className="status-chip" title="편집 단위를 바꿉니다 (G)" onClick={onToggleGrain}>
-          단위 {grain === 'full' ? '1T' : '½T'}
+        {markers && <span className="status-chip static" title={t('status.markersTip')}>{markers}</span>}
+        <button type="button" className="status-chip" title={t('status.stepTip')} onClick={onToggleGrain}>
+          {t('status.step', { grain: grain === 'full' ? '1T' : '½T' })}
         </button>
-        <button type="button" className="status-chip" title="사이클 수를 고칩니다." onClick={onCycles}>
-          {cycles}사이클
+        <button type="button" className="status-chip" title={t('status.cyclesTip')} onClick={onCycles}>
+          {t('status.cycles', { n: cycles })}
         </button>
-        {domains > 1 && <span className="status-chip static" title="클럭 도메인 수입니다.">도메인 {domains}개</span>}
-        <button type="button" className="status-chip" title="연결 도구로 바꿉니다 (P)" onClick={onArrows}>
-          화살표 {arrows}개
+        {domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
+        <button type="button" className="status-chip" title={t('status.toLinkTip')} onClick={onArrows}>
+          {t('status.arrows', { n: arrows })}
         </button>
       </span>
     </footer>

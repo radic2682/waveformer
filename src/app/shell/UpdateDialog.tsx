@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dialog } from './Dialog'
 import type { AvailableUpdate, InstallProgress } from '../../bridge/updater'
 import pkg from '../../../package.json'
+import { useT } from '../../i18n/react'
 
 type Phase = 'ready' | 'installing' | 'restarting' | 'error'
 
@@ -16,6 +17,7 @@ export function UpdateDialog({
   onInstalled: () => Promise<void>
   onClose: () => void
 }) {
+  const t = useT()
   const [phase, setPhase] = useState<Phase>('ready')
   const [progress, setProgress] = useState<InstallProgress | null>(null)
   const busy = phase === 'installing' || phase === 'restarting'
@@ -35,7 +37,7 @@ export function UpdateDialog({
 
   return (
     <Dialog
-      title="새 버전이 있습니다"
+      title={t('update.title')}
       width={440}
       closable={!busy}
       onClose={() => {
@@ -45,40 +47,40 @@ export function UpdateDialog({
         <>
           <span className="dialog-spacer" />
           <button type="button" className="btn" disabled={busy} onClick={onClose}>
-            나중에
+            {t('update.later')}
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void install()}>
-            {phase === 'error' ? '다시 시도' : '설치 후 다시 시작'}
+            {phase === 'error' ? t('update.retry') : t('update.install')}
           </button>
         </>
       }
     >
       <div className="upd-versions">
         <div className="about-row">
-          <span>현재 버전</span>
+          <span>{t('update.current')}</span>
           <span>{pkg.version}</span>
         </div>
         <div className="about-row">
-          <span>새 버전</span>
+          <span>{t('update.new')}</span>
           <span className="upd-new">{update.version}</span>
         </div>
       </div>
       {update.notes && (
         <>
-          <h3 className="upd-head">변경 내용</h3>
+          <h3 className="upd-head">{t('update.notes')}</h3>
           <div className="upd-notes">{update.notes}</div>
         </>
       )}
       {phase !== 'ready' && (
         <div className="upd-status" role="status">
           {phase === 'error' ? (
-            <span className="upd-err">설치하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.</span>
+            <span className="upd-err">{t('update.failed')}</span>
           ) : (
             <>
               <div className="upd-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
                 <div className={`upd-fill${pct === null ? ' indeterminate' : ''}`} style={pct === null ? undefined : { width: `${pct}%` }} />
               </div>
-              <span className="upd-label">{phase === 'restarting' ? '다시 시작하는 중입니다.' : pct === null ? '내려받는 중입니다.' : `내려받는 중입니다. ${pct}%`}</span>
+              <span className="upd-label">{phase === 'restarting' ? t('update.restarting') : pct === null ? t('update.downloading') : t('update.downloadingPct', { pct })}</span>
             </>
           )}
         </div>

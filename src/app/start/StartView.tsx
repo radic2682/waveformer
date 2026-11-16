@@ -3,6 +3,7 @@ import { FilePlus, FileText, FolderOpen, Pulse } from '@phosphor-icons/react'
 import { EXAMPLES, type Example, loadExample } from '../../examples'
 import type { RecentFile } from '../shell/recent'
 import { Thumb } from './Thumb'
+import { useT } from '../../i18n/react'
 
 function parentName(path: string): string {
   const parts = path.split(/[\\/]/)
@@ -31,38 +32,39 @@ export function StartView({
   onClearRecent: () => void
   onExample: (ex: Example) => void
 }) {
+  const t = useT()
   const docs = useMemo(() => EXAMPLES.map((ex) => ({ ex, doc: loadExample(ex) })), [])
   return (
     <div className="start">
       <div className="start-inner">
-        <section className="start-col start-main" aria-label="시작">
+        <section className="start-col start-main" aria-label={t('start.label')}>
           <h1 className="start-title">Waveformer</h1>
           <div className="start-actions">
-            <button type="button" className="start-act primary" onClick={onNew} title="빈 다이어그램을 새 탭에서 엽니다.">
+            <button type="button" className="start-act primary" onClick={onNew} title={t('start.newTip')}>
               <FilePlus size={18} />
-              <span>새 다이어그램</span>
+              <span>{t('start.new')}</span>
               <kbd>Ctrl+N</kbd>
             </button>
-            <button type="button" className="start-act" onClick={onOpen} title="WaveJSON 파일을 엽니다.">
+            <button type="button" className="start-act" onClick={onOpen} title={t('start.openTip')}>
               <FolderOpen size={18} />
-              <span>열기</span>
+              <span>{t('start.open')}</span>
               <kbd>Ctrl+O</kbd>
             </button>
-            <button type="button" className="start-act" onClick={onOpenVcd} title="VCD 파일을 가져와 엽니다.">
+            <button type="button" className="start-act" onClick={onOpenVcd} title={t('start.openVcdTip')}>
               <Pulse size={18} />
-              <span>VCD 열기</span>
+              <span>{t('start.openVcd')}</span>
             </button>
           </div>
           <div className="start-head">
-            <h2>최근 파일</h2>
+            <h2>{t('start.recent')}</h2>
             {recent.length > 0 && (
-              <button type="button" className="start-link" onClick={onClearRecent} title="최근 파일 목록을 비웁니다.">
-                목록 지우기
+              <button type="button" className="start-link" onClick={onClearRecent} title={t('start.clearTip')}>
+                {t('start.clear')}
               </button>
             )}
           </div>
           {recent.length === 0 ? (
-            <p className="start-empty">최근에 연 파일이 없습니다.</p>
+            <p className="start-empty">{t('start.noRecent')}</p>
           ) : (
             <ul className="start-recent">
               {recent.slice(0, 5).map((r) => (
@@ -70,25 +72,25 @@ export function StartView({
                   <button type="button" onClick={() => onOpenRecent(r)} title={r.path ?? r.name}>
                     <FileText size={15} />
                     <span className="start-rname">{r.name}</span>
-                    <span className="start-rdir">{r.path ? parentName(r.path) : '이 브라우저'}</span>
+                    <span className="start-rdir">{r.path ? parentName(r.path) : t('start.thisBrowser')}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section className="start-col start-examples" aria-label="예제">
+        <section className="start-col start-examples" aria-label={t('start.examples')}>
           <div className="start-head">
-            <h2>예제</h2>
+            <h2>{t('start.examples')}</h2>
           </div>
           <div className="start-grid">
             {docs.map(({ ex, doc }) => (
-              <button key={ex.id} type="button" className="start-card" onClick={() => onExample(ex)} title={ex.desc}>
+              <button key={ex.id} type="button" className="start-card" onClick={() => onExample(ex)} title={t(ex.descKey)}>
                 <span className="start-thumb">
                   <Thumb doc={doc} />
                 </span>
-                <span className="start-ctitle">{ex.title}</span>
-                <span className="start-cdesc">{ex.desc}</span>
+                <span className="start-ctitle">{t(ex.titleKey)}</span>
+                <span className="start-cdesc">{t(ex.descKey)}</span>
               </button>
             ))}
           </div>

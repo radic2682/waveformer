@@ -3,6 +3,7 @@
  * update 로 여기에 맡기고, 탭을 바꿀 때 목표 탭의 기록을 다시 꺼내 간다.
  */
 import type { WaveDoc } from '../../core/model'
+import { isUntitledName } from '../../core/untitled'
 
 export interface TabFile {
   path: string | null
@@ -35,7 +36,7 @@ export type TabsAction =
 
 export const EMPTY_TABS: TabsState = { tabs: [], activeId: null }
 
-export const UNTITLED_NAME = '제목 없음'
+
 
 let counter = 0
 export function newTabId(): string {
@@ -49,7 +50,7 @@ export function isDirty(tab: Pick<TabState, 'doc' | 'saved'>): boolean {
 
 /** 빈 새 문서를 아직 건드리지 않은 탭. 파일이나 예제를 열 때 이 탭은 쌓지 않고 바꿔 쓴다. */
 export function isPristine(tab: TabState): boolean {
-  return tab.file.path === null && tab.file.name === UNTITLED_NAME && !isDirty(tab) && tab.past.length === 0 && tab.future.length === 0
+  return tab.file.path === null && isUntitledName(tab.file.name) && !isDirty(tab) && tab.past.length === 0 && tab.future.length === 0
 }
 
 /** 같은 파일인지 비교하는 키. 드라이브 글자가 있는 Windows 경로는 대소문자와 구분자를 무시한다. */

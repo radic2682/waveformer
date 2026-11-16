@@ -708,3 +708,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 560px) { .sc-grid { column-count: 1; } }
 
 .winbtn.winbtn-gear svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+
+/* The toolbar never wraps or squeezes: App measures the overflow and hides groups step by step. */
+.toolbar { overflow: hidden; }
+.toolbar > * { flex-shrink: 0; white-space: nowrap; }
+.toolbar > .tb-fill { flex-shrink: 1; }

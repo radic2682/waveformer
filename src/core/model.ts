@@ -5,6 +5,7 @@
  * 시간 해상도는 항상 반주기(slot)다. 1T 모드는 편집 방식만 다를 뿐,
  * 저장되는 값은 같은 반주기 배열이다.
  */
+import { t } from '../i18n'
 import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 
 export type RowKind = 'bit' | 'bus'
@@ -144,7 +145,7 @@ export function defaultValue(kind: RowKind): Value {
 
 export function baseDomain(doc: WaveDoc): Domain {
   const d = doc.domains[0]
-  if (!d) throw new Error('문서에 도메인이 없습니다.')
+  if (!d) throw new Error(t('err.noDomain'))
   return d
 }
 

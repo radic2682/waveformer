@@ -4,7 +4,7 @@
  */
 import { type Radix, type SignalRow, type Value, type WaveDoc, mapRow } from './model'
 
-export const RADIX_LABEL: Record<Radix, string> = { hex: '16진수', dec: '10진수', bin: '2진수' }
+
 export const RADIX_SHORT: Record<Radix, string> = { hex: 'hex', dec: 'dec', bin: 'bin' }
 
 const BASE: Record<Radix, number> = { hex: 16, dec: 10, bin: 2 }

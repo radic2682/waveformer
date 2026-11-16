@@ -9,6 +9,7 @@ import { type ExportPalette } from './export/styles'
 import { buildExportSvg } from './export/svg'
 import { rasterize } from './export/raster'
 import { getExportPick } from './export/selectionBridge'
+import { t } from '../i18n'
 
 export interface BuildExtra {
   /** 지정하면 옵션을 덮어쓴다 */
@@ -30,6 +31,6 @@ export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle,
   const o: ExportOptions = { ...base, ...extra.options, format: 'png', scale: scale ?? base.scale, selectedOnly: false, from: null, to: null, title: '', caption: '' }
   const built = buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH })
   const r = await rasterize(built.svg, built.width, built.height, o.scale)
-  if (!r) throw new Error('이미지를 만들지 못했습니다.')
+  if (!r) throw new Error(t('export.err.create'))
   return r.blob
 }

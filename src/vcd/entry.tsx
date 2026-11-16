@@ -1,5 +1,6 @@
 /** App 이 쓰는 VCD 입구. 보기 화면은 무거우므로 처음 열 때만 불러온다. */
 import { lazy } from 'react'
+import { t } from '../i18n'
 import type { VcdSource } from './client'
 import { isVcdFileName, pickVcd, sourceFromFile, sourceFromPath } from './files'
 
@@ -9,7 +10,7 @@ export const VcdScreenLazy = lazy(() => import('./VcdScreen').then((m) => ({ def
 export async function vcdSourceOf(x: { file?: File; path?: string }): Promise<VcdSource> {
   if (x.file) return sourceFromFile(x.file)
   if (x.path) return sourceFromPath(x.path)
-  throw new Error('파일을 찾을 수 없습니다.')
+  throw new Error(t('vcd.err.noFile'))
 }
 
 export { isVcdFileName, pickVcd }

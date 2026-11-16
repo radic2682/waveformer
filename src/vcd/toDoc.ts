@@ -7,6 +7,7 @@
  */
 import { type Domain, type Marker, type Radix, type SignalRow, type WaveDoc, DOC_VERSION, MAX_CYCLES, newId } from '../core/model'
 import { formatBusValue } from '../core/busvalue'
+import { t } from '../i18n'
 import { formatReal, indexAt } from './query'
 import type { TrackData, VcdHeader } from './types'
 
@@ -112,8 +113,8 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
   const secondsPerTick = header.timescale.seconds
   const t0 = Math.min(spec.t0, spec.t1)
   const t1 = Math.max(spec.t0, spec.t1)
-  if (!spec.rows.length) return fail('가져올 신호가 없습니다. 신호를 먼저 추가하세요.')
-  if (spec.rows.length > MAX_IMPORT_ROWS) return fail(`신호는 ${MAX_IMPORT_ROWS}개까지 가져올 수 있습니다.`)
+  if (!spec.rows.length) return fail(t('vcd.import.err.noRows'))
+  if (spec.rows.length > MAX_IMPORT_ROWS) return fail(t('vcd.import.err.tooMany', { max: MAX_IMPORT_ROWS }))
 
   let starts: number[] = []
   let periodNs = 0
@@ -121,9 +122,9 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
   if (spec.clock.kind === 'signal') {
     const v = header.vars[spec.clock.varIndex]
     const track = v ? trackOf(v.store) : undefined
-    if (!v || !track) return fail('클럭 신호를 불러오지 못했습니다. 보이는 신호에 클럭을 추가하세요.')
+    if (!v || !track) return fail(t('vcd.import.err.clockLoad'))
     const { rises, falls } = clockEdges(track, t0, t1)
-    if (rises.length < 1) return fail('고른 구간에 클럭 상승 edge가 없습니다.')
+    if (rises.length < 1) return fail(t('vcd.import.err.noRise'))
     starts = slotStarts(rises, falls, t1)
     const gaps: number[] = []
     for (let k = 1; k < rises.length; k += 1) gaps.push(rises[k]! - rises[k - 1]!)
@@ -132,7 +133,7 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
     domainName = v.name
   } else {
     periodNs = spec.clock.ns
-    if (!(periodNs > 0)) return fail('주기는 0보다 커야 합니다.')
+    if (!(periodNs > 0)) return fail(t('vcd.import.err.period'))
     const periodTicks = periodNs / (secondsPerTick * 1e9)
     const n = Math.floor((t1 - t0) / periodTicks + 1e-9) + 1
     for (let k = 0; k < n; k += 1) starts.push(t0 + k * periodTicks, t0 + (k + 0.5) * periodTicks)
@@ -146,7 +147,7 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
     starts = starts.slice(0, MAX_CYCLES * 2)
   }
   periodNs = Math.round(periodNs * 1000) / 1000
-  if (!(periodNs > 0)) return fail('클럭 주기를 알 수 없습니다. 구간을 넓히거나 주기를 직접 입력하세요.')
+  if (!(periodNs > 0)) return fail(t('vcd.import.err.periodUnknown'))
 
   const taken = new Set<string>([domainName])
   const rows: SignalRow[] = []
@@ -173,7 +174,7 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
       ...(kind === 'bus' && track.kind === 'vec' ? { radix: spec.radix } : {}),
     })
   }
-  if (!rows.length) return fail('고른 신호의 값을 불러오지 못했습니다.')
+  if (!rows.length) return fail(t('vcd.import.err.noValues'))
 
   const domain: Domain = { id: newId('d'), name: domainName, period: periodNs, clock: true, rows }
   const origin = starts[0] ?? t0
@@ -181,6 +182,6 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
     .filter((t) => t >= origin && t <= t1)
     .map((t) => ({ id: newId('m'), t: Math.round((t - origin) * secondsPerTick * 1e9 * 1000) / 1000 }))
   const doc: WaveDoc = { version: DOC_VERSION, cycles, domains: [domain], arrows: [], markers }
-  const message = truncated ? `${MAX_CYCLES} 사이클을 넘어 앞부분만 가져왔습니다.` : null
+  const message = truncated ? t('vcd.import.truncated', { max: MAX_CYCLES }) : null
   return { doc, cycles, periodNs, message, truncated }
 }

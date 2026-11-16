@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/react'
 
 /** 누르면 그 자리에서 고치는 글자. Enter/바깥 클릭으로 확정, Esc 로 취소. */
 export function InlineText({
@@ -19,6 +20,7 @@ export function InlineText({
   onEditingChange?: (editing: boolean) => void
   title?: string
 }) {
+  const t = useT()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   const input = useRef<HTMLInputElement>(null)
@@ -73,7 +75,7 @@ export function InlineText({
     )
   }
   return (
-    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : '이름을 고칩니다.')} onClick={start}>
+    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={start}>
       {value || placeholder}
     </span>
   )

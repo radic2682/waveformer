@@ -2,6 +2,7 @@
  * 파일 열기·저장. Tauri 안에서는 대화상자 + fs 플러그인, 브라우저 미리보기에서는
  * <input type=file> 과 다운로드로 대신한다. Tauri 모듈은 쓸 때 동적으로 불러온다(window.ts 참고).
  */
+import { t } from '../i18n'
 import { isDesktop } from './window'
 
 export interface FileRef {
@@ -10,7 +11,7 @@ export interface FileRef {
   name: string
 }
 
-const WAVE_FILTERS = [{ name: 'WaveJSON 파일', extensions: ['json', 'json5', 'wavejson'] }]
+const waveFilters = () => [{ name: t('file.waveFilter'), extensions: ['json', 'json5', 'wavejson'] }]
 
 export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
@@ -38,7 +39,7 @@ export async function saveWaveFile(text: string, target: FileRef): Promise<FileR
   let path = target.path
   if (!path) {
     const { save } = await import('@tauri-apps/plugin-dialog')
-    path = await save({ defaultPath: withExt(target.name, 'json'), filters: WAVE_FILTERS })
+    path = await save({ defaultPath: withExt(target.name, 'json'), filters: waveFilters() })
     if (!path) return null
   }
   const { writeTextFile } = await import('@tauri-apps/plugin-fs')
@@ -64,7 +65,7 @@ export async function saveImageFile(data: Blob, kind: 'png' | 'svg', suggested: 
 export async function confirmDiscard(message: string): Promise<boolean> {
   if (!isDesktop()) return window.confirm(message)
   const { ask } = await import('@tauri-apps/plugin-dialog')
-  return ask(message, { title: 'Waveformer', kind: 'warning', okLabel: '버리기', cancelLabel: '취소' })
+  return ask(message, { title: 'Waveformer', kind: 'warning', okLabel: t('dialog.discard'), cancelLabel: t('common.cancel') })
 }
 
 export async function showError(message: string): Promise<void> {

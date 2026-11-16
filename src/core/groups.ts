@@ -5,6 +5,7 @@
  * 행 순서(domain.rows)가 곧 화면 순서이고, 그룹에 속한 행(안쪽 그룹 포함)은 항상 이웃해 있다.
  * 모든 함수는 순수하고, 결과가 규칙을 어기면 문서를 그대로 돌려준다.
  */
+import { t } from '../i18n'
 import type { Domain, RowGroup, SignalRow, WaveDoc } from './model'
 
 /** 그룹 안의 그룹까지 두 단계 */
@@ -256,7 +257,7 @@ export function uniqueGroupName(doc: WaveDoc): string {
   const used = new Set<string>()
   for (const d of doc.domains) for (const g of groupsOf(d)) used.add(g.name)
   for (let i = 1; ; i += 1) {
-    const name = `그룹${i}`
+    const name = t('group.defaultName', { n: i })
     if (!used.has(name)) return name
   }
 }

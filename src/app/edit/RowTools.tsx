@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Palette, Trash, X } from '@phosphor-icons/react'
 import type { RowKind } from '../../core/model'
 import { Floating, type MenuItem } from '../Floating'
+import { useT } from '../../i18n/react'
+import { t } from '../../i18n'
 
 export interface RowActions {
   onColor: (color: string | null) => void
@@ -27,16 +29,17 @@ export function BulkBar({
   actions: RowActions
   onClear: () => void
 }) {
+  const t = useT()
   const [pop, setPop] = useState<{ x: number; y: number } | null>(null)
   return (
-    <div className="bulk-bar" role="toolbar" aria-label="고른 행" onPointerDown={(e) => e.stopPropagation()}>
-      <span className="bulk-count">{count}개 행</span>
+    <div className="bulk-bar" role="toolbar" aria-label={t('bulk.label')} onPointerDown={(e) => e.stopPropagation()}>
+      <span className="bulk-count">{t('bulk.count', { count })}</span>
       <span className="bulk-sep" />
       <button
         type="button"
         className="bulk-btn"
-        title="고른 행의 색을 바꿉니다."
-        aria-label="색"
+        title={t('bulk.colorTip')}
+        aria-label={t('bulk.color')}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           setPop({ x: r.left, y: r.top - 104 })
@@ -44,27 +47,27 @@ export function BulkBar({
       >
         <Palette size={15} />
       </button>
-      <button type="button" className="bulk-btn bulk-text" title="고른 행을 신호로 바꿉니다." onClick={() => actions.onKind('bit')}>
-        신호
+      <button type="button" className="bulk-btn bulk-text" title={t('bulk.toBitTip')} onClick={() => actions.onKind('bit')}>
+            {t('bulk.signal')}
       </button>
-      <button type="button" className="bulk-btn bulk-text" title="고른 행을 버스로 바꿉니다." onClick={() => actions.onKind('bus')}>
-        버스
+      <button type="button" className="bulk-btn bulk-text" title={t('bulk.toBusTip')} onClick={() => actions.onKind('bus')}>
+            {t('bulk.bus')}
       </button>
       <span className="bulk-sep" />
-      <button type="button" className="bulk-btn" title="위로 옮깁니다." aria-label="위로" disabled={!canUp} onClick={() => actions.onMove(-1)}>
+      <button type="button" className="bulk-btn" title={t('bulk.upTip')} aria-label={t('bulk.up')} disabled={!canUp} onClick={() => actions.onMove(-1)}>
         <ArrowUp size={15} />
       </button>
-      <button type="button" className="bulk-btn" title="아래로 옮깁니다." aria-label="아래로" disabled={!canDown} onClick={() => actions.onMove(1)}>
+      <button type="button" className="bulk-btn" title={t('bulk.downTip')} aria-label={t('bulk.down')} disabled={!canDown} onClick={() => actions.onMove(1)}>
         <ArrowDown size={15} />
       </button>
-      <button type="button" className="bulk-btn" title="복제합니다 (Ctrl+D)" aria-label="복제" onClick={actions.onDuplicate}>
+      <button type="button" className="bulk-btn" title={t('bulk.duplicateTip')} aria-label={t('bulk.duplicate')} onClick={actions.onDuplicate}>
         <Copy size={15} />
       </button>
-      <button type="button" className="bulk-btn bulk-danger" title="고른 행을 삭제합니다." aria-label="삭제" onClick={actions.onDelete}>
+      <button type="button" className="bulk-btn bulk-danger" title={t('bulk.deleteTip')} aria-label={t('bulk.delete')} onClick={actions.onDelete}>
         <Trash size={15} />
       </button>
       <span className="bulk-sep" />
-      <button type="button" className="bulk-btn" title="선택을 풉니다 (Esc)" aria-label="선택 풀기" onClick={onClear}>
+      <button type="button" className="bulk-btn" title={t('bulk.clearTip')} aria-label={t('bulk.clear')} onClick={onClear}>
         <X size={14} weight="bold" />
       </button>
       {pop && (
@@ -97,11 +100,12 @@ export function ColorPop({
   onPick: (color: string | null) => void
   onClose: () => void
 }) {
+  const t = useT()
   return (
     <Floating x={x} y={Math.max(4, y)} onClose={onClose} className="pop">
-      <div className="pop-title">선 색</div>
+      <div className="pop-title">{t('color.line')}</div>
       <div className="swatches">
-        <button type="button" className="swatch swatch-default" title="기본색" aria-label="기본색" onClick={() => onPick(null)} />
+        <button type="button" className="swatch swatch-default" title={t('color.default')} aria-label={t('color.default')} onClick={() => onPick(null)} />
         {colors.map((c) => (
           <button key={c} type="button" className="swatch" style={{ background: c }} title={c} aria-label={c} onClick={() => onPick(c)} />
         ))}
@@ -126,14 +130,14 @@ export function rowMenuItems({
 }): (MenuItem | 'sep')[] {
   const many = count > 1
   return [
-    { label: many ? `${count}개 행 복제` : '행 복제', hint: 'Ctrl+D', onSelect: actions.onDuplicate },
-    { label: '색 바꾸기…', onSelect: onColor },
-    { label: '신호로 바꾸기', onSelect: () => actions.onKind('bit') },
-    { label: '버스로 바꾸기', onSelect: () => actions.onKind('bus') },
+    { label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), hint: 'Ctrl+D', onSelect: actions.onDuplicate },
+    { label: t('rowMenu.color'), onSelect: onColor },
+    { label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
+    { label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
     'sep',
-    { label: '위로', disabled: !canUp, onSelect: () => actions.onMove(-1) },
-    { label: '아래로', disabled: !canDown, onSelect: () => actions.onMove(1) },
+    { label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
+    { label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
     'sep',
-    { label: many ? `${count}개 행 삭제` : '행 삭제', danger: true, onSelect: actions.onDelete },
+    { label: many ? t('rowMenu.deleteN', { count }) : t('rowMenu.delete'), danger: true, onSelect: actions.onDelete },
   ]
 }

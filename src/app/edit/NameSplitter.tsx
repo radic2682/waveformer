@@ -1,5 +1,7 @@
 import { useRef } from 'react'
 import { NAME_WIDTH_DEFAULT, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth } from '../../core/model'
+import { useT } from '../../i18n/react'
+import { t } from '../../i18n'
 
 /** 글자 한 줄의 폭(px). 캔버스가 없으면 글자 수로 어림한다. */
 function textWidth(text: string, font: string): number {
@@ -20,7 +22,7 @@ export function fitNameWidth(nameCol: HTMLElement | null, names: readonly string
   if (!row || !name || names.length === 0) return NAME_WIDTH_DEFAULT
   const font = getComputedStyle(name).font
   let longest = 0
-  for (const n of names) longest = Math.max(longest, textWidth(n || '이름', font))
+  for (const n of names) longest = Math.max(longest, textWidth(n || t('nameCol.fallback'), font))
   const fixed = row.clientWidth - name.clientWidth
   // 이름 칸의 좌우 안쪽 여백 8px 과 여유 6px
   return clampNameWidth(Math.ceil(fixed + longest + 14))
@@ -45,18 +47,19 @@ export function NameSplitter({
   end: () => void
   onChange: (width: number) => void
 }) {
+  const t = useT()
   const start = useRef<{ x: number; w: number } | null>(null)
   return (
     <div
       className="name-split"
       role="separator"
       aria-orientation="vertical"
-      aria-label="이름 열 너비"
+      aria-label={t('nameCol.label')}
       aria-valuemin={NAME_WIDTH_MIN}
       aria-valuemax={NAME_WIDTH_MAX}
       aria-valuenow={width}
       tabIndex={0}
-      title="끌어서 이름 열 너비를 바꿉니다. 두 번 누르면 이름에 맞춥니다."
+      title={t('nameCol.tip')}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()

@@ -7,11 +7,11 @@ describe('examples', () => {
   it('has six uniquely named examples', () => {
     expect(EXAMPLES).toHaveLength(6)
     expect(new Set(EXAMPLES.map((e) => e.id)).size).toBe(6)
-    expect(new Set(EXAMPLES.map((e) => e.title)).size).toBe(6)
+    expect(new Set(EXAMPLES.map((e) => e.titleKey)).size).toBe(6)
   })
 
   for (const ex of EXAMPLES) {
-    it(`${ex.title} loads with rows of the right length`, () => {
+    it(`${ex.id} loads with rows of the right length`, () => {
       const doc = loadExample(ex)
       expect(doc.domains.length).toBeGreaterThan(0)
       for (const d of doc.domains) {
@@ -24,7 +24,7 @@ describe('examples', () => {
       }
     })
 
-    it(`${ex.title} round-trips`, () => {
+    it(`${ex.id} round-trips`, () => {
       const doc = loadExample(ex)
       const again = parseWaveFile(serializeDoc(doc))
       expect(again.cycles).toBe(doc.cycles)
@@ -38,7 +38,7 @@ describe('examples', () => {
       })
     })
 
-    it(`${ex.title} survives a WaveDrom-only import`, () => {
+    it(`${ex.id} survives a WaveDrom-only import`, () => {
       // the waveformer block removed: only the plain WaveJSON is read
       const plain = JSON.parse(ex.text) as Record<string, unknown>
       delete plain.waveformer

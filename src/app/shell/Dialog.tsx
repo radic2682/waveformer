@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { X } from '@phosphor-icons/react'
+import { tRich, useT } from '../../i18n/react'
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -23,6 +24,7 @@ export function Dialog({
   children: ReactNode
   footer?: ReactNode
 }) {
+  const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -75,7 +77,7 @@ export function Dialog({
         <div className="dialog-head">
           <h2>{title}</h2>
           {closable && (
-            <button type="button" className="icon-btn dialog-x" title="닫기 (Esc)" aria-label="닫기" onClick={onClose}>
+            <button type="button" className="icon-btn dialog-x" title={t('common.closeEsc')} aria-label={t('common.close')} onClick={onClose}>
               <X size={14} />
             </button>
           )}
@@ -90,29 +92,30 @@ export function Dialog({
 export type UnsavedChoice = 'save' | 'discard' | 'cancel'
 
 export function UnsavedDialog({ name, onChoose }: { name: string; onChoose: (c: UnsavedChoice) => void }) {
+  const t = useT()
   return (
     <Dialog
-      title="저장하지 않은 변경이 있습니다"
+      title={t('unsaved.title')}
       width={400}
       closable={false}
       onClose={() => onChoose('cancel')}
       footer={
         <>
           <button type="button" className="btn danger" onClick={() => onChoose('discard')}>
-            저장 안 함
+            {t('unsaved.discard')}
           </button>
           <span className="dialog-spacer" />
           <button type="button" className="btn" onClick={() => onChoose('cancel')}>
-            취소
+            {t('common.cancel')}
           </button>
           <button type="button" className="btn primary" onClick={() => onChoose('save')}>
-            저장
+            {t('common.save')}
           </button>
         </>
       }
     >
       <p className="dialog-text">
-        <b className="dialog-file">{name}</b>의 변경 내용을 저장하지 않으면 사라집니다.
+        {tRich('unsaved.body', { name: <b className="dialog-file">{name}</b> })}
       </p>
     </Dialog>
   )

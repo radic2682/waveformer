@@ -66,13 +66,16 @@ import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { loadExportOptions } from './export/options'
 import { type EdgeStyle, layoutDoc } from '../core/geometry'
+import { useLang, useT } from '../i18n/react'
+import { displayName, untitledFile } from '../core/untitled'
 
-const UNTITLED: FileRef = { path: null, name: '제목 없음' }
+
 const DEFAULT_ZOOM = 48
 
 type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
 export function App() {
+  const t = useT()
   // 임시 저장본이 있으면 그 상태로 시작한다(앱 재시작·화면 새로 고침 뒤에도 작업 유지)
   // 지난번에 열어 둔 탭을 되살린다(앱 재시작·화면 새로 고침 뒤에도 작업 유지). 저장 안 한 변경이 있던 탭은
   // "저장한 문서"를 다른 객체로 두어 ● 표시가 남게 한다.
@@ -101,7 +104,7 @@ export function App() {
   historyRef.current = history
   const doc = history.present
   const [saved, setSaved] = useState<WaveDoc>(initial.active?.saved ?? initial.blank)
-  const [file, setFile] = useState<FileRef>(initial.active?.file ?? UNTITLED)
+  const [file, setFile] = useState<FileRef>(initial.active?.file ?? untitledFile())
   const [tabsState, setTabsState] = useState<TabsState>(initial.tabs)
   const tabsRef = useRef(tabsState)
   const [startOpen, setStartOpen] = useState(false)
@@ -131,11 +134,24 @@ export function App() {
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
   const dirty = doc !== saved
+  const lang = useLang()
   const vw = useViewportWidth()
-  const compact = vw < 1320
-  const narrow = vw < 1040
+
+  // Toolbar overflow is measured, not guessed from the window width: the label lengths differ per language.
+  // Level 0 shows everything; each step hides the next group (1: Copy, 2: transition shape, 3: zoom and Domain).
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [level, setLevel] = useState(0)
+  const compact = level >= 1
+  const narrow = level >= 2
+  const tiny = level >= 3
   const rowH = useRowHeight()
   const [sourceOpen, setSourceOpen] = useState(false)
+  const showStartNow = tabsState.tabs.length === 0 || startOpen
+  useLayoutEffect(() => setLevel(0), [vw, lang, showStartNow, sourceOpen])
+  useLayoutEffect(() => {
+    const el = toolbarRef.current
+    if (el && level < 3 && el.scrollWidth > el.clientWidth + 1) setLevel(level + 1)
+  })
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
@@ -150,8 +166,8 @@ export function App() {
 
   const showStart = tabsState.tabs.length === 0 || startOpen
   useEffect(() => {
-    setWindowTitle(tabsState.tabs.length === 0 ? 'Waveformer' : `${dirty ? '• ' : ''}${file.name} - Waveformer`)
-  }, [file.name, dirty, tabsState.tabs.length])
+    setWindowTitle(tabsState.tabs.length === 0 ? 'Waveformer' : `${dirty ? '• ' : ''}${displayName(file)} - Waveformer`)
+  }, [file, dirty, tabsState.tabs.length, lang])
 
   /* ── 탭과 임시 저장 ── 지금 편집 중인 탭의 살아 있는 상태는 여기(history·saved·file·zoom)에 있고,
      다른 탭은 tabsState 에 통째로 맡겨 둔다. 탭을 바꿀 때 서로 맞바꾼다. */
@@ -222,7 +238,7 @@ export function App() {
 
   // 임시 저장본에서 저장 안 한 작업을 되살렸으면 한 번 알린다
   useEffect(() => {
-    if (initial.restored) flash('저장하지 않은 작업을 임시 저장본에서 되살렸습니다')
+    if (initial.restored) flash(t('app.restored'))
   }, [initial.restored, flash])
 
   /* ── 파일 ── */
@@ -269,7 +285,7 @@ export function App() {
     const blank = createDocWithDefaults()
     historyRef.current.restore({ past: [], present: blank, future: [] })
     setSaved(blank)
-    setFile(UNTITLED)
+    setFile(untitledFile())
     setSelectedArrow(null)
     pendingScroll.current = null
   }, [])
@@ -313,15 +329,15 @@ export function App() {
   )
 
   const newDoc = useCallback(async () => {
-    openInTab(createDocWithDefaults(), UNTITLED)
+    openInTab(createDocWithDefaults(), untitledFile())
   }, [openInTab])
 
   const openExample = useCallback(
     (ex: Example) => {
       try {
-        openInTab(loadExample(ex), { path: null, name: ex.title }, { replacePristine: true })
+        openInTab(loadExample(ex), { path: null, name: t(ex.titleKey) }, { replacePristine: true })
       } catch (cause) {
-        void showError(`예제를 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        void showError(`${t('app.err.openExample')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
     },
     [openInTab],
@@ -365,7 +381,7 @@ export function App() {
       try {
         next = parseWaveFile(opened.text)
       } catch (cause) {
-        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
       openInTab(next, { path: opened.path, name: opened.name }, { replacePristine: true })
@@ -376,7 +392,7 @@ export function App() {
 
   const showVcd = useCallback(
     (x: { file?: File; path?: string }) =>
-      void vcdSourceOf(x).then(setVcd, (cause) => showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)),
+      void vcdSourceOf(x).then(setVcd, (cause) => showError(`${t('app.err.openVcd')}\n${cause instanceof Error ? cause.message : String(cause)}`)),
     [],
   )
 
@@ -388,13 +404,13 @@ export function App() {
         return
       }
       if (!isWaveFileName(baseName(path))) {
-        await showError('.json, .json5, .wavejson, .vcd 파일만 열 수 있습니다.')
+        await showError(t('app.err.onlyExt'))
         return
       }
       try {
         await openOpened(await readWaveFile(path))
       } catch (cause) {
-        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
     },
     [openOpened, showVcd],
@@ -426,7 +442,7 @@ export function App() {
     try {
       opened = await openWaveFile()
     } catch (cause) {
-      await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       return
     }
     if (opened?.vcd) showVcd(opened.vcd)
@@ -439,10 +455,10 @@ export function App() {
       try {
         if (r.path) opened = await readWaveFile(r.path)
         else if (r.text !== undefined) opened = { path: null, name: r.name, text: r.text }
-        else throw new Error('이 파일은 다시 열 수 없습니다.')
+        else throw new Error(t('app.err.reopen'))
       } catch (cause) {
         setRecent(forgetRecent(r))
-        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
       await openOpened(opened)
@@ -455,15 +471,15 @@ export function App() {
       const current = history.present
       try {
         const text = serializeDoc(current)
-        const ref = await saveWaveFile(text, as ? { path: null, name: file.name } : file)
+        const ref = await saveWaveFile(text, as ? { path: null, name: displayName(file) } : file)
         if (!ref) return false
         setFile(ref)
         setSaved(current)
         setRecent(rememberRecent(ref, text))
-        flash('저장했습니다')
+        flash(t('app.saved'))
         return true
       } catch (cause) {
-        await showError(`저장하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`${t('app.err.save')}\n${cause instanceof Error ? cause.message : String(cause)}`)
         return false
       }
     },
@@ -476,10 +492,10 @@ export function App() {
       try {
         const blob =
           kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle, undefined, { rowH })
-        const where = await saveImageFile(blob, kind, file.name)
-        if (where) flash(`${kind.toUpperCase()}로 저장했습니다`)
+        const where = await saveImageFile(blob, kind, displayName(file))
+        if (where) flash(t('export.saved', { format: kind.toUpperCase(), note: '' }))
       } catch (cause) {
-        await showError(`이미지를 저장하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`${t('export.err.save')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       }
     },
     [doc, zoom, edgeStyle, rowH, file.name, flash],
@@ -488,9 +504,9 @@ export function App() {
   const copyImage = useCallback(async () => {
     try {
       await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH }))
-      flash('이미지를 클립보드에 복사했습니다')
+      flash(t('export.copied'))
     } catch (cause) {
-      await showError(`복사하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
     }
   }, [doc, zoom, edgeStyle, rowH, flash])
 
@@ -525,11 +541,11 @@ export function App() {
       return
     }
     if (!isWaveFileName(f.name)) {
-      void showError('.json, .json5, .wavejson 파일만 열 수 있습니다.')
+      void showError(t('app.err.onlyExtJson'))
       return
     }
     void readDroppedFile(f).then(openOpened, (cause) =>
-      showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`),
+      showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`),
     )
   }
   useEffect(() => {
@@ -719,7 +735,7 @@ export function App() {
           onReorder={(from, to) => commitTabs({ type: 'reorder', from, to })}
         />
         <div className="drag-fill" data-tauri-drag-region />
-        <button type="button" className="winbtn winbtn-gear" title="설정 (Ctrl+,)" aria-label="설정" onClick={() => setDlg({ k: 'settings' })}>
+        <button type="button" className="winbtn winbtn-gear" title={t('tb.settingsTip')} aria-label={t('tb.settings')} onClick={() => setDlg({ k: 'settings' })}>
           <Gear size={16} />
         </button>
         <WindowControls />
@@ -737,9 +753,9 @@ export function App() {
         />
       ) : (
         <>
-      <div className="toolbar">
+      <div className="toolbar" ref={toolbarRef}>
         <div className="tb-group">
-          <button type="button" className="tb-btn" title="새로 만들기 (Ctrl+N)" aria-label="새로 만들기"
+          <button type="button" className="tb-btn" title={t('tb.newTip')} aria-label={t('tb.new')}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect()
               setNewMenu({ x: r.left, y: r.bottom + 4 })
@@ -747,98 +763,98 @@ export function App() {
           >
             <FilePlus size={17} />
           </button>
-          <button type="button" className="tb-btn" title="열기 (Ctrl+O)" aria-label="열기" onClick={() => void openDoc()}>
+          <button type="button" className="tb-btn" title={t('tb.openTip')} aria-label={t('tb.open')} onClick={() => void openDoc()}>
             <FolderOpen size={17} />
           </button>
-          <button type="button" className="tb-btn" title="VCD 파일을 엽니다" aria-label="VCD 열기" onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
+          <button type="button" className="tb-btn" title={t('tb.vcdTip')} aria-label={t('tb.vcd')} onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
             <Waveform size={17} />
           </button>
-          <button type="button" className="tb-btn" title="최근 파일" aria-label="최근 파일" onClick={openRecentMenu}>
+          <button type="button" className="tb-btn" title={t('tb.recent')} aria-label={t('tb.recent')} onClick={openRecentMenu}>
             <ClockCounterClockwise size={17} />
           </button>
-          <button type="button" className="tb-btn" title="저장 (Ctrl+S)" aria-label="저장" onClick={() => void saveDoc(false)}>
+          <button type="button" className="tb-btn" title={t('tb.saveTip')} aria-label={t('tb.save')} onClick={() => void saveDoc(false)}>
             <FloppyDisk size={17} />
           </button>
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
-          <button type="button" className="tb-btn" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled={!history.canUndo} onClick={history.undo}>
+          <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!history.canUndo} onClick={history.undo}>
             <ArrowCounterClockwise size={17} />
           </button>
-          <button type="button" className="tb-btn" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행" disabled={!history.canRedo} onClick={history.redo}>
+          <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!history.canRedo} onClick={history.redo}>
             <ArrowClockwise size={17} />
           </button>
         </div>
         <div className="tb-sep" />
-        <div className="seg" role="group" aria-label="도구">
-          <button type="button" className={tool === 'hand' ? 'on' : ''} aria-pressed={tool === 'hand'} title="칸을 눌러 값을 그립니다 (H)" onClick={() => setTool('hand')}>
-            <Hand size={16} /> 그리기
+        <div className="seg" role="group" aria-label={t('tb.tools')}>
+          <button type="button" className={tool === 'hand' ? 'on' : ''} aria-pressed={tool === 'hand'} title={t('tb.drawTip')} onClick={() => setTool('hand')}>
+            <Hand size={16} /> {t('tool.draw')}
           </button>
-          <button type="button" className={tool === 'point' ? 'on' : ''} aria-pressed={tool === 'point'} title="전이끼리 화살표로 연결합니다 (P)" onClick={() => setTool('point')}>
-            <LineSegment size={16} /> 연결
+          <button type="button" className={tool === 'point' ? 'on' : ''} aria-pressed={tool === 'point'} title={t('tb.linkTip')} onClick={() => setTool('point')}>
+            <LineSegment size={16} /> {t('tool.link')}
           </button>
-          <button type="button" className={tool === 'select' ? 'on' : ''} aria-pressed={tool === 'select'} title="끌어서 칸 범위를 고릅니다 (S)" onClick={() => setTool('select')}>
-            <SelectionIcon size={16} /> 선택
+          <button type="button" className={tool === 'select' ? 'on' : ''} aria-pressed={tool === 'select'} title={t('tb.selectTip')} onClick={() => setTool('select')}>
+            <SelectionIcon size={16} /> {t('tool.select')}
           </button>
         </div>
-        <div className="seg" role="group" aria-label="편집 단위">
-          <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title="한 사이클 단위로 편집합니다 (G)" onClick={() => setGrain('full')}>
+        <div className="seg" role="group" aria-label={t('tb.step')}>
+          <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title={t('tb.stepFullTip')} onClick={() => setGrain('full')}>
             1T
           </button>
-          <button type="button" className={grain === 'half' ? 'on' : ''} aria-pressed={grain === 'half'} title="반 사이클 단위로 편집합니다 (G)" onClick={() => setGrain('half')}>
+          <button type="button" className={grain === 'half' ? 'on' : ''} aria-pressed={grain === 'half'} title={t('tb.stepHalfTip')} onClick={() => setGrain('half')}>
             ½T
           </button>
         </div>
         {!narrow && (
-          <div className="seg" role="group" aria-label="전이 모양">
+          <div className="seg" role="group" aria-label={t('tb.edge')}>
             <button
               type="button"
               className={edgeStyle === 'square' ? 'on' : ''}
               aria-pressed={edgeStyle === 'square'}
-              title="직각 전이는 클럭 edge에서 바로 바뀝니다"
+              title={t('tb.squareTip')}
               onClick={() => setEdgeStyle('square')}
             >
-              직각
+              {t('set.square')}
             </button>
             <button
               type="button"
               className={edgeStyle === 'slope' ? 'on' : ''}
               aria-pressed={edgeStyle === 'slope'}
-              title="사선 전이는 edge 직후에 바뀝니다"
+              title={t('tb.slantedTip')}
               onClick={() => setEdgeStyle('slope')}
             >
-              사선
+              {t('set.slanted')}
             </button>
           </div>
         )}
         <div className="tb-sep" />
-        <div className="tb-group stepper" role="group" aria-label="사이클 수" title="기준 클럭의 사이클 수">
-          <span className="tb-label">사이클</span>
-          <button type="button" className="tb-btn sm" title="사이클 줄이기" aria-label="사이클 줄이기" disabled={doc.cycles <= MIN_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles - 1))}>
+        <div className="tb-group stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
+          <span className="tb-label">{t('tb.cycles')}</span>
+          <button type="button" className="tb-btn sm" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={doc.cycles <= MIN_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles - 1))}>
             <Minus size={13} />
           </button>
           <CycleInput value={doc.cycles} onCommit={(n) => history.apply((d) => setCycles(d, n))} />
-          <button type="button" className="tb-btn sm" title="사이클 늘리기" aria-label="사이클 늘리기" disabled={doc.cycles >= MAX_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles + 1))}>
+          <button type="button" className="tb-btn sm" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={doc.cycles >= MAX_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles + 1))}>
             <Plus size={13} />
           </button>
         </div>
-        {!narrow && (
+        {!tiny && (
           <>
             <div className="tb-sep" />
             <div className="tb-group">
-              <button type="button" className="tb-btn" title="축소 (Ctrl+-)" aria-label="축소" onClick={() => changeZoom(zoom / 1.2)}>
+              <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => changeZoom(zoom / 1.2)}>
                 <MagnifyingGlassMinus size={17} />
               </button>
-              <button type="button" className="tb-zoom" title="원래 크기 (Ctrl+0)" onClick={() => setZoom(DEFAULT_ZOOM)}>
+              <button type="button" className="tb-zoom" title={t('tb.zoomResetTip')} onClick={() => setZoom(DEFAULT_ZOOM)}>
                 {zoomPct}%
               </button>
-              <button type="button" className="tb-btn" title="확대 (Ctrl+=)" aria-label="확대" onClick={() => changeZoom(zoom * 1.2)}>
+              <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => changeZoom(zoom * 1.2)}>
                 <MagnifyingGlassPlus size={17} />
               </button>
             </div>
             <div className="tb-sep" />
-            <button type="button" className="tb-text" title="클럭 도메인 추가" onClick={() => history.apply(addDomain)}>
-              <Plus size={14} weight="bold" /> 클럭
+            <button type="button" className="tb-text" title={t('tb.addDomainTip')} onClick={() => history.apply(addDomain)}>
+              <Plus size={14} weight="bold" /> {t('tb.addDomain')}
             </button>
           </>
         )}
@@ -847,8 +863,8 @@ export function App() {
           <button
             type="button"
             className="tb-btn"
-            title="더 보기"
-            aria-label="더 보기"
+            title={t('tb.more')}
+            aria-label={t('tb.more')}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect()
               setMoreMenu({ x: r.right - 200, y: r.bottom + 4 })
@@ -860,27 +876,27 @@ export function App() {
         <button
           type="button"
           className="tb-text"
-          title="이미지로 내보냅니다"
+          title={t('tb.exportTip')}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             setExportMenu({ x: r.left, y: r.bottom + 4 })
           }}
         >
-          <ImageSquare size={16} /> 이미지 <CaretDown size={11} />
+          <ImageSquare size={16} /> {t('tb.export')} <CaretDown size={11} />
         </button>
         {!compact && (
-          <button type="button" className="tb-text" title="이미지를 클립보드로 복사합니다 (Ctrl+Shift+C)" onClick={() => void copyImage()}>
-            <Copy size={16} /> 복사
+          <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
+            <Copy size={16} /> {t('tb.copy')}
           </button>
         )}
         <button
           type="button"
           className={`tb-text${sourceOpen ? ' on' : ''}`}
-          title="WaveJSON 소스를 봅니다 (Ctrl+Shift+J)"
+          title={t('tb.sourceTip')}
           aria-pressed={sourceOpen}
           onClick={() => setSourceOpen((v) => !v)}
         >
-          <BracketsCurly size={16} /> 소스
+          <BracketsCurly size={16} /> {t('tb.source')}
         </button>
       </div>
 
@@ -932,8 +948,8 @@ export function App() {
           y={newMenu.y}
           onClose={() => setNewMenu(null)}
           items={[
-            { label: '새 다이어그램', hint: 'Ctrl+N', onSelect: () => void newDoc() },
-            { label: '시작 화면', onSelect: () => setStartOpen(true) },
+            { label: t('menu.newDiagram'), hint: 'Ctrl+N', onSelect: () => void newDoc() },
+            { label: t('menu.startScreen'), onSelect: () => setStartOpen(true) },
           ]}
         />
       )}
@@ -943,12 +959,12 @@ export function App() {
           y={exportMenu.y}
           onClose={() => setExportMenu(null)}
           items={[
-            { label: '내보내기 설정…', hint: 'Ctrl+Shift+E', onSelect: () => setDlg({ k: 'export' }) },
+            { label: t('menu.exportOptions'), hint: 'Ctrl+Shift+E', onSelect: () => setDlg({ k: 'export' }) },
             'sep',
-            { label: 'PNG로 저장…', hint: `${loadExportOptions().scale}배 해상도`, onSelect: () => void exportImage('png') },
-            { label: 'SVG로 저장…', hint: '벡터', onSelect: () => void exportImage('svg') },
+            { label: t('menu.savePng'), hint: t('menu.pngHint', { n: loadExportOptions().scale }), onSelect: () => void exportImage('png') },
+            { label: t('menu.saveSvg'), hint: t('menu.svgHint'), onSelect: () => void exportImage('svg') },
             'sep',
-            { label: '클립보드로 복사', hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() },
+            { label: t('menu.copyClipboard'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() },
           ]}
         />
       )}
@@ -962,13 +978,13 @@ export function App() {
               ? [
                   ...recent.map((r) => ({
                     label: r.name,
-                    hint: r.path ? parentName(r.path) : '이 브라우저',
+                    hint: r.path ? parentName(r.path) : t('start.thisBrowser'),
                     onSelect: () => void openRecent(r),
                   })),
                   'sep' as const,
-                  { label: '목록 지우기', onSelect: () => setRecent(clearRecent()) },
+                  { label: t('start.clear'), onSelect: () => setRecent(clearRecent()) },
                 ]
-            : [{ label: '최근 파일이 없습니다', disabled: true, onSelect: () => undefined }]
+            : [{ label: t('menu.noRecent'), disabled: true, onSelect: () => undefined }]
           }
         />
       )}
@@ -978,22 +994,30 @@ export function App() {
           y={moreMenu.y}
           onClose={() => setMoreMenu(null)}
           items={[
-            { label: '직각 전이', checked: edgeStyle === 'square', onSelect: () => setEdgeStyle('square') },
-            { label: '사선 전이', checked: edgeStyle === 'slope', onSelect: () => setEdgeStyle('slope') },
-            'sep',
-            { label: '확대', hint: 'Ctrl+=', onSelect: () => changeZoom(zoom * 1.2) },
-            { label: '축소', hint: 'Ctrl+-', onSelect: () => changeZoom(zoom / 1.2) },
-            { label: '원래 크기', hint: 'Ctrl+0', onSelect: () => setZoom(DEFAULT_ZOOM) },
-            'sep',
-            { label: '클럭 도메인 추가', onSelect: () => history.apply(addDomain) },
-            ...(compact ? [{ label: '이미지 복사', hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() }] : []),
+            ...(narrow
+              ? [
+                  { label: t('menu.square'), checked: edgeStyle === 'square', onSelect: () => setEdgeStyle('square') },
+                  { label: t('menu.slanted'), checked: edgeStyle === 'slope', onSelect: () => setEdgeStyle('slope') },
+                ]
+              : []),
+            ...(tiny
+              ? [
+                  'sep' as const,
+                  { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => changeZoom(zoom * 1.2) },
+                  { label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: () => changeZoom(zoom / 1.2) },
+                  { label: t('sc.actualSize'), hint: 'Ctrl+0', onSelect: () => setZoom(DEFAULT_ZOOM) },
+                  'sep' as const,
+                  { label: t('menu.addDomain'), onSelect: () => history.apply(addDomain) },
+                ]
+              : []),
+            ...(compact ? [{ label: t('sc.copyImage'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() }] : []),
           ]}
         />
       )}
 
-      {dlg?.k === 'unsaved' && <UnsavedDialog name={file.name} onChoose={dlg.resolve} />}
+      {dlg?.k === 'unsaved' && <UnsavedDialog name={displayName(file)} onChoose={dlg.resolve} />}
       {dlg?.k === 'export' && (
-        <ExportDialog doc={doc} zoom={zoom} edgeStyle={edgeStyle} fileName={file.name} onNotify={flash} onClose={() => setDlg(null)} />
+        <ExportDialog doc={doc} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} />
       )}
       {dlg?.k === 'update' && update && (
         <UpdateDialog
@@ -1032,7 +1056,7 @@ export function App() {
       )}
       {dropOver && (
         <div className="drop-veil">
-          <div className="drop-card">파일을 놓으면 엽니다</div>
+          <div className="drop-card">{t('app.drop')}</div>
         </div>
       )}
       {vcd && (

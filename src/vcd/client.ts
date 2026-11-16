@@ -2,6 +2,7 @@
  * 메인 스레드 쪽 VCD 창구. Worker 를 작업마다 띄우고 결과(헤더, 색인, 트랙)를 모은다.
  * 트랙 배열은 Worker 에서 전송(Transferable)으로 받으므로 복사가 없다.
  */
+import { t, type MessageKey } from '../i18n'
 import type { IndexResult, ParseProgress, TrackData, VcdHeader } from './types'
 import type { WorkerIn, WorkerOut } from './worker'
 
@@ -85,12 +86,12 @@ function startJob(
       stop()
     } else if (m.type === 'ack') acks.shift()?.()
     else if (m.type === 'error') {
-      on.error(m.message)
+      on.error(t(m.message as MessageKey))
       stop()
     }
   }
   worker.onerror = (e) => {
-    on.error(e.message || 'Worker 오류')
+    on.error(e.message || t('vcd.err.worker'))
     stop()
   }
   const job: WorkerIn = { type: 'job', mode, select, file: source.file, total: source.size }

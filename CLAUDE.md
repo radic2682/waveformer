@@ -12,7 +12,7 @@ Stack: Tauri 2 (Rust shell) + React 19 + TypeScript + Vite. Window decorations a
 - Commits: plain English, imperative subject. Never mention Claude; no `Co-Authored-By` or
   "Generated with" trailers. Author is `radic2682 <radic2682@users.noreply.github.com>` (repo-local
   git config). Commit freely; pushing, tags, renames and releases need the owner's explicit OK.
-- UI text is Korean first and follows `docs/copy-guide.md` (fixed glossary). Review every new string.
+- UI text lives in `src/i18n` (Korean `ko.ts` is the source of truth, English `en.ts` mirrors it) and follows `docs/copy-guide.md` (fixed glossary). Review every new string.
 - Never weaken the CSP or widen Tauri capabilities without a written reason. Keep styles in CSS files
   (`src/ui/`), no runtime `<style>` injection.
 - Release secrets live outside the repo (`C:\Workspace\.waveformer-release\release.env`). Never create or

@@ -23,6 +23,7 @@ import { STYLES, STYLE_ORDER } from './styles'
 import { buildExportSvgAsync, type BuiltSvg } from './svg'
 import { rasterize } from './raster'
 import { getExportPick } from './selectionBridge'
+import { useLang, useT } from '../../i18n/react'
 
 const PREVIEW_CYCLES = 80
 
@@ -129,6 +130,8 @@ export function ExportDialog({
   onClose: () => void
   onNotify: (text: string) => void
 }) {
+  const t = useT()
+  const lang = useLang()
   const [o, setO] = useState<ExportOptions>(loadExportOptions)
   const rowH = useRowHeight()
   const pick = useMemo(() => validPick(doc, getExportPick()), [doc])
@@ -168,7 +171,7 @@ export function ExportDialog({
 
   async function makeFull(): Promise<BuiltSvg> {
     const b = await buildExportSvgAsync(doc, o, { zoom, edgeStyle, pick, rowH })
-    if (!b) throw new Error('이미지를 만들지 못했습니다.')
+    if (!b) throw new Error(t('export.err.create'))
     return b
   }
 
@@ -184,15 +187,15 @@ export function ExportDialog({
         const r = await rasterize(b.svg, b.width, b.height, o.scale)
         if (!r) return
         blob = r.blob
-        if (r.clamped) note = ` (${Math.round(r.scale * 100) / 100}배로 낮춤)`
+        if (r.clamped) note = t('export.scaledDown', { scale: Math.round(r.scale * 100) / 100 })
       }
       const where = await saveImageFile(blob, o.format, fileName)
       if (where) {
-        onNotify(`${o.format.toUpperCase()}로 저장했습니다${note}`)
+        onNotify(t('export.saved', { format: o.format.toUpperCase(), note }))
         onClose()
       }
     } catch (cause) {
-      await showError(`이미지를 저장하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      await showError(`${t('export.err.save')}\n${cause instanceof Error ? cause.message : String(cause)}`)
     } finally {
       setBusy(null)
     }
@@ -205,9 +208,9 @@ export function ExportDialog({
       const r = await rasterize(b.svg, b.width, b.height, o.scale)
       if (!r) return
       await copyImageToClipboard(r.blob)
-      onNotify('이미지를 클립보드에 복사했습니다')
+      onNotify(t('export.copied'))
     } catch (cause) {
-      await showError(`복사하지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
     } finally {
       setBusy(null)
     }
@@ -217,18 +220,18 @@ export function ExportDialog({
     if (!built) return ''
     const w = built.width
     const h = built.height
-    if (truncated) return '미리보기는 앞쪽 사이클만 보여 줍니다'
+    if (truncated) return t('export.previewTruncated')
     if (o.format === 'svg') return `SVG ${w} × ${h}`
     const r = rasterSize(w, h, o.scale)
-    return `PNG ${r.width} × ${r.height}${r.clamped ? ' 크기 한계로 배율이 낮아집니다' : ''}`
-  }, [built, truncated, o.format, o.scale])
+    return `PNG ${r.width} × ${r.height}${r.clamped ? t('export.sizeClamped') : ''}`
+  }, [built, truncated, o.format, o.scale, lang])
 
   const bgPreview = o.transparent ? 'ex-checker' : ''
   const full = isFullRange(doc, range)
 
   return (
     <Dialog
-      title="이미지 내보내기"
+      title={t('export.title')}
       width={920}
       onClose={onClose}
       footer={
@@ -237,11 +240,11 @@ export function ExportDialog({
             {sizeInfo}
           </span>
           <span className="dialog-spacer" />
-          <button type="button" className="btn" title="PNG로 클립보드에 복사합니다" disabled={busy !== null} onClick={() => void copy()}>
-            {busy === 'copy' ? '복사 중' : '복사'}
+          <button type="button" className="btn" title={t('export.copyTip')} disabled={busy !== null} onClick={() => void copy()}>
+            {busy === 'copy' ? t('export.copying') : t('export.copy')}
           </button>
           <button type="button" className="btn primary" disabled={busy !== null} onClick={() => void save()}>
-            {busy === 'save' ? '저장 중' : '저장…'}
+            {busy === 'save' ? t('export.saving') : t('export.saveEllipsis')}
           </button>
         </>
       }
@@ -249,112 +252,112 @@ export function ExportDialog({
       <div className="ex-grid">
         <div className="ex-preview-wrap">
           <div className="ex-preview-bar">
-            <span className="ex-preview-title">미리보기</span>
-            <div className="seg" role="radiogroup" aria-label="미리보기 크기">
-              <button type="button" role="radio" aria-checked={fit} className={fit ? 'on' : ''} title="창에 맞춰 보여 줍니다" onClick={() => setFit(true)}>
-                맞춤
+            <span className="ex-preview-title">{t('export.preview')}</span>
+            <div className="seg" role="radiogroup" aria-label={t('export.previewSize')}>
+              <button type="button" role="radio" aria-checked={fit} className={fit ? 'on' : ''} title={t('export.fitTip')} onClick={() => setFit(true)}>
+                {t('export.fit')}
               </button>
-              <button type="button" role="radio" aria-checked={!fit} className={!fit ? 'on' : ''} title="그림 크기 그대로 보여 줍니다" onClick={() => setFit(false)}>
+              <button type="button" role="radio" aria-checked={!fit} className={!fit ? 'on' : ''} title={t('export.actualTip')} onClick={() => setFit(false)}>
                 100%
               </button>
             </div>
           </div>
           <div className={`ex-preview ${bgPreview}${fit ? '' : ' actual'}`}>
             {previewUrl && built ? (
-              <img src={previewUrl} width={built.width} height={built.height} alt="내보낼 이미지 미리보기" draggable={false} className={fit ? 'fit' : ''} />
+              <img src={previewUrl} width={built.width} height={built.height} alt={t('export.previewAlt')} draggable={false} className={fit ? 'fit' : ''} />
             ) : (
-              <div className="ex-empty">만드는 중</div>
+              <div className="ex-empty">{t('export.rendering')}</div>
             )}
           </div>
         </div>
 
         <div className="ex-options">
-          <Field label="스타일" tip="그림의 색과 선 모양을 고릅니다.">
+          <Field label={t('export.style')} tip={t('export.styleTip')}>
             <Seg
-              label="스타일"
+              label={t('export.style')}
               value={o.style}
               onChange={(v) => set({ style: v })}
               items={STYLE_ORDER.map((id) => ({
                 v: id,
-                text: STYLES[id].label,
-                tip: id === 'paper' ? '흰 바탕에 검은 선으로 문서에 넣기 좋습니다.' : id === 'screen' ? '편집 화면과 같은 색입니다.' : '어두운 슬라이드에 맞춘 색입니다.',
+                text: t(STYLES[id].labelKey),
+                tip: id === 'paper' ? t('export.style.paperTip') : id === 'screen' ? t('export.style.screenTip') : t('export.style.darkTip'),
               }))}
             />
           </Field>
-          <Field label="형식">
-            <Seg label="형식" value={o.format} onChange={(v) => set({ format: v })} items={[{ v: 'png', text: 'PNG', tip: '화면 캡처처럼 쓰는 이미지입니다.' }, { v: 'svg', text: 'SVG', tip: '크기를 키워도 선명한 벡터입니다.' }]} />
+          <Field label={t('export.format')}>
+            <Seg label={t('export.format')} value={o.format} onChange={(v) => set({ format: v })} items={[{ v: 'png', text: 'PNG', tip: t('export.format.pngTip') }, { v: 'svg', text: 'SVG', tip: t('export.format.svgTip') }]} />
           </Field>
           {o.format === 'png' && (
-            <Field label="배율" tip="PNG를 몇 배 크기로 만들지 정합니다.">
-              <Seg label="배율" value={o.scale} onChange={(v) => set({ scale: v })} items={[1, 2, 3].map((n) => ({ v: n as 1 | 2 | 3, text: `${n}배` }))} />
+            <Field label={t('export.scale')} tip={t('export.scaleTip')}>
+              <Seg label={t('export.scale')} value={o.scale} onChange={(v) => set({ scale: v })} items={[1, 2, 3].map((n) => ({ v: n as 1 | 2 | 3, text: t('export.scaleN', { n }) }))} />
             </Field>
           )}
-          <Field label="배경">
+          <Field label={t('export.background')}>
             <Seg
-              label="배경"
+              label={t('export.background')}
               value={o.transparent ? 't' : 's'}
               onChange={(v) => set({ transparent: v === 't' })}
-              items={[{ v: 's', text: '단색', tip: '스타일의 바탕색을 칠합니다.' }, { v: 't', text: '투명', tip: '바탕을 비워 둡니다.' }]}
+              items={[{ v: 's', text: t('export.bg.solid'), tip: t('export.bg.solidTip') }, { v: 't', text: t('export.bg.transparent'), tip: t('export.bg.transparentTip') }]}
             />
           </Field>
-          <Field label="눈금" tip="머리줄에 사이클 번호나 시간을 적습니다.">
+          <Field label={t('export.ruler')} tip={t('export.rulerTip')}>
             <Seg
-              label="눈금"
+              label={t('export.ruler')}
               value={o.ruler}
               onChange={(v: RulerMode) => set({ ruler: v })}
-              items={[{ v: 'off', text: '없음' }, { v: 'cycle', text: '사이클' }, { v: 'time', text: '시간' }]}
+              items={[{ v: 'off', text: t('export.ruler.off') }, { v: 'cycle', text: t('export.ruler.cycle') }, { v: 'time', text: t('export.ruler.time') }]}
             />
           </Field>
-          <Field label="전이" tip="전이를 그리는 모양을 고릅니다.">
+          <Field label={t('export.transitions')} tip={t('export.transitionsTip')}>
             <Seg
-              label="전이"
+              label={t('export.transitions')}
               value={o.edge}
               onChange={(v: EdgeChoice) => set({ edge: v })}
-              items={[{ v: 'auto', text: '화면과 같게' }, { v: 'square', text: '직각' }, { v: 'slope', text: '사선' }]}
+              items={[{ v: 'auto', text: t('export.edge.auto') }, { v: 'square', text: t('set.square') }, { v: 'slope', text: t('set.slanted') }]}
             />
           </Field>
           <div className="ex-checks">
-            <Check checked={o.grid} onChange={(v) => set({ grid: v })} tip="사이클 경계에 옅은 세로선을 긋습니다.">
-              사이클 격자
+            <Check checked={o.grid} onChange={(v) => set({ grid: v })} tip={t('export.gridTip')}>
+              {t('export.grid')}
             </Check>
-            <Check checked={o.names} onChange={(v) => set({ names: v })} tip="왼쪽에 이름 열을 넣습니다.">
-              이름 열
+            <Check checked={o.names} onChange={(v) => set({ names: v })} tip={t('export.namesTip')}>
+              {t('export.names')}
             </Check>
-            <Check checked={o.selectedOnly && !!pick} disabled={!pick} onChange={(v) => set({ selectedOnly: v })} tip={pick ? '선택한 행만 내보냅니다.' : '파형에서 칸을 선택하면 쓸 수 있습니다.'}>
-              선택한 행만
+            <Check checked={o.selectedOnly && !!pick} disabled={!pick} onChange={(v) => set({ selectedOnly: v })} tip={pick ? t('export.selectedOnlyTip') : t('export.selectedOnlyOff')}>
+              {t('export.selectedOnly')}
             </Check>
           </div>
-          <Field label="사이클 범위" tip="내보낼 사이클을 번호로 정합니다.">
+          <Field label={t('export.range')} tip={t('export.rangeTip')}>
             <div className="ex-pair">
-              <NumInput label="시작 사이클" value={o.from} placeholder="0" min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ from: n })} />
+              <NumInput label={t('export.from')} value={o.from} placeholder="0" min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ from: n })} />
               <span className="ex-dash">~</span>
-              <NumInput label="끝 사이클" value={o.to} placeholder={String(Math.max(0, doc.cycles - 1))} min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ to: n })} />
+              <NumInput label={t('export.to')} value={o.to} placeholder={String(Math.max(0, doc.cycles - 1))} min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ to: n })} />
               {!full && (
-                <button type="button" className="ex-reset" title="전체 범위로 되돌립니다" onClick={() => set({ from: null, to: null })}>
-                  전체
+                <button type="button" className="ex-reset" title={t('export.rangeAllTip')} onClick={() => set({ from: null, to: null })}>
+                  {t('export.rangeAll')}
                 </button>
               )}
             </div>
           </Field>
           <div className="ex-two">
-            <Field label="사이클 폭" tip="한 사이클의 가로 길이입니다. 비우면 화면과 같습니다.">
+            <Field label={t('export.cycleW')} tip={t('export.cycleWTip')}>
               <label className="ex-unit">
-                <NumInput label="사이클 폭" value={o.cycleW} placeholder={String(Math.round(zoom))} min={CYCLE_W_MIN} max={CYCLE_W_MAX} onCommit={(n) => set({ cycleW: n })} />
+                <NumInput label={t('export.cycleW')} value={o.cycleW} placeholder={String(Math.round(zoom))} min={CYCLE_W_MIN} max={CYCLE_W_MAX} onCommit={(n) => set({ cycleW: n })} />
                 <span>px</span>
               </label>
             </Field>
-            <Field label="여백" tip="그림 둘레의 빈 공간입니다.">
+            <Field label={t('export.padding')} tip={t('export.paddingTip')}>
               <label className="ex-unit">
-                <NumInput label="여백" value={o.padding} min={PAD_MIN} max={PAD_MAX} onCommit={(n) => set({ padding: n ?? 16 })} />
+                <NumInput label={t('export.padding')} value={o.padding} min={PAD_MIN} max={PAD_MAX} onCommit={(n) => set({ padding: n ?? 16 })} />
                 <span>px</span>
               </label>
             </Field>
           </div>
-          <Field label="제목">
-            <input className="ex-text" value={o.title} maxLength={120} aria-label="제목" onChange={(e) => set({ title: e.target.value })} />
+          <Field label={t('export.titleField')}>
+            <input className="ex-text" value={o.title} maxLength={120} aria-label={t('export.titleField')} onChange={(e) => set({ title: e.target.value })} />
           </Field>
-          <Field label="설명">
-            <input className="ex-text" value={o.caption} maxLength={200} aria-label="설명" onChange={(e) => set({ caption: e.target.value })} />
+          <Field label={t('export.caption')}>
+            <input className="ex-text" value={o.caption} maxLength={200} aria-label={t('export.caption')} onChange={(e) => set({ caption: e.target.value })} />
           </Field>
         </div>
       </div>
