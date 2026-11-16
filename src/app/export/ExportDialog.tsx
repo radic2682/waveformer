@@ -232,7 +232,7 @@ export function ExportDialog({
   return (
     <Dialog
       title={t('export.title')}
-      width={920}
+      width={960}
       onClose={onClose}
       footer={
         <>
@@ -271,94 +271,98 @@ export function ExportDialog({
           </div>
         </div>
 
-        <div className="ex-options">
-          <Field label={t('export.style')} tip={t('export.styleTip')}>
-            <Seg
-              label={t('export.style')}
-              value={o.style}
-              onChange={(v) => set({ style: v })}
-              items={STYLE_ORDER.map((id) => ({
-                v: id,
-                text: t(STYLES[id].labelKey),
-                tip: id === 'paper' ? t('export.style.paperTip') : id === 'screen' ? t('export.style.screenTip') : t('export.style.darkTip'),
-              }))}
-            />
-          </Field>
-          <Field label={t('export.format')}>
-            <Seg label={t('export.format')} value={o.format} onChange={(v) => set({ format: v })} items={[{ v: 'png', text: 'PNG', tip: t('export.format.pngTip') }, { v: 'svg', text: 'SVG', tip: t('export.format.svgTip') }]} />
-          </Field>
-          {o.format === 'png' && (
-            <Field label={t('export.scale')} tip={t('export.scaleTip')}>
-              <Seg label={t('export.scale')} value={o.scale} onChange={(v) => set({ scale: v })} items={[1, 2, 3].map((n) => ({ v: n as 1 | 2 | 3, text: t('export.scaleN', { n }) }))} />
+        <div className="ex-options-wrap">
+          <div className="ex-options">
+            <Field label={t('export.style')} tip={t('export.styleTip')}>
+              <Seg
+                label={t('export.style')}
+                value={o.style}
+                onChange={(v) => set({ style: v })}
+                items={STYLE_ORDER.map((id) => ({
+                  v: id,
+                  text: t(STYLES[id].labelKey),
+                  tip: id === 'paper' ? t('export.style.paperTip') : id === 'screen' ? t('export.style.screenTip') : t('export.style.darkTip'),
+                }))}
+              />
             </Field>
-          )}
-          <Field label={t('export.background')}>
-            <Seg
-              label={t('export.background')}
-              value={o.transparent ? 't' : 's'}
-              onChange={(v) => set({ transparent: v === 't' })}
-              items={[{ v: 's', text: t('export.bg.solid'), tip: t('export.bg.solidTip') }, { v: 't', text: t('export.bg.transparent'), tip: t('export.bg.transparentTip') }]}
-            />
-          </Field>
-          <Field label={t('export.ruler')} tip={t('export.rulerTip')}>
-            <Seg
-              label={t('export.ruler')}
-              value={o.ruler}
-              onChange={(v: RulerMode) => set({ ruler: v })}
-              items={[{ v: 'off', text: t('export.ruler.off') }, { v: 'cycle', text: t('export.ruler.cycle') }, { v: 'time', text: t('export.ruler.time') }]}
-            />
-          </Field>
-          <Field label={t('export.transitions')} tip={t('export.transitionsTip')}>
-            <Seg
-              label={t('export.transitions')}
-              value={o.edge}
-              onChange={(v: EdgeChoice) => set({ edge: v })}
-              items={[{ v: 'auto', text: t('export.edge.auto') }, { v: 'square', text: t('set.square') }, { v: 'slope', text: t('set.slanted') }]}
-            />
-          </Field>
-          <div className="ex-checks">
-            <Check checked={o.grid} onChange={(v) => set({ grid: v })} tip={t('export.gridTip')}>
-              {t('export.grid')}
-            </Check>
-            <Check checked={o.names} onChange={(v) => set({ names: v })} tip={t('export.namesTip')}>
-              {t('export.names')}
-            </Check>
-            <Check checked={o.selectedOnly && !!pick} disabled={!pick} onChange={(v) => set({ selectedOnly: v })} tip={pick ? t('export.selectedOnlyTip') : t('export.selectedOnlyOff')}>
-              {t('export.selectedOnly')}
-            </Check>
-          </div>
-          <Field label={t('export.range')} tip={t('export.rangeTip')}>
-            <div className="ex-pair">
-              <NumInput label={t('export.from')} value={o.from} placeholder="0" min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ from: n })} />
-              <span className="ex-dash">~</span>
-              <NumInput label={t('export.to')} value={o.to} placeholder={String(Math.max(0, doc.cycles - 1))} min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ to: n })} />
-              {!full && (
-                <button type="button" className="ex-reset" title={t('export.rangeAllTip')} onClick={() => set({ from: null, to: null })}>
-                  {t('export.rangeAll')}
-                </button>
-              )}
+            <Field label={t('export.format')}>
+              <Seg label={t('export.format')} value={o.format} onChange={(v) => set({ format: v })} items={[{ v: 'png', text: 'PNG', tip: t('export.format.pngTip') }, { v: 'svg', text: 'SVG', tip: t('export.format.svgTip') }]} />
+            </Field>
+            {o.format === 'png' ? (
+              <Field label={t('export.scale')} tip={t('export.scaleTip')}>
+                <Seg label={t('export.scale')} value={o.scale} onChange={(v) => set({ scale: v })} items={[1, 2, 3].map((n) => ({ v: n as 1 | 2 | 3, text: t('export.scaleN', { n }) }))} />
+              </Field>
+            ) : (
+              <div />
+            )}
+            <Field label={t('export.background')}>
+              <Seg
+                label={t('export.background')}
+                value={o.transparent ? 't' : 's'}
+                onChange={(v) => set({ transparent: v === 't' })}
+                items={[{ v: 's', text: t('export.bg.solid'), tip: t('export.bg.solidTip') }, { v: 't', text: t('export.bg.transparent'), tip: t('export.bg.transparentTip') }]}
+              />
+            </Field>
+            <Field label={t('export.ruler')} tip={t('export.rulerTip')}>
+              <Seg
+                label={t('export.ruler')}
+                value={o.ruler}
+                onChange={(v: RulerMode) => set({ ruler: v })}
+                items={[{ v: 'off', text: t('export.ruler.off') }, { v: 'cycle', text: t('export.ruler.cycle') }, { v: 'time', text: t('export.ruler.time') }]}
+              />
+            </Field>
+            <Field label={t('export.transitions')} tip={t('export.transitionsTip')}>
+              <Seg
+                label={t('export.transitions')}
+                value={o.edge}
+                onChange={(v: EdgeChoice) => set({ edge: v })}
+                items={[{ v: 'auto', text: t('export.edge.auto') }, { v: 'square', text: t('set.square') }, { v: 'slope', text: t('set.slanted') }]}
+              />
+            </Field>
+            <div className="ex-checks ex-span">
+              <Check checked={o.grid} onChange={(v) => set({ grid: v })} tip={t('export.gridTip')}>
+                {t('export.grid')}
+              </Check>
+              <Check checked={o.names} onChange={(v) => set({ names: v })} tip={t('export.namesTip')}>
+                {t('export.names')}
+              </Check>
+              <Check checked={o.selectedOnly && !!pick} disabled={!pick} onChange={(v) => set({ selectedOnly: v })} tip={pick ? t('export.selectedOnlyTip') : t('export.selectedOnlyOff')}>
+                {t('export.selectedOnly')}
+              </Check>
             </div>
-          </Field>
-          <div className="ex-two">
-            <Field label={t('export.cycleW')} tip={t('export.cycleWTip')}>
-              <label className="ex-unit">
-                <NumInput label={t('export.cycleW')} value={o.cycleW} placeholder={String(Math.round(zoom))} min={CYCLE_W_MIN} max={CYCLE_W_MAX} onCommit={(n) => set({ cycleW: n })} />
-                <span>px</span>
-              </label>
+            <div className="ex-three ex-span">
+              <Field label={t('export.range')} tip={t('export.rangeTip')}>
+                <div className="ex-pair">
+                  <NumInput label={t('export.from')} value={o.from} placeholder="0" min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ from: n })} />
+                  <span className="ex-dash">~</span>
+                  <NumInput label={t('export.to')} value={o.to} placeholder={String(Math.max(0, doc.cycles - 1))} min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ to: n })} />
+                  {!full && (
+                    <button type="button" className="ex-reset" title={t('export.rangeAllTip')} onClick={() => set({ from: null, to: null })}>
+                      {t('export.rangeAll')}
+                    </button>
+                  )}
+                </div>
+              </Field>
+              <Field label={t('export.cycleW')} tip={t('export.cycleWTip')}>
+                <label className="ex-unit">
+                  <NumInput label={t('export.cycleW')} value={o.cycleW} placeholder={String(Math.round(zoom))} min={CYCLE_W_MIN} max={CYCLE_W_MAX} onCommit={(n) => set({ cycleW: n })} />
+                  <span>px</span>
+                </label>
+              </Field>
+              <Field label={t('export.padding')} tip={t('export.paddingTip')}>
+                <label className="ex-unit">
+                  <NumInput label={t('export.padding')} value={o.padding} min={PAD_MIN} max={PAD_MAX} onCommit={(n) => set({ padding: n ?? 16 })} />
+                  <span>px</span>
+                </label>
+              </Field>
+            </div>
+            <Field label={t('export.titleField')}>
+              <input className="ex-text" value={o.title} maxLength={120} aria-label={t('export.titleField')} onChange={(e) => set({ title: e.target.value })} />
             </Field>
-            <Field label={t('export.padding')} tip={t('export.paddingTip')}>
-              <label className="ex-unit">
-                <NumInput label={t('export.padding')} value={o.padding} min={PAD_MIN} max={PAD_MAX} onCommit={(n) => set({ padding: n ?? 16 })} />
-                <span>px</span>
-              </label>
+            <Field label={t('export.caption')}>
+              <input className="ex-text" value={o.caption} maxLength={200} aria-label={t('export.caption')} onChange={(e) => set({ caption: e.target.value })} />
             </Field>
           </div>
-          <Field label={t('export.titleField')}>
-            <input className="ex-text" value={o.title} maxLength={120} aria-label={t('export.titleField')} onChange={(e) => set({ title: e.target.value })} />
-          </Field>
-          <Field label={t('export.caption')}>
-            <input className="ex-text" value={o.caption} maxLength={200} aria-label={t('export.caption')} onChange={(e) => set({ caption: e.target.value })} />
-          </Field>
         </div>
       </div>
     </Dialog>

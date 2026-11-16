@@ -612,6 +612,7 @@ export function WaveViewer(props: WaveViewerProps) {
           onPointerUp={onRulerUp}
           onPointerLeave={() => !drag.current && updateHover(null)}
         />
+        <div className="vw-body">
         <div
           ref={wrapRef}
           className="vw-canvas-wrap"
@@ -630,11 +631,12 @@ export function WaveViewer(props: WaveViewerProps) {
           <canvas ref={waveRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
           <canvas ref={overlayRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
           {emptyHint ? <div className="vw-empty">{t('vcd.view.emptyHint')}</div> : null}
+        </div>
+        <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
           {thumbH > 0 ? (
-            <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
               <div className="vw-thumb" style={{ height: thumbH, transform: `translateY(${thumbTop}px)` }} onPointerDown={onThumbDown} />
-            </div>
           ) : null}
+        </div>
         </div>
         <div className="vw-readout">
           {readout.length ? readout.map((p) => <span key={p.key}>{p.text}</span>) : <span className="dim">{t('vcd.view.hint')}</span>}

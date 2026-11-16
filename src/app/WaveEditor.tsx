@@ -82,7 +82,7 @@ export const ZOOM_MAX = 240
 /** 두 테마 모두에서 읽히는 중간 밝기 색 */
 export const ROW_COLORS = ['#3b82c4', '#14949a', '#3a9a5f', '#c27a12', '#d0507f', '#7c62d6', '#d14b3c', '#7a8794']
 
-export const RIGHT_PAD = 48
+export const RIGHT_PAD = 12
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
 export const CONTENT_PAD = 48
 const SNAP = 12
@@ -166,6 +166,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [editGroup, setEditGroup] = useState<string | null>(null)
 
   const svgW = layout.width + RIGHT_PAD
+  /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
+  const bulkPad = rowPick.ids.length > 1 ? 56 : 0
 
   const setClip = (c: Clip) => {
     sharedClip = c
@@ -977,12 +979,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
       </div>
-      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD }}>
+      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
         <div
           className={`name-col${find.open && find.filter ? ' find-filter' : ''}`}
           ref={nameColRef}
-          style={{ height: layout.height + CONTENT_PAD, width: NAME_W, flexBasis: NAME_W }}
+          style={{ height: layout.height + CONTENT_PAD + bulkPad, width: NAME_W, flexBasis: NAME_W }}
         >
           {layout.items.map((it) => {
             if (it.kind === 'header') {

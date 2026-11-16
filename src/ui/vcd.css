@@ -141,22 +141,22 @@
 .vw-name:hover .vw-del { opacity: 1; }
 .vw-swatch {
   flex: 0 0 auto;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--paper);
-  box-shadow: 0 0 0 1.5px var(--divider-strong);
+  background: var(--wave);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+  cursor: pointer;
 }
-.vw-swatch[class*='hl-'] { background-clip: padding-box; }
 .vw-swatch.hl-yellow { background: var(--vcd-hl-yellow); }
 .vw-swatch.hl-green { background: var(--vcd-hl-green); }
 .vw-swatch.hl-blue { background: var(--vcd-hl-blue); }
 .vw-swatch.hl-pink { background: var(--vcd-hl-pink); }
 .vw-swatch.hl-orange { background: var(--vcd-hl-orange); }
 .vw-swatch.hl-violet { background: var(--vcd-hl-violet); }
-.vw-swatch:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent); }
+.vw-swatch:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--accent); }
 .vw-ins { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
 
 .vw-plot { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
@@ -172,7 +172,9 @@
   color: var(--text-dim);
   pointer-events: none;
 }
-.vw-scroll { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; }
+.vw-body { display: flex; flex: 1 1 auto; min-height: 0; }
+.vw-body .vw-canvas-wrap { flex: 1 1 auto; min-width: 0; }
+.vw-scroll { position: relative; flex: 0 0 12px; width: 12px; border-left: 1px solid var(--hairline); background: var(--paper); }
 .vw-thumb { position: absolute; left: 3px; top: 0; width: 6px; border-radius: 999px; background: var(--divider-strong); cursor: default; }
 .vw-thumb:hover { background: var(--text-dim); }
 .vw-readout {
