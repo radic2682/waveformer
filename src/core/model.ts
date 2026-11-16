@@ -96,7 +96,7 @@ export function defaultValue(kind: RowKind): Value {
 
 export function baseDomain(doc: WaveDoc): Domain {
   const d = doc.domains[0]
-  if (!d) throw new Error('문서에 도메인이 하나도 없다')
+  if (!d) throw new Error('문서에 도메인이 없습니다.')
   return d
 }
 

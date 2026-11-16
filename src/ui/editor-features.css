@@ -39,3 +39,23 @@
 .pop-title-gap { margin-top: 10px; }
 .seg-radix button { padding-left: 4px; padding-right: 4px; font-family: 'Cascadia Mono', Consolas, monospace; }
 .seg-radix button:first-child { font-family: inherit; }
+
+/* 신호가 없는 도메인 안내 행 */
+.nm-empty { padding-left: 14px; gap: 5px; color: var(--text-dim); font-size: 12px; }
+.nm-empty span { margin-right: auto; white-space: nowrap; }
+.nm-empty button { flex: none; white-space: nowrap; }
+.nm-empty button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.nm-empty button:hover { border-color: var(--accent); color: var(--accent); }
+.nm-empty button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

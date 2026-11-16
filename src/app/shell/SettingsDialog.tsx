@@ -70,7 +70,7 @@ function Link({ href, onNotify }: { href: string; onNotify: (msg: string) => voi
       href={href}
       target="_blank"
       rel="noreferrer"
-      title={isDesktop() ? '눌러서 주소 복사' : '새 탭에서 열기'}
+      title={isDesktop() ? '주소를 복사합니다.' : '새 탭에서 엽니다.'}
       onClick={(e) => {
         if (!isDesktop()) return
         e.preventDefault()

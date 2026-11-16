@@ -18,14 +18,22 @@ export function Floating({
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
 
+  // 내용이 바뀌어 크기가 달라져도(예: 버스 설정 줄이 생길 때) 창 밖으로 나가지 않게 다시 민다
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const r = el.getBoundingClientRect()
-    setPos({
-      x: Math.max(4, Math.min(x, window.innerWidth - r.width - 6)),
-      y: Math.max(4, Math.min(y, window.innerHeight - r.height - 6)),
-    })
+    const fit = () => {
+      const r = el.getBoundingClientRect()
+      const next = {
+        x: Math.max(4, Math.min(x, window.innerWidth - r.width - 6)),
+        y: Math.max(4, Math.min(y, window.innerHeight - r.height - 6)),
+      }
+      setPos((p) => (p.x === next.x && p.y === next.y ? p : next))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [x, y])
 
   useEffect(() => {

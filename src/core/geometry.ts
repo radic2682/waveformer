@@ -34,6 +34,7 @@ export type EdgeStyle = 'square' | 'slope'
 export type LayoutItem =
   | { kind: 'header'; id: string; domain: Domain; y: number; h: number }
   | { kind: 'clock'; id: string; domain: Domain; y: number; h: number }
+  | { kind: 'empty'; id: string; domain: Domain; y: number; h: number }
   | { kind: 'row'; id: string; domain: Domain; row: SignalRow; index: number; y: number; h: number }
 
 export interface DomainBand {
@@ -71,6 +72,10 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
       y += CLOCK_H
     }
     const rowsY = y
+    if (domain.rows.length === 0) {
+      items.push({ kind: 'empty', id: `empty:${domain.id}`, domain, y, h: ROW_H })
+      y += ROW_H
+    }
     domain.rows.forEach((row, index) => {
       items.push({ kind: 'row', id: row.id, domain, row, index, y, h: ROW_H })
       y += ROW_H
@@ -103,7 +108,7 @@ export interface AnchorPoint extends Anchor {
 export function allAnchors(layout: Layout): AnchorPoint[] {
   const out: AnchorPoint[] = []
   for (const it of layout.items) {
-    if (it.kind === 'header') continue
+    if (it.kind === 'header' || it.kind === 'empty') continue
     const band = bandOf(layout, it.domain.id)
     if (!band) continue
     const cy = it.y + it.h / 2
@@ -120,7 +125,7 @@ export function allAnchors(layout: Layout): AnchorPoint[] {
 /** 화살표 끝점 좌표. 행이 사라졌으면 null. */
 export function anchorPoint(layout: Layout, anchor: Anchor): { x: number; y: number } | null {
   const it = itemById(layout, anchor.rowId)
-  if (!it || it.kind === 'header') return null
+  if (!it || it.kind === 'header' || it.kind === 'empty') return null
   const band = bandOf(layout, it.domain.id)
   if (!band) return null
   const off = it.kind === 'row' ? dataOffset(band.slotW, it.row.kind, layout.edgeStyle) : 0

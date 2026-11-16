@@ -10,7 +10,7 @@ export interface FileRef {
   name: string
 }
 
-const WAVE_FILTERS = [{ name: 'Waveform (WaveJSON)', extensions: ['json', 'json5', 'wavejson'] }]
+const WAVE_FILTERS = [{ name: 'WaveJSON 파일', extensions: ['json', 'json5', 'wavejson'] }]
 
 export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path

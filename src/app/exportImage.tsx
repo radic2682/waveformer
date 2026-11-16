@@ -44,6 +44,7 @@ function ExportDiagram({ doc, zoom, edgeStyle }: { doc: WaveDoc; zoom: number; e
               </g>
             )
           }
+          if (it.kind === 'empty') return null
           const cy = it.y + it.h / 2 + 4
           if (it.kind === 'clock') {
             return (
@@ -85,10 +86,10 @@ export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle,
   canvas.width = Math.ceil(w * scale)
   canvas.height = Math.ceil(h * scale)
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('캔버스를 만들 수 없습니다')
+  if (!ctx) throw new Error('이미지를 만들지 못했습니다.')
   ctx.scale(scale, scale)
   ctx.drawImage(img, 0, 0, w, h)
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 변환 실패'))), 'image/png'),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG로 변환하지 못했습니다.'))), 'image/png'),
   )
 }

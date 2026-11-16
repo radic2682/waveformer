@@ -107,6 +107,7 @@ export function WaveBody({
         const cycles = Math.ceil(band.slots / 2)
         const step = labelStep(cyclePx)
         const hy = band.y0 - HEADER_H
+        const blocks = band === layout.bands[0] ? markerBlocks(doc, layout) : []
         return (
           <g key={band.domain.id}>
             <rect x={0} y={hy} width={W} height={HEADER_H} fill={pal.band} />
@@ -117,7 +118,7 @@ export function WaveBody({
               return (
                 <g key={c}>
                   <line x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.grid} strokeWidth={1} />
-                  {c < cycles && c % step === 0 && (
+                  {c < cycles && c % step === 0 && !blocks.some((b) => x + 2 < b.x1 && x + 6 + String(c).length * 6 > b.x0) && (
                     <text x={x + 4} y={hy + HEADER_H - 8} fontSize={10} fill={pal.textDim}>
                       {c}
                     </text>
@@ -135,7 +136,7 @@ export function WaveBody({
       })}
 
       {layout.items.map((it) => {
-        if (it.kind === 'header') return null
+        if (it.kind === 'header' || it.kind === 'empty') return null
         const band = layout.bands.find((b) => b.domain.id === it.domain.id)
         if (!band) return null
         const top = it.y + WAVE_PAD
@@ -214,12 +215,42 @@ function ClockWave({ slots, slotW, top, bottom, pal }: { slots: number; slotW: n
   )
 }
 
+const MONO = "'Cascadia Mono', Consolas, monospace"
+
+/** 고정폭 글자의 화면 폭 추정: 한글은 두 칸 */
+function textWidth(text: string): number {
+  let w = 0
+  for (const ch of text) w += ch.charCodeAt(0) > 0x2000 ? 11.2 : 6.4
+  return w
+}
+
+interface Block { x0: number; x1: number; pill?: { cx: number; w: number; text: string } }
+
+/** 머리줄에서 표지 이름표와 간격 표시가 차지하는 가로 구간. 눈금 숫자는 이 구간을 피한다. */
+function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
+  const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
+  const xOf = (t: number) => t * layout.pxPerNs
+  const out: Block[] = sorted.map((m) => ({ x0: xOf(m.t) - 10, x1: xOf(m.t) + 10 }))
+  sorted.slice(1).forEach((m, i) => {
+    const a = sorted[i]!
+    const text = formatDelta(markerDelta(doc, a, m))
+    const w = textWidth(text) + 16
+    const x0 = xOf(a.t)
+    const x1 = xOf(m.t)
+    if (x1 - x0 < w + 40) return
+    const cx = (x0 + x1) / 2
+    out.push({ x0: cx - w / 2 - 2, x1: cx + w / 2 + 2, pill: { cx, w, text } })
+  })
+  return out
+}
+
 /** 시간 표지: 세로선, 머리줄의 이름표, 이웃한 표지 사이의 간격 */
 export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null }) {
   if (doc.markers.length === 0) return null
   const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
   const xOf = (t: number) => t * layout.pxPerNs
-  const font = "'Cascadia Mono', Consolas, monospace"
+  const font = MONO
+  const pills = markerBlocks(doc, layout).filter((b) => b.pill)
   return (
     <g className="markers" pointerEvents="none">
       {sorted.map((m) => {
@@ -235,23 +266,14 @@ export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; la
           </g>
         )
       })}
-      {sorted.slice(1).map((m, i) => {
-        const a = sorted[i]!
-        const text = formatDelta(markerDelta(doc, a, m))
-        const w = text.length * 6.4 + 14
-        const x0 = xOf(a.t)
-        const x1 = xOf(m.t)
-        if (x1 - x0 < w + 40) return null
-        const cx = (x0 + x1) / 2
-        return (
-          <g key={m.id}>
-            <rect x={cx - w / 2} y={4.5} width={w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
-            <text x={cx} y={16.5} textAnchor="middle" fontSize={10.5} fontFamily={font} fill={pal.marker}>
-              {text}
-            </text>
-          </g>
-        )
-      })}
+      {pills.map(({ pill }) => (
+        <g key={pill!.cx}>
+          <rect x={pill!.cx - pill!.w / 2} y={4.5} width={pill!.w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
+          <text x={pill!.cx} y={16.5} textAnchor="middle" fontSize={10.5} fontFamily={font} fill={pal.marker}>
+            {pill!.text}
+          </text>
+        </g>
+      ))}
     </g>
   )
 }

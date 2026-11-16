@@ -60,7 +60,7 @@ export function markerDelta(doc: WaveDoc, a: Marker, b: Marker): MarkerDelta {
 
 export function formatDelta(d: MarkerDelta): string {
   const cyc = trimNumber(d.cycles)
-  return `${trimNumber(d.ns)} ns · ${cyc} cycle${cyc === '1' ? '' : 's'}`
+  return `${trimNumber(d.ns)} ns, ${cyc}사이클`
 }
 
 /** 상태 표시줄 글자: 가장 최근에 만든 두 표지의 간격. 표지가 둘 미만이면 null. */

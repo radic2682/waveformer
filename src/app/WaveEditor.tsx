@@ -310,12 +310,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       return
     }
     if (selDrag.current) {
+      if (hoverCell) setHoverCell(null)
       const sd = selDrag.current
       const grid = gridCell(sd.domainId, p.x, p.y)
       if (grid) changeSel(makeSelection(sd.domainId, sd.anchor, { row: grid.row, slot: grid.slot }, grain, grid.slots))
       return
     }
     if (paint.current) {
+      if (hoverCell) setHoverCell(null)
       const pr = paint.current
       const cell = cellAt(pr.rowId, pr.domainId, p.x)
       if (cell && cell.start !== pr.last) {
@@ -417,17 +419,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     const domainId = it.domain.id
     const cycles = Math.ceil(band.slots / 2)
     const cycleItems: (MenuItem | 'sep')[] = [
-      { label: '여기에 사이클 넣기', onSelect: () => { changeSel(null); apply((d) => insertCycle(d, domainId, cycle)) } },
-      { label: '이 사이클 지우기', danger: true, disabled: cycles <= 1, onSelect: () => { changeSel(null); apply((d) => deleteCycle(d, domainId, cycle)) } },
+      { label: '사이클 삽입', onSelect: () => { changeSel(null); apply((d) => insertCycle(d, domainId, cycle)) } },
+      { label: '사이클 삭제', danger: true, disabled: cycles <= 1, onSelect: () => { changeSel(null); apply((d) => deleteCycle(d, domainId, cycle)) } },
     ]
     if (it.kind === 'header') {
       const hit = markerAtX(p.x)
       const t = snapTime(domainId, p.x)
       const mid = newId('m')
       const items: (MenuItem | 'sep')[] = hit
-        ? [{ label: '표지 지우기', hint: 'Del', danger: true, onSelect: () => apply((d) => deleteMarker(d, hit.id)) }]
-        : [{ label: '여기에 표지 놓기', onSelect: () => apply((d) => addMarker(d, t, mid)) }]
-      if (doc.markers.length > 1) items.push({ label: '표지 모두 지우기', danger: true, onSelect: () => apply(clearMarkers) })
+        ? [{ label: '표지 삭제', hint: 'Del', danger: true, onSelect: () => apply((d) => deleteMarker(d, hit.id)) }]
+        : [{ label: '표지 추가', onSelect: () => apply((d) => addMarker(d, t, mid)) }]
+      if (doc.markers.length > 1) items.push({ label: '표지 모두 삭제', danger: true, onSelect: () => apply(clearMarkers) })
       items.push('sep', ...cycleItems)
       setMenu({ x: e.clientX, y: e.clientY, items })
       return
@@ -461,13 +463,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         ? [
             { label: 'High', hint: '1', onSelect: set('1') },
             { label: 'Low', hint: '0', onSelect: set('0') },
-            { label: 'Unknown', hint: 'X  ·  Shift+클릭', onSelect: set('x') },
-            { label: 'High-Z', hint: 'Z  ·  Alt+클릭', onSelect: set('z') },
+            { label: 'X', hint: 'Shift+클릭', onSelect: set('x') },
+            { label: 'Z', hint: 'Alt+클릭', onSelect: set('z') },
           ]
         : [
             { label: '값 입력…', onSelect: () => setBusEdit(cell) },
-            { label: 'Unknown', hint: 'X', onSelect: set('x') },
-            { label: 'High-Z', hint: 'Z', onSelect: set('z') },
+            { label: 'X', onSelect: set('x') },
+            { label: 'Z', onSelect: set('z') },
           ]
     items.push('sep', ...cycleItems, 'sep', { label: '행 삭제', danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
     setMenu({ x: e.clientX, y: e.clientY, items })
@@ -607,7 +609,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         items: [
           { label: '레이블 편집…', onSelect: () => openLabelEdit(id) },
           {
-            label: arrow.shape === 'curve' ? '직선으로' : '곡선으로',
+            label: arrow.shape === 'curve' ? '직선으로 바꾸기' : '곡선으로 바꾸기',
             onSelect: () => apply((d) => updateArrow(d, id, { shape: arrow.shape === 'curve' ? 'straight' : 'curve' })),
           },
           'sep',
@@ -722,21 +724,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                   <InlineText
                     className="nm-domain"
                     value={it.domain.name}
-                    title="눌러서 클럭 이름 고치기"
+                    title="도메인 이름을 고칩니다."
                     onCommit={(v) => v && apply((d) => updateDomain(d, it.domain.id, { name: v }))}
                   />
                   <PeriodInput
                     value={it.domain.period}
-                    title={hasClock(it.domain) ? '클럭 주기(ns)' : '시간 격자 간격(ns)'}
+                    title={hasClock(it.domain) ? '클럭 주기를 ns 단위로 고칩니다.' : '시간 격자 간격을 ns 단위로 고칩니다.'}
                     onCommit={(p) => apply((d) => updateDomain(d, it.domain.id, { period: p }))}
                   />
                   {!hasClock(it.domain) && (
                     <>
-                      <span className="nm-async" title="클럭 없는 비동기 신호 묶음">async</span>
+                      <span className="nm-async" title="클럭이 없는 도메인입니다.">async</span>
                       <button
                         type="button"
                         className="icon-btn nm-addclk"
-                        title="클럭 줄 다시 표시"
+                        title="클럭 행을 다시 표시합니다."
                         onClick={() => apply((d) => setDomainClock(d, it.domain.id, true))}
                       >
                         <Clock size={13} />
@@ -747,7 +749,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                     <button
                       type="button"
                       className="icon-btn nm-del"
-                      title="클럭 도메인 삭제"
+                      title="도메인을 삭제합니다."
                       onClick={() => apply((d) => deleteDomain(d, it.domain.id))}
                     >
                       <Trash size={13} />
@@ -765,10 +767,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                   <button
                     type="button"
                     className="icon-btn nm-del"
-                    title="클럭 줄 지우기 (async — 클럭 없는 신호)"
+                    title="클럭 행을 지우고 async 도메인으로 바꿉니다."
                     onClick={() => apply((d) => setDomainClock(d, it.domain.id, false))}
                   >
                     <Trash size={13} />
+                  </button>
+                </div>
+              )
+            }
+            if (it.kind === 'empty') {
+              return (
+                <div key={it.id} className="nm-row nm-empty" style={{ top: it.y, height: it.h }}>
+                  <span>신호가 없습니다</span>
+                  <button type="button" title="신호를 추가합니다." onClick={() => insertAt(it.domain.id, 0, 'bit')}>
+                    <Plus size={10} weight="bold" /> 신호
+                  </button>
+                  <button type="button" title="버스를 추가합니다." onClick={() => insertAt(it.domain.id, 0, 'bus')}>
+                    <Plus size={10} weight="bold" /> 버스
                   </button>
                 </div>
               )
@@ -778,7 +793,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               <div key={it.id} className={`nm-row${drag?.rowId === it.id ? ' nm-dragging' : ''}`} style={{ top: it.y, height: it.h }}>
                 <span
                   className="nm-handle"
-                  title="끌어서 순서 바꾸기"
+                  title="끌어서 행 순서를 바꿉니다."
                   onPointerDown={(e) => startDrag(e, it.id, it.domain.id, it.index)}
                   onPointerMove={moveDrag}
                   onPointerUp={endDrag}
@@ -788,7 +803,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                 <button
                   type="button"
                   className="nm-color"
-                  title="색 바꾸기"
+                  title="색을 바꿉니다."
                   style={{ background: row.color ?? 'var(--wave)' }}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
@@ -806,15 +821,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                 <button
                   type="button"
                   className="nm-kind"
-                  title="신호 종류(bit / bus)"
+                  title="신호와 버스를 바꿉니다."
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 >
-                  {row.kind === 'bit' ? '1b' : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
+                  {row.kind === 'bit' ? '1비트' : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
-                <button type="button" className="icon-btn nm-del" title="행 삭제" onClick={() => apply((d) => deleteRow(d, row.id))}>
+                <button type="button" className="icon-btn nm-del" title="행을 삭제합니다." onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>
               </div>
@@ -832,13 +847,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                 onClick={() => insertAt(z.domainId, z.index, 'bit')}
               >
                 <span className="ins-chips" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" title="1-bit 신호 추가" onClick={() => insertAt(z.domainId, z.index, 'bit')}>
+                  <button type="button" title="신호를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bit')}>
                     <Plus size={10} weight="bold" /> 신호
                   </button>
-                  <button type="button" title="버스(값) 추가" onClick={() => insertAt(z.domainId, z.index, 'bus')}>
+                  <button type="button" title="버스를 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'bus')}>
                     <Plus size={10} weight="bold" /> 버스
                   </button>
-                  <button type="button" title="클럭 모양 신호 추가 — 손으로 고쳐 gated clock 등을 그릴 수 있다" onClick={() => insertAt(z.domainId, z.index, 'clock')}>
+                  <button type="button" title="클럭 행을 추가합니다." onClick={() => insertAt(z.domainId, z.index, 'clock')}>
                     <Plus size={10} weight="bold" /> 클럭
                   </button>
                 </span>
@@ -975,28 +990,28 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               className={popRow.kind === 'bit' ? 'on' : ''}
               onClick={() => apply((d) => setRowKind(d, popRow.id, 'bit'))}
             >
-              Bit
+              신호
             </button>
             <button
               type="button"
               className={popRow.kind === 'bus' ? 'on' : ''}
               onClick={() => apply((d) => setRowKind(d, popRow.id, 'bus'))}
             >
-              Bus
+              버스
             </button>
           </div>
           {popRow.kind === 'bus' && (
             <>
               <div className="pop-title pop-title-gap">값 표시</div>
               <div className="seg seg-wide seg-radix">
-                <button type="button" title="입력한 그대로 보입니다" className={!popRow.radix ? 'on' : ''} onClick={() => apply((d) => setBusRadix(d, popRow.id, null))}>
+                <button type="button" title="입력한 그대로 표시합니다." className={!popRow.radix ? 'on' : ''} onClick={() => apply((d) => setBusRadix(d, popRow.id, null))}>
                   원본
                 </button>
                 {(['hex', 'dec', 'bin'] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
-                    title={`${RADIX_LABEL[r]}로 바꿔 보입니다`}
+                    title={`${RADIX_LABEL[r]}로 표시합니다.`}
                     className={popRow.radix === r ? 'on' : ''}
                     onClick={() => apply((d) => setBusRadix(d, popRow.id, r))}
                   >
@@ -1008,7 +1023,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           )}
           {popRow.kind === 'bus' && (
             <label className="pop-field">
-              <span>폭(bit)</span>
+              <span>비트 수</span>
               <input
                 type="number"
                 min={2}
@@ -1110,7 +1125,7 @@ function BusEditor({
       className="bus-editor"
       style={{ left: x, top: y, width: w, height: h }}
       value={draft}
-      placeholder="값 (빈칸=Z, x=X)"
+      placeholder="값"
       spellCheck={false}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => finish(false)}

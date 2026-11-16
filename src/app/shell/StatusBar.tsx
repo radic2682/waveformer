@@ -28,7 +28,7 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
     case 'color':
       return '눌러서 신호 색을 바꿉니다.'
     case 'kind':
-      return '눌러서 bit와 bus를 바꿉니다.'
+      return '눌러서 신호와 버스를 바꿉니다.'
     case 'name':
       return '눌러서 이름을 고칩니다.'
     case 'period':
@@ -40,7 +40,7 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
     case 'addDomain':
       return '주기가 다른 클럭 도메인을 추가합니다.'
     case 'arrow':
-      return '더블클릭은 레이블, 우클릭은 곡선과 직선, Del은 삭제입니다.'
+      return '더블클릭으로 레이블을 고치고, 우클릭으로 곡선과 직선을 바꿉니다.'
     default:
   }
   if (o.arrowSelected) return 'Del을 누르면 선택한 화살표가 삭제됩니다.'
@@ -82,7 +82,7 @@ export function StatusBar({
 }) {
   return (
     <footer className="statusbar">
-      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'point' ? '지금 연결 도구입니다. 눌러서 그리기 도구로 바꿉니다 (H)' : tool === 'select' ? '지금 선택 도구입니다. 눌러서 그리기 도구로 바꿉니다 (H)' : '지금 그리기 도구입니다. 눌러서 연결 도구로 바꿉니다 (P)'} onClick={onToggleTool}>
+      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'point' ? '그리기 도구로 바꿉니다 (H)' : tool === 'select' ? '그리기 도구로 바꿉니다 (H)' : '연결 도구로 바꿉니다 (P)'} onClick={onToggleTool}>
         {tool === 'hand' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
         {tool === 'hand' ? '그리기' : tool === 'select' ? '선택' : '연결'}
       </button>
@@ -96,20 +96,20 @@ export function StatusBar({
       <span className="status-sep" />
       <span className="status-meta">
         {draftAt !== null && (
-          <span className="status-chip" title="이 컴퓨터에 임시 저장했습니다. 앱을 다시 열면 이어서 작업합니다.">
+          <span className="status-chip" title="이 컴퓨터에 임시 저장했습니다.">
             <span className="status-dot" />
             임시 저장 {clockTime(draftAt)}
           </span>
         )}
-        {markers && <span className="status-chip static" title="가장 최근에 놓은 두 표지 사이의 간격입니다">{markers}</span>}
+        {markers && <span className="status-chip static" title="가장 최근에 추가한 두 표지 사이의 간격입니다.">{markers}</span>}
         <button type="button" className="status-chip" title="편집 단위를 바꿉니다 (G)" onClick={onToggleGrain}>
           단위 {grain === 'full' ? '1T' : '½T'}
         </button>
-        <button type="button" className="status-chip" title="사이클 수를 고칩니다" onClick={onCycles}>
+        <button type="button" className="status-chip" title="사이클 수를 고칩니다." onClick={onCycles}>
           {cycles}사이클
         </button>
-        {domains > 1 && <span className="status-chip static" title="클럭 도메인 수">도메인 {domains}개</span>}
-        <button type="button" className="status-chip" title="연결 도구로 바꿔 화살표를 그립니다 (P)" onClick={onArrows}>
+        {domains > 1 && <span className="status-chip static" title="클럭 도메인 수입니다.">도메인 {domains}개</span>}
+        <button type="button" className="status-chip" title="연결 도구로 바꿉니다 (P)" onClick={onArrows}>
           화살표 {arrows}개
         </button>
       </span>

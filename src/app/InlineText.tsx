@@ -73,7 +73,7 @@ export function InlineText({
     )
   }
   return (
-    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : '눌러서 이름 고치기')} onClick={start}>
+    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : '이름을 고칩니다.')} onClick={start}>
       {value || placeholder}
     </span>
   )

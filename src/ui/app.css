@@ -129,6 +129,7 @@ img { -webkit-user-drag: none; }
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
 }
+.tb-num:hover { border-color: var(--divider-strong); }
 .tb-num:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 
 .seg {
@@ -380,7 +381,7 @@ img { -webkit-user-drag: none; }
   right: 0;
   height: 2px;
   background: var(--accent);
-  z-index: 3;
+  z-index: 1;
   pointer-events: none;
 }
 /* 행 목록 맨 끝의 한 줄. 마지막 행 바로 밑에서 행처럼 왼쪽 정렬한다 */
@@ -628,7 +629,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn.danger:hover { background: var(--chrome-hover); }
 
 /* 단축키 시트 */
-.sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; }
+.sc-grid { column-count: 2; column-gap: 28px; }
+.sc-group { break-inside: avoid; margin-bottom: 18px; }
 .sc-group h3, .set-section h3 { margin: 0 0 6px; color: var(--text-muted); font-size: 11.5px; font-weight: 650; }
 .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; font-size: 12.5px; }
 .sc-keys { display: inline-flex; gap: 4px; flex: 0 0 auto; }
@@ -703,6 +705,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   font-weight: 600;
 }
 
-@media (max-width: 560px) { .sc-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .sc-grid { column-count: 1; } }
 
 .winbtn.winbtn-gear svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }

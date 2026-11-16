@@ -107,7 +107,7 @@ export function App() {
   }, [themePref])
 
   useEffect(() => {
-    setWindowTitle(`${dirty ? '• ' : ''}${file.name} — Waveformer`)
+    setWindowTitle(`${dirty ? '• ' : ''}${file.name} - Waveformer`)
   }, [file.name, dirty])
 
   useEffect(() => {
@@ -178,7 +178,7 @@ export function App() {
       try {
         next = parseWaveFile(opened.text)
       } catch (cause) {
-        await showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
       if (!(await okToDiscard())) return
@@ -193,7 +193,7 @@ export function App() {
     try {
       opened = await openWaveFile()
     } catch (cause) {
-      await showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+      await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
       return
     }
     if (opened) await openOpened(opened)
@@ -208,7 +208,7 @@ export function App() {
         else throw new Error('이 파일은 다시 열 수 없습니다.')
       } catch (cause) {
         setRecent(forgetRecent(r))
-        await showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
+        await showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
       await openOpened(opened)
@@ -288,7 +288,7 @@ export function App() {
       return
     }
     void (typeof f === 'string' ? readWaveFile(f) : readDroppedFile(f)).then(openOpened, (cause) =>
-      showError(`파일을 열 수 없습니다.\n${cause instanceof Error ? cause.message : String(cause)}`),
+      showError(`파일을 열지 못했습니다.\n${cause instanceof Error ? cause.message : String(cause)}`),
     )
   }
   useEffect(() => {
@@ -411,7 +411,7 @@ export function App() {
           <span className="doc-name" data-tauri-drag-region>
             {file.name}
           </span>
-          {dirty && <span className="dirty-dot" title="저장하지 않은 변경이 있습니다" />}
+          {dirty && <span className="dirty-dot" title="저장하지 않은 변경이 있습니다." />}
         </div>
         <div className="drag-fill" data-tauri-drag-region />
         <button type="button" className="winbtn winbtn-gear" title="설정 (Ctrl+,)" aria-label="설정" onClick={() => setDlg({ k: 'settings' })}>
