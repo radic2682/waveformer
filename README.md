@@ -47,7 +47,12 @@ npx tauri build       # installer (NSIS)
 | X / Z | Shift+click / Alt+click, or the right-click menu |
 | Edit unit | 1T (one cycle) / ½T (half cycle), switch with G |
 | Transition shape | Square (default, changes right at the edge, like a simulator) / slanted (changes just after the edge, like a datasheet). Affects the drawing and exported images only |
-| Bus values | Row badge `1b` on the right, choose Bus. Click or drag cells to enter a value, Enter moves to the next cell |
+| Bus values | Row badge `1-bit` on the right, choose Bus. Click or drag cells to enter a value, Enter moves to the next cell. The same popover sets the display radix (original, hex, dec, bin) and the width |
+| Select a range | Select tool (S) and drag, or Ctrl+drag with the draw tool. With the select tool, With the select tool, Shift+click extends it. Esc clears it |
+| Copy, cut, paste | Ctrl+C / Ctrl+X / Ctrl+V on a range. Paste starts at the cell under the pointer |
+| Fill, invert, clear | 1, 0, X, Z fill the range. I inverts High and Low. Del clears. Auto-increment for bus values is in the right-click menu |
+| Insert / delete a cycle | Right-click a cell or the ruler. In the base domain markers and arrows move with the change |
+| Time markers | Click the ruler to add one, drag to move, Del to delete. The gap between markers shows on the ruler and in the status bar. Up to 8, saved only in the `waveformer` block |
 | Arrows | Point tool (P): drag from a transition to another transition. Works across clock domains |
 | Edit an arrow | Double-click: label. Right-click: curved or straight. Del: delete |
 | Add a row | In the name column, hover the border between rows: `+ signal`, `+ bus`, `+ clock` (a clock toggles at the domain period; edit it to make a gated clock) |
@@ -56,6 +61,10 @@ npx tauri build       # installer (NSIS)
 | Async | Hover a clock row and use the trash button: a domain without a clock (time grid only). The clock button in the header row restores it |
 | Zoom | Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 |
 | Image | `Image` saves PNG/SVG, `Copy` (Ctrl+Shift+C) copies a PNG |
+| Settings | Gear button (Ctrl+,): theme (system, dark, light), defaults for new documents, about |
+| Shortcuts | `Shortcuts` in the status bar, or ? |
+| Recent files, drop | Clock button in the toolbar. Dropping a `.json`, `.json5` or `.wavejson` file on the window opens it |
+| Unsaved changes | New, open and closing the window ask: Save, Don't save, Cancel |
 | Auto-save | Every edit is kept on this computer; reopening the app continues where you left off (saving a file is separate) |
 | Files | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S, undo Ctrl+Z / Ctrl+Y |
 

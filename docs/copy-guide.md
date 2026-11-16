@@ -36,7 +36,13 @@ Keep these terms fixed everywhere (UI, README, manual).
 | period | 주기 | in ns |
 | edge | edge | clock edge, kept in English |
 | gated clock | gated clock | kept in English |
-| hand tool / point tool | 손 도구 / 점 도구 | toolbar names `그리기` / `연결` |
+| hand tool / point tool / select tool | 손 도구 / 점 도구 / 선택 도구 | toolbar names `그리기` / `연결` / `선택` |
+| range | 범위 | a selected block of cells |
+| time marker | 표지 | named A, B, C on the ruler |
+| ruler | 눈금 | cycle numbers on the header row |
+| insert / delete cycle | 사이클 삽입 / 사이클 삭제 | delete a row or item is `삭제`, clear cell values is `지우기` |
+| settings | 설정 | |
+| shortcut sheet | 단축키 | |
 | square / slanted transition | 직각 / 사선 | |
 | export image | 이미지 내보내기 | |
 | draft (auto-save) | 임시 저장 | kept on this computer |
