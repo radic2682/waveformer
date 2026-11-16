@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.tmp/
+*.log
+
+# 앱에서 저장한 작업 파일
+/*.json
+!/package.json
+!/package-lock.json
+!/tsconfig.json

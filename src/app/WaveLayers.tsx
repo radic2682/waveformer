@@ -1,0 +1,268 @@
+/**
+ * 파형 그리기. 화면과 이미지 내보내기가 같이 쓰므로 상태를 갖지 않는다.
+ * 색은 Pal 로 받는다 — 화면은 CSS 변수, 내보내기는 실제 색값.
+ */
+import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
+import { type WaveDoc, rowValues } from '../core/model'
+import {
+  HEADER_H,
+  type Layout,
+  WAVE_PAD,
+  anchorPoint,
+  arrowGeom,
+  bitShape,
+  busShape,
+  clockPath,
+  fitText,
+} from '../core/geometry'
+
+export interface Pal {
+  band: string
+  grid: string
+  gridHalf: string
+  text: string
+  textDim: string
+  wave: string
+  clock: string
+  hatch: string
+  arrow: string
+  arrowSel: string
+  labelBg: string
+  divider: string
+}
+
+export const SCREEN_PAL: Pal = {
+  band: 'var(--band)',
+  grid: 'var(--grid-line)',
+  gridHalf: 'var(--grid-half)',
+  text: 'var(--text)',
+  textDim: 'var(--text-dim)',
+  wave: 'var(--wave)',
+  clock: 'var(--clock)',
+  hatch: 'var(--hatch)',
+  arrow: 'var(--arrow)',
+  arrowSel: 'var(--arrow-sel)',
+  labelBg: 'var(--paper)',
+  divider: 'var(--divider)',
+}
+
+export const EXPORT_PAL: Pal = {
+  band: '#f4f4f2',
+  grid: '#e4e4e0',
+  gridHalf: '#efefec',
+  text: '#1a1a1a',
+  textDim: '#84847e',
+  wave: '#1f2328',
+  clock: '#1f7a6e',
+  hatch: '#9aa0a8',
+  arrow: '#2f6fb0',
+  arrowSel: '#2f6fb0',
+  labelBg: '#ffffff',
+  divider: '#dcdcd8',
+}
+
+export function WaveDefs({ pal, prefix }: { pal: Pal; prefix: string }) {
+  return (
+    <defs>
+      <pattern id={`${prefix}-hatch`} patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="5" stroke={pal.hatch} strokeWidth="1.2" />
+      </pattern>
+    </defs>
+  )
+}
+
+/** 사이클 번호를 몇 개마다 쓸지 — 글자가 겹치지 않게 */
+function labelStep(cyclePx: number): number {
+  for (const k of [1, 2, 5, 10, 20, 50, 100]) if (cyclePx * k >= 22) return k
+  return 200
+}
+
+export function WaveBody({
+  doc,
+  layout,
+  pal,
+  prefix,
+  showHalf,
+}: {
+  doc: WaveDoc
+  layout: Layout
+  pal: Pal
+  prefix: string
+  showHalf: boolean
+}) {
+  const hatch = `url(#${prefix}-hatch)`
+  const W = layout.width
+  return (
+    <g>
+      {layout.bands.map((band) => {
+        const cyclePx = band.slotW * 2
+        const cycles = Math.ceil(band.slots / 2)
+        const step = labelStep(cyclePx)
+        const hy = band.y0 - HEADER_H
+        return (
+          <g key={band.domain.id}>
+            <rect x={0} y={hy} width={W} height={HEADER_H} fill={pal.band} />
+            <line x1={0} x2={W} y1={hy + 0.5} y2={hy + 0.5} stroke={pal.divider} />
+            <line x1={0} x2={W} y1={band.y0 - 0.5} y2={band.y0 - 0.5} stroke={pal.divider} />
+            {Array.from({ length: cycles + 1 }, (_, c) => {
+              const x = c * cyclePx
+              return (
+                <g key={c}>
+                  <line x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.grid} strokeWidth={1} />
+                  {c < cycles && c % step === 0 && (
+                    <text x={x + 4} y={hy + HEADER_H - 8} fontSize={10} fill={pal.textDim}>
+                      {c}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+            {showHalf &&
+              Array.from({ length: cycles }, (_, c) => {
+                const x = c * cyclePx + band.slotW
+                return <line key={`h${c}`} x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.gridHalf} strokeDasharray="2 3" />
+              })}
+          </g>
+        )
+      })}
+
+      {layout.items.map((it) => {
+        if (it.kind === 'header') return null
+        const band = layout.bands.find((b) => b.domain.id === it.domain.id)
+        if (!band) return null
+        const top = it.y + WAVE_PAD
+        const bottom = it.y + it.h - WAVE_PAD
+        if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top + 1} bottom={bottom - 1} pal={pal} />
+        const color = it.row.color ?? pal.wave
+        const values = rowValues(it.row, band.slots)
+        if (it.row.kind === 'bit') {
+          const shape = bitShape(values, band.slotW, top, bottom, layout.edgeStyle)
+          return (
+            <g key={it.id}>
+              {shape.hatches.map((pts, i) => (
+                <polygon key={i} points={pts} fill={hatch} />
+              ))}
+              <path d={shape.d} fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+              {shape.zd && <path d={shape.zd} fill="none" stroke={color} strokeWidth={1.6} strokeDasharray="1 3" strokeLinecap="round" />}
+            </g>
+          )
+        }
+        const segs = busShape(values, band.slotW, top, bottom, layout.edgeStyle)
+        return (
+          <g key={it.id}>
+            {segs.map((seg, i) => {
+              if (seg.kind === 'z') return <path key={i} d={seg.d} fill="none" stroke={color} strokeWidth={1.4} />
+              const label = fitText(seg.text, seg.room)
+              return (
+                <g key={i}>
+                  <path
+                    d={seg.d}
+                    fill={seg.kind === 'x' ? hatch : color}
+                    fillOpacity={seg.kind === 'x' ? 1 : 0.09}
+                    stroke={color}
+                    strokeWidth={1.4}
+                    strokeLinejoin="round"
+                  />
+                  {label && (
+                    <text
+                      x={seg.cx}
+                      y={(top + bottom) / 2 + 4}
+                      textAnchor="middle"
+                      fontSize={11.5}
+                      fontFamily="'Cascadia Mono', Consolas, monospace"
+                      fill={pal.text}
+                    >
+                      {label}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/** 기준 클럭: high 구간을 옅게 채우고, 넉넉할 때는 rising edge 에 작은 화살촉을 단다. */
+function ClockWave({ slots, slotW, top, bottom, pal }: { slots: number; slotW: number; top: number; bottom: number; pal: Pal }) {
+  const highs: string[] = []
+  for (let i = 0; i < slots; i += 2) highs.push(`M${i * slotW} ${top}h${slotW}V${bottom}h${-slotW}Z`)
+  const mid = (top + bottom) / 2
+  const marks: string[] = []
+  if (slotW * 2 >= 30) {
+    for (let i = 2; i < slots; i += 2) {
+      const x = i * slotW
+      marks.push(`M${x - 3} ${mid + 2.5}L${x} ${mid - 2.5}L${x + 3} ${mid + 2.5}Z`)
+    }
+  }
+  return (
+    <g>
+      <path d={highs.join('')} fill={pal.clock} fillOpacity={0.1} />
+      <path d={clockPath(slots, slotW, top, bottom)} fill="none" stroke={pal.clock} strokeWidth={1.5} strokeLinejoin="round" />
+      {marks.length > 0 && <path d={marks.join('')} fill={pal.clock} />}
+    </g>
+  )
+}
+
+export interface ArrowHandlers {
+  onDown?: (id: string, e: ReactPointerEvent) => void
+  onDoubleClick?: (id: string, e: ReactMouseEvent) => void
+  onContextMenu?: (id: string, e: ReactMouseEvent) => void
+}
+
+export function ArrowsBody({
+  doc,
+  layout,
+  pal,
+  selectedId,
+  handlers,
+}: {
+  doc: WaveDoc
+  layout: Layout
+  pal: Pal
+  selectedId?: string | null
+  handlers?: ArrowHandlers
+}) {
+  return (
+    <g>
+      {doc.arrows.map((a) => {
+        const p1 = anchorPoint(layout, a.from)
+        const p2 = anchorPoint(layout, a.to)
+        if (!p1 || !p2) return null
+        const g = arrowGeom(p1, p2, a.shape === 'curve')
+        const selected = a.id === selectedId
+        const color = selected ? pal.arrowSel : pal.arrow
+        const labelW = a.label.length * 6.6 + 10
+        return (
+          <g key={a.id} className="arrow">
+            <path d={g.d} fill="none" stroke={color} strokeWidth={selected ? 2 : 1.4} />
+            <polygon points={g.head} fill={color} />
+            <circle cx={p1.x} cy={p1.y} r={2.6} fill={color} />
+            {a.label && (
+              <g>
+                <rect x={g.mid.x - labelW / 2} y={g.mid.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
+                <text x={g.mid.x} y={g.mid.y + 3.5} textAnchor="middle" fontSize={11} fill={color}>
+                  {a.label}
+                </text>
+              </g>
+            )}
+            {handlers && (
+              <path
+                d={g.d}
+                className="arrow-hit"
+                fill="none"
+                stroke="transparent"
+                strokeWidth={11}
+                onPointerDown={(e) => handlers.onDown?.(a.id, e)}
+                onDoubleClick={(e) => handlers.onDoubleClick?.(a.id, e)}
+                onContextMenu={(e) => handlers.onContextMenu?.(a.id, e)}
+              />
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+}

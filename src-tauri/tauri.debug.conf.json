@@ -1,0 +1,18 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Waveformer",
+        "width": 1400,
+        "height": 440,
+        "minWidth": 900,
+        "minHeight": 240,
+        "center": true,
+        "resizable": true,
+        "backgroundColor": "#f1f2f3",
+        "decorations": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9225"
+      }
+    ]
+  }
+}

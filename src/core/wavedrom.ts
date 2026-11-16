@@ -1,0 +1,399 @@
+/**
+ * WaveDrom(WaveJSON) 변환.
+ *
+ * 저장 파일은 그대로 WaveDrom 에서 열리는 WaveJSON 이고, WaveDrom 이 모르는 `waveformer`
+ * 키에 우리 문서 원본을 함께 넣는다. 다시 열 때 WaveJSON 부분이 원본에서 만든 것과
+ * 같으면 원본을 쓰고(색·정확한 클럭 주기까지 복원), 누가 WaveDrom 쪽에서 고쳤으면
+ * WaveJSON 을 해석해 가져온다.
+ */
+import JSON5 from 'json5'
+import {
+  type Anchor,
+  type Arrow,
+  type Domain,
+  type SignalRow,
+  type Value,
+  type WaveDoc,
+  clockRowId,
+  coerceDoc,
+  hasClock,
+  isClockRowId,
+  newId,
+  rowValues,
+  slotCount,
+  transitions,
+  trimDoc,
+} from './model'
+
+type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number }
+type WaveItem = WaveSignal | Record<string, never> | WaveGroup
+type WaveGroup = [string, ...WaveItem[]]
+
+export interface WaveJson {
+  signal: WaveItem[]
+  edge?: string[]
+  config?: Record<string, unknown>
+  waveformer?: { version: 1; doc: WaveDoc }
+}
+
+/* ── 내보내기 ───────────────────────────────────────────────────────── */
+
+const NODE_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+function gcd(a: number, b: number): number {
+  while (b) [a, b] = [b, a % b]
+  return a
+}
+
+/** 반주기 전이가 하나라도 있으면 글자 하나 = 반주기로 내보낸다. 없으면 글자 하나 = 한 사이클. */
+function needsHalf(doc: WaveDoc): boolean {
+  for (const d of doc.domains) {
+    const n = slotCount(doc, d)
+    for (const r of d.rows) if (transitions(rowValues(r, n)).some((b) => b % 2 === 1)) return true
+  }
+  for (const a of doc.arrows) {
+    for (const end of [a.from, a.to]) if (!isClockRowId(end.rowId) && end.b % 2 === 1) return true
+  }
+  return false
+}
+
+/** 도메인마다 글자 하나가 몇 기본 단위인지. 정확한 공약수가 너무 잘면 가장 짧은 단위로 근사한다. */
+function unitFactors(doc: WaveDoc, half: boolean): number[] {
+  const units = doc.domains.map((d) => Math.max(1, Math.round((half ? d.period / 2 : d.period) * 1000)))
+  const g = units.reduce((a, b) => gcd(a, b))
+  const exact = units.map((u) => u / g)
+  if (Math.max(...exact) <= 16) return exact
+  const min = Math.min(...units)
+  return units.map((u) => Math.max(1, Math.round(u / min)))
+}
+
+function compress(chars: string[]): string {
+  return chars.map((c, i) => (i > 0 && c === chars[i - 1] && c !== '=' ? '.' : c)).join('')
+}
+
+export function toWaveJson(doc: WaveDoc): WaveJson {
+  const trimmed = trimDoc(doc)
+  const half = needsHalf(trimmed)
+  const factors = unitFactors(trimmed, half)
+
+  // 연결점마다 노드 이름 하나
+  const nodeNames = new Map<string, string>()
+  const keyOf = (a: Anchor) => `${a.rowId}@${a.b}`
+  let next = 0
+  for (const a of trimmed.arrows) {
+    for (const end of [a.from, a.to]) {
+      const k = keyOf(end)
+      if (!nodeNames.has(k) && next < NODE_CHARS.length) nodeNames.set(k, NODE_CHARS[next++]!)
+    }
+  }
+  const nodeString = (rowId: string, length: number, charOf: (b: number) => number): string | undefined => {
+    const chars = new Array<string>(length).fill('.')
+    let any = false
+    for (const [k, name] of nodeNames) {
+      const at = k.lastIndexOf('@')
+      if (k.slice(0, at) !== rowId) continue
+      const i = charOf(Number(k.slice(at + 1)))
+      if (i >= 0 && i < length) {
+        chars[i] = name
+        any = true
+      }
+    }
+    return any ? chars.join('') : undefined
+  }
+
+  const signal: WaveItem[] = trimmed.domains.map((d, di) => {
+    const factor = factors[di]!
+    const slots = slotCount(trimmed, d)
+    const cycles = Math.ceil(slots / 2)
+    const clock: WaveSignal = { name: d.name, wave: `p${'.'.repeat(Math.max(0, cycles - 1))}` }
+    const clockPeriod = half ? factor * 2 : factor
+    if (clockPeriod !== 1) clock.period = clockPeriod
+    const clockNode = nodeString(clockRowId(d.id), cycles, (b) => Math.floor(b / 2))
+    if (clockNode) clock.node = clockNode
+
+    const rows = d.rows.map((r) => {
+      const all = rowValues(r, slots)
+      const values = half ? all : all.filter((_, i) => i % 2 === 0)
+      const sig: WaveSignal = { name: r.name, wave: '' }
+      if (r.kind === 'bit') {
+        sig.wave = compress(values.map((v) => (v === '1' || v === '0' || v === 'x' || v === 'z' ? v : 'x')))
+      } else {
+        const chars: string[] = []
+        const data: string[] = []
+        values.forEach((v, i) => {
+          if (i > 0 && v === values[i - 1]) chars.push('.')
+          else if (v === 'x' || v === 'z') chars.push(v)
+          else {
+            chars.push('=')
+            data.push(v)
+          }
+        })
+        sig.wave = chars.join('')
+        if (data.length) sig.data = data
+      }
+      if (factor !== 1) sig.period = factor
+      const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)))
+      if (node) sig.node = node
+      return sig
+    })
+    return (hasClock(d) ? [d.name, clock, ...rows] : [d.name, ...rows]) as WaveGroup
+  })
+
+  const edge = trimmed.arrows.flatMap((a) => {
+    const p = nodeNames.get(keyOf(a.from))
+    const q = nodeNames.get(keyOf(a.to))
+    if (!p || !q) return []
+    const op = a.shape === 'curve' ? '~>' : '->'
+    return [`${p}${op}${q}${a.label ? ` ${a.label}` : ''}`]
+  })
+
+  const out: WaveJson = { signal }
+  if (edge.length) out.edge = edge
+  out.config = { hscale: 1 }
+  out.waveformer = { version: 1, doc: trimmed }
+  return out
+}
+
+/** 사람이 읽기 좋게: 신호 하나는 한 줄에 */
+export function stringifyWaveJson(json: WaveJson): string {
+  const lines: string[] = ['{', '  "signal": [']
+  json.signal.forEach((item, i) => {
+    const comma = i < json.signal.length - 1 ? ',' : ''
+    if (Array.isArray(item)) {
+      const [name, ...children] = item
+      lines.push(`    [${JSON.stringify(name)},`)
+      children.forEach((c, j) => lines.push(`      ${JSON.stringify(c)}${j < children.length - 1 ? ',' : ''}`))
+      lines.push(`    ]${comma}`)
+    } else {
+      lines.push(`    ${JSON.stringify(item)}${comma}`)
+    }
+  })
+  lines.push('  ],')
+  if (json.edge) lines.push(`  "edge": ${JSON.stringify(json.edge)},`)
+  if (json.config) lines.push(`  "config": ${JSON.stringify(json.config)},`)
+  lines.push(`  "waveformer": ${JSON.stringify(json.waveformer)}`)
+  lines.push('}')
+  return `${lines.join('\n')}\n`
+}
+
+export function serializeDoc(doc: WaveDoc): string {
+  return stringifyWaveJson(toWaveJson(doc))
+}
+
+/* ── 가져오기 ───────────────────────────────────────────────────────── */
+
+/** WaveDrom 한 단위를 몇 ns 로 볼지. 클럭 period 가 없으면 한 사이클 = 10ns. */
+const NS_PER_UNIT = 10
+
+export function parseWaveFile(text: string): WaveDoc {
+  let raw: unknown
+  try {
+    raw = JSON5.parse(text)
+  } catch (cause) {
+    throw new Error(`JSON 을 읽을 수 없습니다: ${cause instanceof Error ? cause.message : String(cause)}`)
+  }
+  if (!raw || typeof raw !== 'object') throw new Error('파형 파일이 아닙니다')
+  const obj = raw as Record<string, unknown>
+
+  const ext = obj.waveformer as { doc?: unknown } | undefined
+  const embedded = ext ? coerceDoc(ext.doc) : null
+  if (embedded && !Array.isArray(obj.signal)) return embedded
+  if (embedded) {
+    // WaveDrom 쪽에서 고치지 않았으면 원본을 쓴다
+    const regenerated = toWaveJson(embedded)
+    const same =
+      JSON.stringify(regenerated.signal) === JSON.stringify(obj.signal) &&
+      JSON.stringify(regenerated.edge ?? []) === JSON.stringify(obj.edge ?? [])
+    if (same) return embedded
+  }
+  if (!Array.isArray(obj.signal)) {
+    // 우리 예전 형식(문서 그대로)도 받아 준다
+    const direct = coerceDoc(raw)
+    if (direct) return direct
+    throw new Error('"signal" 배열이 없습니다 — WaveJSON 파일이 아닙니다')
+  }
+  const imported = importWaveJson(obj.signal as unknown[], Array.isArray(obj.edge) ? (obj.edge as unknown[]) : [])
+  if (embedded) carryColors(embedded, imported)
+  return imported
+}
+
+/** WaveDrom 쪽에서 고친 파일이라도 같은 이름의 행 색과 폭은 살린다. */
+function carryColors(from: WaveDoc, to: WaveDoc): void {
+  const byName = new Map<string, SignalRow>()
+  for (const d of from.domains) for (const r of d.rows) byName.set(r.name, r)
+  for (const d of to.domains) {
+    const old = from.domains.find((o) => o.name === d.name)
+    if (old) d.period = old.period
+    for (const r of d.rows) {
+      const o = byName.get(r.name)
+      if (o) {
+        r.color = o.color
+        if (r.kind === o.kind) r.width = o.width
+      }
+    }
+  }
+}
+
+interface RawSig {
+  name: string
+  wave: string
+  data: string[]
+  node: string
+  period: number
+  phase: number
+}
+
+function asSig(item: unknown): RawSig | null {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null
+  const o = item as Record<string, unknown>
+  if (typeof o.wave !== 'string') return null
+  const data = Array.isArray(o.data) ? o.data.map(String) : typeof o.data === 'string' ? o.data.split(/\s+/).filter(Boolean) : []
+  return {
+    name: typeof o.name === 'string' ? o.name : '',
+    wave: o.wave,
+    data,
+    node: typeof o.node === 'string' ? o.node : '',
+    period: typeof o.period === 'number' && o.period > 0 ? o.period : 1,
+    phase: typeof o.phase === 'number' ? o.phase : 0,
+  }
+}
+
+interface RawGroup {
+  name: string
+  sigs: RawSig[]
+}
+
+/** 맨 위 묶음 하나 = 클럭 도메인 하나. 안쪽 묶음은 펼친다. 묶이지 않은 신호는 기본 도메인으로. */
+function collectGroups(signal: unknown[]): RawGroup[] {
+  const loose: RawSig[] = []
+  const groups: RawGroup[] = []
+  const flatten = (items: unknown[], into: RawSig[]) => {
+    for (const it of items) {
+      if (Array.isArray(it)) flatten(it.slice(1), into)
+      else {
+        const s = asSig(it)
+        if (s) into.push(s)
+      }
+    }
+  }
+  for (const it of signal) {
+    if (Array.isArray(it)) {
+      const g: RawGroup = { name: typeof it[0] === 'string' ? it[0] : '', sigs: [] }
+      flatten(it.slice(1), g.sigs)
+      if (g.sigs.length) groups.push(g)
+    } else {
+      const s = asSig(it)
+      if (s) loose.push(s)
+    }
+  }
+  if (loose.length) groups.unshift({ name: '', sigs: loose })
+  return groups
+}
+
+const isClockWave = (wave: string) => /^[pPnN]/.test(wave.trim())
+const isBusWave = (wave: string) => /[=2-9]/.test(wave)
+
+/**
+ * 글자 하나를 시간 함수로 펼친다. 반환: 글자 i 의 앞/뒤 절반 값(클럭 글자는 둘이 다르다).
+ * '.' 과 '|' 는 앞 글자를 이어간다.
+ */
+function expandWave(sig: RawSig): { first: Value; second: Value }[] {
+  const out: { first: Value; second: Value }[] = []
+  let prev = 'x'
+  let dataIndex = 0
+  let lastData: Value = 'x'
+  for (const raw of sig.wave) {
+    const c = raw === '.' || raw === '|' ? prev : raw
+    let first: Value
+    let second: Value
+    switch (c) {
+      case 'p': case 'P': first = '1'; second = '0'; break
+      case 'n': case 'N': first = '0'; second = '1'; break
+      case '1': case 'h': case 'H': case 'u': first = second = '1'; break
+      case '0': case 'l': case 'L': case 'd': first = second = '0'; break
+      case 'z': first = second = 'z'; break
+      case '=': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9':
+        if (raw === '.' || raw === '|') first = second = lastData
+        else {
+          lastData = sig.data[dataIndex++] ?? ''
+          if (lastData === '' || lastData.toLowerCase() === 'x') lastData = ' '
+          first = second = lastData
+        }
+        break
+      default: first = second = 'x'
+    }
+    out.push({ first, second })
+    if (raw !== '.' && raw !== '|') prev = c
+  }
+  return out
+}
+
+function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
+  const groups = collectGroups(signal)
+  if (groups.length === 0) throw new Error('신호가 하나도 없습니다')
+
+  const domains: Domain[] = []
+  const nodeAt = new Map<string, Anchor>()
+  let maxTime = 0
+
+  groups.forEach((g, gi) => {
+    const clockIdx = g.sigs.findIndex((s) => isClockWave(s.wave))
+    const clock = clockIdx >= 0 ? g.sigs[clockIdx]! : null
+    const periodNs = (clock ? clock.period : 1) * NS_PER_UNIT
+    const domain: Domain = {
+      id: newId('d'),
+      name: g.name || clock?.name || (gi === 0 ? 'clk' : `clk_${gi}`),
+      period: periodNs,
+      // 클럭 신호가 없는 묶음은 async 로 본다
+      clock: clock !== null,
+      rows: [],
+    }
+    const slotNs = periodNs / 2
+
+    g.sigs.forEach((s, si) => {
+      const charNs = s.period * NS_PER_UNIT
+      const offset = -s.phase * NS_PER_UNIT
+      maxTime = Math.max(maxTime, s.wave.length * charNs + offset)
+      const rowId = si === clockIdx ? clockRowId(domain.id) : newId('r')
+      ;[...s.node].forEach((ch, i) => {
+        if (ch !== '.' && ch !== ' ') nodeAt.set(ch, { rowId, b: Math.max(0, Math.round((i * charNs + offset) / slotNs)) })
+      })
+      if (si === clockIdx) return
+
+      const cells = expandWave(s)
+      const slots = Math.max(1, Math.ceil((s.wave.length * charNs + offset) / slotNs))
+      const values: Value[] = []
+      for (let j = 0; j < slots; j += 1) {
+        const t = (j + 0.5) * slotNs - offset
+        const ci = Math.floor(t / charNs)
+        const cell = cells[Math.min(Math.max(ci, 0), cells.length - 1)]
+        const frac = t / charNs - ci
+        values.push(cell ? (frac < 0.5 ? cell.first : cell.second) : 'x')
+      }
+      const bus = isBusWave(s.wave)
+      domain.rows.push({
+        id: rowId,
+        name: s.name,
+        kind: bus ? 'bus' : 'bit',
+        width: bus ? 8 : 1,
+        color: null,
+        values: bus ? values.map((v) => (v === ' ' ? 'x' : v)) : values.map((v) => (v === '0' || v === '1' || v === 'z' ? v : 'x')),
+      })
+    })
+    domains.push(domain)
+  })
+
+  const arrows: Arrow[] = []
+  for (const e of edges) {
+    if (typeof e !== 'string') continue
+    const m = /^\s*([^\s~\-<>|+])\s*([~\-<>|+]+)\s*([^\s~\-<>|+])\s*(.*)$/.exec(e)
+    if (!m) continue
+    const from = nodeAt.get(m[1]!)
+    const to = nodeAt.get(m[3]!)
+    if (!from || !to) continue
+    arrows.push({ id: newId('a'), from, to, label: m[4]!.trim(), shape: m[2]!.includes('~') ? 'curve' : 'straight' })
+  }
+
+  const base = domains[0]!
+  return { version: 1, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows }
+}
