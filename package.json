@@ -1,8 +1,13 @@
 {
   "name": "waveformer",
   "version": "0.1.0",
-  "description": "디지털 타이밍 다이어그램을 손으로 그리는 도구 — WaveDrom(WaveJSON) 호환 저장",
+  "description": "Draw digital timing diagrams with the mouse and save them as WaveDrom-compatible WaveJSON",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/radic2682/waveformer.git"
+  },
+  "homepage": "https://github.com/radic2682/waveformer",
   "private": true,
   "type": "module",
   "scripts": {

@@ -4,6 +4,8 @@
  */
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { type WaveDoc, rowValues } from '../core/model'
+import { displayBusValue } from '../core/busvalue'
+import { formatDelta, markerDelta, markerLabel } from '../core/markers'
 import {
   HEADER_H,
   type Layout,
@@ -29,6 +31,8 @@ export interface Pal {
   arrowSel: string
   labelBg: string
   divider: string
+  marker: string
+  markerInk: string
 }
 
 export const SCREEN_PAL: Pal = {
@@ -44,6 +48,8 @@ export const SCREEN_PAL: Pal = {
   arrowSel: 'var(--arrow-sel)',
   labelBg: 'var(--paper)',
   divider: 'var(--divider)',
+  marker: 'var(--marker)',
+  markerInk: 'var(--marker-ink)',
 }
 
 export const EXPORT_PAL: Pal = {
@@ -59,6 +65,8 @@ export const EXPORT_PAL: Pal = {
   arrowSel: '#2f6fb0',
   labelBg: '#ffffff',
   divider: '#dcdcd8',
+  marker: '#6d4fcf',
+  markerInk: '#ffffff',
 }
 
 export function WaveDefs({ pal, prefix }: { pal: Pal; prefix: string }) {
@@ -152,7 +160,7 @@ export function WaveBody({
           <g key={it.id}>
             {segs.map((seg, i) => {
               if (seg.kind === 'z') return <path key={i} d={seg.d} fill="none" stroke={color} strokeWidth={1.4} />
-              const label = fitText(seg.text, seg.room)
+              const label = fitText(displayBusValue(seg.text, it.row.radix, it.row.width), seg.room)
               return (
                 <g key={i}>
                   <path
@@ -202,6 +210,48 @@ function ClockWave({ slots, slotW, top, bottom, pal }: { slots: number; slotW: n
       <path d={highs.join('')} fill={pal.clock} fillOpacity={0.1} />
       <path d={clockPath(slots, slotW, top, bottom)} fill="none" stroke={pal.clock} strokeWidth={1.5} strokeLinejoin="round" />
       {marks.length > 0 && <path d={marks.join('')} fill={pal.clock} />}
+    </g>
+  )
+}
+
+/** 시간 표지: 세로선, 머리줄의 이름표, 이웃한 표지 사이의 간격 */
+export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null }) {
+  if (doc.markers.length === 0) return null
+  const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
+  const xOf = (t: number) => t * layout.pxPerNs
+  const font = "'Cascadia Mono', Consolas, monospace"
+  return (
+    <g className="markers" pointerEvents="none">
+      {sorted.map((m) => {
+        const x = xOf(m.t)
+        const sel = m.id === selectedId
+        return (
+          <g key={m.id}>
+            <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={sel ? 1.8 : 1.2} strokeDasharray={sel ? undefined : '5 3'} />
+            <rect x={x - 8} y={5} width={16} height={16} rx={4} fill={pal.marker} />
+            <text x={x} y={16.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fontFamily={font} fill={pal.markerInk}>
+              {markerLabel(doc, m.id)}
+            </text>
+          </g>
+        )
+      })}
+      {sorted.slice(1).map((m, i) => {
+        const a = sorted[i]!
+        const text = formatDelta(markerDelta(doc, a, m))
+        const w = text.length * 6.4 + 14
+        const x0 = xOf(a.t)
+        const x1 = xOf(m.t)
+        if (x1 - x0 < w + 40) return null
+        const cx = (x0 + x1) / 2
+        return (
+          <g key={m.id}>
+            <rect x={cx - w / 2} y={4.5} width={w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
+            <text x={cx} y={16.5} textAnchor="middle" fontSize={10.5} fontFamily={font} fill={pal.marker}>
+              {text}
+            </text>
+          </g>
+        )
+      })}
     </g>
   )
 }

@@ -27,7 +27,7 @@ export function WindowControls({ onCloseWindow = closeWindow }: WindowControlsPr
 
   return (
     <div className="wincontrols">
-      <button type="button" className="winbtn" aria-label="최소화" onClick={minimizeWindow}>
+      <button type="button" className="winbtn" title="최소화" aria-label="최소화" onClick={minimizeWindow}>
         <svg viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1 5.5h8" />
         </svg>
@@ -35,6 +35,7 @@ export function WindowControls({ onCloseWindow = closeWindow }: WindowControlsPr
       <button
         type="button"
         className="winbtn"
+        title={maximized ? '이전 크기로' : '최대화'}
         aria-label={maximized ? '이전 크기로' : '최대화'}
         onClick={toggleMaximizeWindow}
       >
@@ -49,7 +50,7 @@ export function WindowControls({ onCloseWindow = closeWindow }: WindowControlsPr
           </svg>
         )}
       </button>
-      <button type="button" className="winbtn winbtn-close" aria-label="닫기" onClick={onCloseWindow}>
+      <button type="button" className="winbtn winbtn-close" title="닫기" aria-label="닫기" onClick={onCloseWindow}>
         <svg viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1.8 1.8l6.4 6.4M8.2 1.8L1.8 8.2" />
         </svg>

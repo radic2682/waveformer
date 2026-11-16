@@ -13,6 +13,9 @@ export type ArrowShape = 'curve' | 'straight'
 /** bit 행: '0' | '1' | 'x' | 'z'. bus 행: 'x' | 'z' | 그 밖의 문자열(값). */
 export type Value = string
 
+/** bus 값을 보여 주는 진법. 없으면 입력한 그대로 보인다. */
+export type Radix = 'hex' | 'dec' | 'bin'
+
 export interface SignalRow {
   id: string
   name: string
@@ -23,6 +26,8 @@ export interface SignalRow {
   color: string | null
   /** 반주기 단위 값. 짧으면 마지막 값이 이어진다고 본다. */
   values: Value[]
+  /** bus 행의 진법. 없으면 입력한 그대로. */
+  radix?: Radix
 }
 
 export interface Domain {
@@ -49,12 +54,22 @@ export interface Arrow {
   shape: ArrowShape
 }
 
+/** 시간 표지. t 는 문서 시작에서부터의 시각(ns). */
+export interface Marker {
+  id: string
+  t: number
+}
+
+/** 문서 형식 버전. 2: markers 와 bus radix 추가. 1 파일도 그대로 열린다. */
+export const DOC_VERSION = 2
+
 export interface WaveDoc {
-  version: 1
+  version: number
   /** 첫 번째(기준) 도메인의 사이클 수. 다른 도메인은 같은 시간 길이를 덮는다. */
   cycles: number
   domains: Domain[]
   arrows: Arrow[]
+  markers: Marker[]
 }
 
 export const MIN_CYCLES = 1
@@ -128,7 +143,7 @@ export function createDoc(): WaveDoc {
   const cycles = 24
   const domain: Domain = { id: newId('d'), name: 'clk', period: 10, clock: true, rows: [] }
   for (let i = 0; i < 5; i += 1) domain.rows.push(newRow('bit', `sig${i}`, cycles * 2))
-  return { version: 1, cycles, domains: [domain], arrows: [] }
+  return { version: DOC_VERSION, cycles, domains: [domain], arrows: [], markers: [] }
 }
 
 /* ── 찾기 ───────────────────────────────────────────────────────────── */
@@ -156,7 +171,7 @@ export function transitions(values: readonly Value[]): number[] {
 
 /* ── 고치기 ─────────────────────────────────────────────────────────── */
 
-function mapRow(doc: WaveDoc, rowId: string, fn: (row: SignalRow, domain: Domain) => SignalRow): WaveDoc {
+export function mapRow(doc: WaveDoc, rowId: string, fn: (row: SignalRow, domain: Domain) => SignalRow): WaveDoc {
   let changed = false
   const domains = doc.domains.map((domain) => {
     const index = domain.rows.findIndex((r) => r.id === rowId)
@@ -172,7 +187,7 @@ function mapRow(doc: WaveDoc, rowId: string, fn: (row: SignalRow, domain: Domain
   return changed ? { ...doc, domains } : doc
 }
 
-function mapDomain(doc: WaveDoc, domainId: string, fn: (domain: Domain) => Domain): WaveDoc {
+export function mapDomain(doc: WaveDoc, domainId: string, fn: (domain: Domain) => Domain): WaveDoc {
   let changed = false
   const domains = doc.domains.map((d) => {
     if (d.id !== domainId) return d
@@ -392,6 +407,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         width: typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
         values: Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
       })
     }
     const period = typeof d.period === 'number' && d.period > 0 ? d.period : 10
@@ -419,6 +435,14 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
       })
     }
   }
+  const markers: Marker[] = []
+  if (Array.isArray(o.markers)) {
+    for (const mRaw of o.markers) {
+      const m = mRaw as Record<string, unknown> | null
+      if (!m || typeof m.t !== 'number' || !Number.isFinite(m.t) || m.t < 0) continue
+      markers.push({ id: typeof m.id === 'string' ? m.id : newId('m'), t: m.t })
+    }
+  }
   const cycles = typeof o.cycles === 'number' ? o.cycles : 24
-  return { version: 1, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows }
+  return { version: DOC_VERSION, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
 }

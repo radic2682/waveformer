@@ -1,0 +1,203 @@
+/**
+ * 파형 칸 범위 선택과 그 위의 편집(복사·붙여넣기·채우기·반전·자동 증가).
+ * 선택은 한 도메인 안의 직사각형이다: 행 번호 r0..r1(둘 다 포함)과 반주기 칸 s0..s1(s1 은 포함 안 함).
+ */
+import { formatBusValue, incrementValue, parseBusValue } from './busvalue'
+import {
+  type Grain,
+  type RowKind,
+  type SignalRow,
+  type Value,
+  type WaveDoc,
+  defaultValue,
+  grainRange,
+  mapDomain,
+  rowValues,
+  slotCount,
+} from './model'
+
+export interface Selection {
+  domainId: string
+  r0: number
+  r1: number
+  s0: number
+  s1: number
+}
+
+export interface Clip {
+  /** 칸 수 */
+  width: number
+  rows: { kind: RowKind; values: Value[] }[]
+}
+
+/** 두 모서리 칸(행 번호, 칸 번호)에서 편집 단위에 맞춘 선택 범위를 만든다. */
+export function makeSelection(
+  domainId: string,
+  a: { row: number; slot: number },
+  b: { row: number; slot: number },
+  grain: Grain,
+  slots: number,
+): Selection {
+  const lo = grainRange(Math.min(a.slot, b.slot), grain)[0]
+  const hi = grainRange(Math.max(a.slot, b.slot), grain)[1]
+  return {
+    domainId,
+    r0: Math.min(a.row, b.row),
+    r1: Math.max(a.row, b.row),
+    s0: Math.max(0, lo),
+    s1: Math.min(slots, hi),
+  }
+}
+
+/** Shift+클릭: 선택과 새 칸을 모두 덮도록 넓힌다. 다른 도메인이면 새 칸만 고른다. */
+export function extendSelection(
+  sel: Selection | null,
+  domainId: string,
+  cell: { row: number; slot: number },
+  grain: Grain,
+  slots: number,
+): Selection {
+  const target = makeSelection(domainId, cell, cell, grain, slots)
+  if (!sel || sel.domainId !== domainId) return target
+  return {
+    domainId,
+    r0: Math.min(sel.r0, target.r0),
+    r1: Math.max(sel.r1, target.r1),
+    s0: Math.min(sel.s0, target.s0),
+    s1: Math.max(sel.s1, target.s1),
+  }
+}
+
+/** 문서가 바뀐 뒤에도 선택이 유효하도록 다듬는다. 남은 칸이 없으면 null. */
+export function clampSelection(doc: WaveDoc, sel: Selection | null): Selection | null {
+  if (!sel) return null
+  const domain = doc.domains.find((d) => d.id === sel.domainId)
+  if (!domain || domain.rows.length === 0) return null
+  const slots = slotCount(doc, domain)
+  const r0 = Math.max(0, sel.r0)
+  const r1 = Math.min(domain.rows.length - 1, sel.r1)
+  const s0 = Math.max(0, sel.s0)
+  const s1 = Math.min(slots, sel.s1)
+  if (r0 > r1 || s0 >= s1) return null
+  return r0 === sel.r0 && r1 === sel.r1 && s0 === sel.s0 && s1 === sel.s1 ? sel : { domainId: sel.domainId, r0, r1, s0, s1 }
+}
+
+export function selectedRows(doc: WaveDoc, sel: Selection): SignalRow[] {
+  const domain = doc.domains.find((d) => d.id === sel.domainId)
+  return domain ? domain.rows.slice(sel.r0, sel.r1 + 1) : []
+}
+
+export function hasBusRow(doc: WaveDoc, sel: Selection): boolean {
+  return selectedRows(doc, sel).some((r) => r.kind === 'bus')
+}
+
+export function hasBitRow(doc: WaveDoc, sel: Selection): boolean {
+  return selectedRows(doc, sel).some((r) => r.kind === 'bit')
+}
+
+/** 선택한 행 안의 값을 바꾼다. fn 이 null 을 돌려주면 그 행은 그대로 둔다. */
+function editSelection(doc: WaveDoc, sel: Selection, fn: (row: SignalRow, from: Value[]) => Value[] | null): WaveDoc {
+  const checked = clampSelection(doc, sel)
+  if (!checked) return doc
+  return mapDomain(doc, checked.domainId, (domain) => {
+    let changed = false
+    const rows = domain.rows.map((row, i) => {
+      if (i < checked.r0 || i > checked.r1) return row
+      const n = Math.max(checked.s1, row.values.length)
+      const all = rowValues(row, n)
+      const slice = all.slice(checked.s0, checked.s1)
+      const out = fn(row, slice)
+      if (!out || out.every((v, k) => v === slice[k])) return row
+      changed = true
+      for (let k = 0; k < out.length; k += 1) all[checked.s0 + k] = out[k]!
+      return { ...row, values: all }
+    })
+    return changed ? { ...domain, rows } : domain
+  })
+}
+
+/** Delete: 행의 기본값(bit 는 Low, bus 는 X)으로 되돌린다. */
+export function clearSelection(doc: WaveDoc, sel: Selection): WaveDoc {
+  return editSelection(doc, sel, (row, from) => from.map(() => defaultValue(row.kind)))
+}
+
+/** High / Low / X / Z 로 채운다. bus 행에는 X 와 Z 만 들어간다. */
+export function fillSelection(doc: WaveDoc, sel: Selection, value: '0' | '1' | 'x' | 'z'): WaveDoc {
+  return editSelection(doc, sel, (row, from) => (row.kind === 'bus' && (value === '0' || value === '1') ? null : from.map(() => value)))
+}
+
+/** bit 행의 High 와 Low 를 뒤집는다(X, Z, bus 는 그대로). */
+export function invertSelection(doc: WaveDoc, sel: Selection): WaveDoc {
+  return editSelection(doc, sel, (row, from) => (row.kind === 'bit' ? from.map((v) => (v === '1' ? '0' : v === '0' ? '1' : v)) : null))
+}
+
+/**
+ * bus 행을 편집 단위(unit 칸)마다 step 씩 올리며 채운다.
+ * 시작 값은 선택 첫 칸의 값이고, 숫자로 읽을 수 없으면 0 에서 시작한다.
+ */
+export function autoIncrement(doc: WaveDoc, sel: Selection, unit: number, step = 1): WaveDoc {
+  const u = Math.max(1, unit)
+  return editSelection(doc, sel, (row, from) => {
+    if (row.kind !== 'bus') return null
+    const first = from[0]!
+    let current: Value
+    if (incrementValue(first, 0, row.radix, row.width) !== null) current = first
+    else current = row.radix ? formatBusValue(0n, row.radix, row.width) : '0'
+    const out: Value[] = []
+    for (let i = 0; i < from.length; i += u) {
+      for (let k = 0; k < u && i + k < from.length; k += 1) out.push(current)
+      current = incrementValue(current, step, row.radix, row.width) ?? current
+    }
+    return out
+  })
+}
+
+/* ── 복사 / 붙여넣기 ─────────────────────────────────────────────────── */
+
+export function copySelection(doc: WaveDoc, sel: Selection): Clip | null {
+  const checked = clampSelection(doc, sel)
+  if (!checked) return null
+  const rows = selectedRows(doc, checked).map((row) => ({
+    kind: row.kind,
+    values: rowValues(row, checked.s1).slice(checked.s0, checked.s1),
+  }))
+  return { width: checked.s1 - checked.s0, rows }
+}
+
+function asKind(v: Value, from: RowKind, to: RowKind): Value {
+  if (from === to || v === 'x' || v === 'z') return v
+  if (to === 'bus') return v
+  // bus → bit: 0 이면 Low, 아니면 High
+  return parseBusValue(v) === 0n ? '0' : '1'
+}
+
+/**
+ * 클립을 (rowIndex, slot) 에 붙인다. 문서 끝(칸)과 도메인의 마지막 행을 넘는 부분은 잘린다.
+ * 붙인 영역을 선택으로 함께 돌려준다. 붙일 곳이 없으면 doc 그대로, sel 은 null.
+ */
+export function pasteClip(
+  doc: WaveDoc,
+  domainId: string,
+  rowIndex: number,
+  slot: number,
+  clip: Clip,
+): { doc: WaveDoc; sel: Selection | null } {
+  const domain = doc.domains.find((d) => d.id === domainId)
+  if (!domain || clip.rows.length === 0 || clip.width === 0) return { doc, sel: null }
+  const slots = slotCount(doc, domain)
+  const s0 = Math.max(0, slot)
+  const width = Math.min(clip.width, slots - s0)
+  const rowCount = Math.min(clip.rows.length, domain.rows.length - rowIndex)
+  if (width <= 0 || rowCount <= 0 || rowIndex < 0) return { doc, sel: null }
+  const next = mapDomain(doc, domainId, (d) => ({
+    ...d,
+    rows: d.rows.map((row, i) => {
+      const src = clip.rows[i - rowIndex]
+      if (i < rowIndex || i >= rowIndex + rowCount || !src) return row
+      const values = rowValues(row, Math.max(s0 + width, row.values.length))
+      for (let k = 0; k < width; k += 1) values[s0 + k] = asKind(src.values[k]!, src.kind, row.kind)
+      return values.length === row.values.length && values.every((v, k) => v === row.values[k]) ? row : { ...row, values }
+    }),
+  }))
+  return { doc: next, sel: { domainId, r0: rowIndex, r1: rowIndex + rowCount - 1, s0, s1: s0 + width } }
+}

@@ -5,7 +5,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { type WaveDoc, hasClock } from '../core/model'
 import { CLOCK_H, type EdgeStyle, HEADER_H, layoutDoc } from '../core/geometry'
-import { ArrowsBody, EXPORT_PAL, WaveBody, WaveDefs } from './WaveLayers'
+import { ArrowsBody, EXPORT_PAL, MarkersBody, WaveBody, WaveDefs } from './WaveLayers'
 
 const FONT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
 const PAD = 12
@@ -62,6 +62,7 @@ function ExportDiagram({ doc, zoom, edgeStyle }: { doc: WaveDoc; zoom: number; e
         <g transform={`translate(${nameW} 0)`}>
           <WaveBody doc={doc} layout={layout} pal={pal} prefix="wfx" showHalf={false} />
           <ArrowsBody doc={doc} layout={layout} pal={pal} />
+          <MarkersBody doc={doc} layout={layout} pal={pal} />
         </g>
       </g>
     </svg>

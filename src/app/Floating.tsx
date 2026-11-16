@@ -1,3 +1,4 @@
+import { Check } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** 화면 좌표(x, y)에 뜨는 상자. 바깥을 누르거나 Esc 로 닫힌다. 창 밖으로 넘치면 안쪽으로 민다. */
@@ -53,11 +54,14 @@ export interface MenuItem {
   label: string
   hint?: string
   danger?: boolean
+  /** 정해지면(true/false) 앞에 체크 자리를 둔다 */
+  checked?: boolean
   disabled?: boolean
   onSelect: () => void
 }
 
 export function Menu({ x, y, items, onClose }: { x: number; y: number; items: (MenuItem | 'sep')[]; onClose: () => void }) {
+  const hasCheck = items.some((it) => it !== 'sep' && it.checked !== undefined)
   return (
     <Floating x={x} y={y} onClose={onClose} className="menu">
       {items.map((it, i) =>
@@ -74,7 +78,10 @@ export function Menu({ x, y, items, onClose }: { x: number; y: number; items: (M
               it.onSelect()
             }}
           >
-            <span>{it.label}</span>
+            <span className="menu-label">
+              {hasCheck && <span className="menu-check">{it.checked ? <Check size={12} weight="bold" /> : null}</span>}
+              <span className="menu-text">{it.label}</span>
+            </span>
             {it.hint && <span className="menu-hint">{it.hint}</span>}
           </button>
         ),

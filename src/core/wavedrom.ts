@@ -13,6 +13,7 @@ import {
   type Domain,
   type SignalRow,
   type Value,
+  DOC_VERSION,
   type WaveDoc,
   clockRowId,
   coerceDoc,
@@ -33,7 +34,7 @@ export interface WaveJson {
   signal: WaveItem[]
   edge?: string[]
   config?: Record<string, unknown>
-  waveformer?: { version: 1; doc: WaveDoc }
+  waveformer?: { version: number; doc: WaveDoc }
 }
 
 /* ── 내보내기 ───────────────────────────────────────────────────────── */
@@ -150,7 +151,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
   const out: WaveJson = { signal }
   if (edge.length) out.edge = edge
   out.config = { hscale: 1 }
-  out.waveformer = { version: 1, doc: trimmed }
+  out.waveformer = { version: DOC_VERSION, doc: trimmed }
   return out
 }
 
@@ -213,7 +214,10 @@ export function parseWaveFile(text: string): WaveDoc {
     throw new Error('"signal" 배열이 없습니다 — WaveJSON 파일이 아닙니다')
   }
   const imported = importWaveJson(obj.signal as unknown[], Array.isArray(obj.edge) ? (obj.edge as unknown[]) : [])
-  if (embedded) carryColors(embedded, imported)
+  if (embedded) {
+    carryColors(embedded, imported)
+    imported.markers = embedded.markers
+  }
   return imported
 }
 
@@ -395,5 +399,5 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   }
 
   const base = domains[0]!
-  return { version: 1, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows }
+  return { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [] }
 }

@@ -1,0 +1,41 @@
+/* 편집 기능: 범위 선택, 시간 표지, 값 표시 */
+:root {
+  --marker: #6d4fcf;
+  --marker-ink: #ffffff;
+  --range-fill: rgb(47 111 176 / 14%);
+}
+:root[data-theme='dark'] {
+  --marker: #a493ec;
+  --marker-ink: #1d2024;
+  --range-fill: rgb(121 173 221 / 20%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --marker: #a493ec;
+    --marker-ink: #1d2024;
+    --range-fill: rgb(121 173 221 / 20%);
+  }
+}
+
+.range-select {
+  fill: var(--range-fill);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.marker-ghost {
+  stroke: var(--marker);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.wave-scroll.tool-select .wave-svg { cursor: cell; }
+.wave-scroll.on-ruler .wave-svg { cursor: pointer; }
+.wave-scroll.on-marker .wave-svg { cursor: ew-resize; }
+.wave-scroll.dragging-marker .wave-svg { cursor: ew-resize; }
+
+.pop-title-gap { margin-top: 10px; }
+.seg-radix button { padding-left: 4px; padding-right: 4px; font-family: 'Cascadia Mono', Consolas, monospace; }
+.seg-radix button:first-child { font-family: inherit; }

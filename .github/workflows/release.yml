@@ -1,0 +1,84 @@
+name: Release
+
+# Releases are normally built on a Windows PC with scripts/release-local.mjs.
+# This workflow is a fallback and only runs when started by hand. It builds the signed Windows
+# installer and uploads it, with latest.json, as a DRAFT release. Publish the draft by hand after
+# checking it. The tag is created when the draft is published.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer and draft release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      WAVEFORMER_REQUIRE_UPDATER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: node scripts/release-scan.mjs
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Release preflight and updater config
+        env:
+          WAVEFORMER_UPDATER_PUBLIC_KEY: ${{ secrets.WAVEFORMER_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          node scripts/write-updater-config.mjs
+          node scripts/release-preflight.mjs
+      - name: Build installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --config src-tauri/tauri.updater.conf.json
+      - name: Collect release files and write latest.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = node -p "require('./package.json').version"
+          $tag = "v$version"
+          $out = "dist-release/$tag"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_${version}_*-setup.exe" | Select-Object -First 1
+          if ($null -eq $setup) { throw 'Setup -setup.exe was not generated.' }
+          if (-not (Test-Path "$($setup.FullName).sig")) { throw 'Updater signature (.sig) was not generated.' }
+          Copy-Item $setup.FullName, "$($setup.FullName).sig" $out
+          $env:WAVEFORMER_UPDATER_BUNDLE = Join-Path $out $setup.Name
+          $env:WAVEFORMER_RELEASE_TAG = $tag
+          $env:WAVEFORMER_UPDATE_MANIFEST = "$out/latest.json"
+          node scripts/write-update-manifest.mjs
+          Get-ChildItem $out
+          "TAG=$tag" >> $env:GITHUB_ENV
+          "OUT=$out" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waveformer-release-${{ env.TAG }}
+          path: ${{ env.OUT }}/*
+          if-no-files-found: error
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = Get-ChildItem $env:OUT -File | Where-Object Name -ne 'latest.json' | ForEach-Object FullName
+          $files += (Resolve-Path "$env:OUT/latest.json").Path
+          $notes = "docs/releases/$env:TAG.md"
+          $notesArgs = if (Test-Path $notes) { @('--notes-file', $notes) } else { @('--generate-notes') }
+          gh release create $env:TAG --draft --target $env:GITHUB_SHA --title "Waveformer $env:TAG" @notesArgs @files

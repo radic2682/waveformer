@@ -3,10 +3,18 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 .tmp/
+.claude/
 *.log
 
-# 앱에서 저장한 작업 파일
+# Saved work files from the app (keep the project JSON files)
 /*.json
 !/package.json
 !/package-lock.json
 !/tsconfig.json
+
+# Release and agent state (never commit)
+.release-denylist.txt
+dist-release/
+latest.json
+release.env
+src-tauri/tauri.updater.conf.json

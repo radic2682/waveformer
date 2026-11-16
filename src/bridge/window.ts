@@ -94,3 +94,22 @@ async function withTitle(title: string) {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   await getCurrentWindow().setTitle(title)
 }
+
+/**
+ * 파일을 창에 끌어다 놓는 것을 지켜본다. Tauri 는 웹뷰 기본 끌어놓기를 가로채 경로를 주므로
+ * 그 이벤트를 쓰고, 브라우저에서는 호출하는 쪽이 HTML5 drop 으로 처리한다.
+ * hover 는 파일이 창 위에 있는 동안 true.
+ */
+export async function watchFileDrop(onHover: (over: boolean) => void, onPaths: (paths: string[]) => void): Promise<() => void> {
+  if (!isDesktop()) return () => undefined
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview')
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const p = event.payload
+    if (p.type === 'enter' || p.type === 'over') onHover(true)
+    else if (p.type === 'leave') onHover(false)
+    else if (p.type === 'drop') {
+      onHover(false)
+      onPaths(p.paths)
+    }
+  })
+}

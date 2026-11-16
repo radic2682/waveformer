@@ -46,11 +46,18 @@ import {
   layoutDoc,
   nearestAnchor,
 } from '../core/geometry'
-import { ArrowsBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
+import { type Clip, type Selection, autoIncrement, clampSelection, clearSelection, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip } from '../core/selection'
+import { deleteCycle, insertCycle } from '../core/cycles'
+import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
+import { RADIX_LABEL, normalizeForRow, setBusRadix } from '../core/busvalue'
+import { ArrowsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
 
-export type Tool = 'hand' | 'point'
+/** 앱 안의 클립보드. 문서를 바꾸거나 새로 열어도 붙여넣을 수 있다. */
+let sharedClip: Clip | null = null
+
+export type Tool = 'hand' | 'point' | 'select'
 
 export const ZOOM_MIN = 10
 export const ZOOM_MAX = 240
@@ -111,8 +118,31 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'sep')[] } | null>(null)
   const [pop, setPop] = useState<{ kind: 'color' | 'type'; rowId: string; x: number; y: number } | null>(null)
   const [editName, setEditName] = useState<string | null>(null)
+  const [sel, setSel] = useState<Selection | null>(null)
+  const selDrag = useRef<{ domainId: string; anchor: { row: number; slot: number } } | null>(null)
+  const [clip, setClipState] = useState<Clip | null>(sharedClip)
+  const [selMarker, setSelMarker] = useState<string | null>(null)
+  const markerDrag = useRef<{ id: string; domainId: string } | null>(null)
+  const [rulerHover, setRulerHover] = useState<{ x: number; marker: string | null } | null>(null)
 
   const svgW = layout.width + RIGHT_PAD
+
+  const setClip = (c: Clip) => {
+    sharedClip = c
+    setClipState(c)
+  }
+  const changeSel = (next: Selection | null) =>
+    setSel((cur) =>
+      cur === next || (cur && next && cur.domainId === next.domainId && cur.r0 === next.r0 && cur.r1 === next.r1 && cur.s0 === next.s0 && cur.s1 === next.s1)
+        ? cur
+        : next,
+    )
+
+  // 문서가 바뀌어 사라진 칸을 가리키는 선택과 표지는 정리한다
+  useEffect(() => {
+    setSel((s) => clampSelection(doc, s))
+    setSelMarker((m) => (m && doc.markers.some((x) => x.id === m) ? m : null))
+  }, [doc])
 
   /* ── 좌표 ── */
   const local = useCallback((e: { clientX: number; clientY: number }) => {
@@ -177,9 +207,52 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }, [zoom])
 
   /* ── 파형 영역 포인터 ── */
+  /* ── 선택·표지 보조 ── */
+  const markerAtX = (x: number) => doc.markers.find((m) => Math.abs(m.t * layout.pxPerNs - x) <= 6)
+
+  /** 도메인의 반주기 격자에 맞춘 시각(ns) */
+  const snapTime = (domainId: string, x: number) => {
+    const band = bandOf(layout, domainId)
+    if (!band) return 0
+    return Math.round(x / band.slotW) * (band.domain.period / 2)
+  }
+
+  const gridCell = (domainId: string, x: number, y: number) => {
+    const band = bandOf(layout, domainId)
+    if (!band) return null
+    const n = band.domain.rows.length
+    const row = Math.max(0, Math.min(n - 1, Math.floor((y - band.rowsY) / ROW_H)))
+    const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
+    return { row, slot, slots: band.slots }
+  }
+
+  function startRuler(e: ReactPointerEvent<SVGSVGElement>, domainId: string, x: number) {
+    onSelectArrow(null)
+    changeSel(null)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const hit = markerAtX(x)
+    begin()
+    if (hit) {
+      setSelMarker(hit.id)
+      markerDrag.current = { id: hit.id, domainId }
+      return
+    }
+    // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
+    const id = newId('m')
+    const t = snapTime(domainId, x)
+    apply((d) => addMarker(d, t, id))
+    setSelMarker(id)
+    markerDrag.current = { id, domainId }
+  }
+
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0) return
     const p = local(e)
+    const head = itemAtY(layout, p.y)
+    if (head && head.kind === 'header' && p.x >= -2 && p.x <= layout.width + 4) {
+      startRuler(e, head.domain.id, p.x)
+      return
+    }
     if (tool === 'point') {
       const a = nearestAnchor(anchors, p.x, p.y, SNAP)
       if (a) {
@@ -191,11 +264,26 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       return
     }
     onSelectArrow(null)
+    setSelMarker(null)
     const it = itemAtY(layout, p.y)
     if (!it || it.kind !== 'row') return
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (!cell) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    if (tool === 'select' || e.ctrlKey || e.metaKey) {
+      setBusEdit(null)
+      const grid = gridCell(it.domain.id, p.x, p.y)
+      if (!grid) return
+      const corner = { row: it.index, slot: cell.start }
+      if (e.shiftKey && sel) {
+        changeSel(extendSelection(sel, it.domain.id, corner, grain, grid.slots))
+        return
+      }
+      selDrag.current = { domainId: it.domain.id, anchor: corner }
+      changeSel(makeSelection(it.domain.id, corner, corner, grain, grid.slots))
+      return
+    }
+    changeSel(null)
     if (it.row.kind === 'bit') {
       const cur = valueAt(it.row, cell.start)
       const value = e.shiftKey ? 'x' : e.altKey ? 'z' : cur === '1' ? '0' : '1'
@@ -215,6 +303,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       setConnect({ ...connect, x: p.x, y: p.y })
       return
     }
+    if (markerDrag.current) {
+      const md = markerDrag.current
+      const t = snapTime(md.domainId, p.x)
+      apply((d) => moveMarker(d, md.id, t))
+      return
+    }
+    if (selDrag.current) {
+      const sd = selDrag.current
+      const grid = gridCell(sd.domainId, p.x, p.y)
+      if (grid) changeSel(makeSelection(sd.domainId, sd.anchor, { row: grid.row, slot: grid.slot }, grain, grid.slots))
+      return
+    }
     if (paint.current) {
       const pr = paint.current
       const cell = cellAt(pr.rowId, pr.domainId, p.x)
@@ -230,6 +330,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       return
     }
     const it = itemAtY(layout, p.y)
+    if (it && it.kind === 'header' && p.x >= -2 && p.x <= layout.width + 4) {
+      const m = markerAtX(p.x)
+      const x = snapTime(it.domain.id, p.x) * layout.pxPerNs
+      if (!rulerHover || rulerHover.x !== x || rulerHover.marker !== (m?.id ?? null)) setRulerHover({ x, marker: m?.id ?? null })
+      if (hoverCell) setHoverCell(null)
+      setHoverAnchor(null)
+      return
+    }
+    if (rulerHover) setRulerHover(null)
     if (tool === 'point') {
       setHoverAnchor(nearestAnchor(anchors, p.x, p.y, SNAP))
       setHoverRow(it && it.kind !== 'header' ? it.id : null)
@@ -255,6 +364,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       }
       return
     }
+    if (markerDrag.current) {
+      markerDrag.current = null
+      end()
+      return
+    }
+    if (selDrag.current) {
+      selDrag.current = null
+      return
+    }
     if (paint.current) {
       paint.current = null
       end()
@@ -274,16 +392,69 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (!connect) setHoverAnchor(null)
     setHoverCell(null)
     setHoverRow(null)
+    setRulerHover(null)
+  }
+
+  function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (tool !== 'select') return
+    const p = local(e)
+    const it = itemAtY(layout, p.y)
+    if (!it || it.kind !== 'row' || it.row.kind !== 'bus') return
+    const cell = cellAt(it.id, it.domain.id, p.x)
+    if (cell) setBusEdit(cell)
   }
 
   function onContextMenu(e: React.MouseEvent<SVGSVGElement>) {
     e.preventDefault()
-    if (tool !== 'hand') return
+    if (tool === 'point') return
     const p = local(e)
     const it = itemAtY(layout, p.y)
-    if (!it || it.kind !== 'row') return
+    if (!it) return
+    const band = bandOf(layout, it.domain.id)
+    if (!band) return
+    const slotAt = Math.max(0, Math.min(band.slots - 1, Math.floor(p.x / band.slotW)))
+    const cycle = Math.floor(slotAt / 2)
+    const domainId = it.domain.id
+    const cycles = Math.ceil(band.slots / 2)
+    const cycleItems: (MenuItem | 'sep')[] = [
+      { label: '여기에 사이클 넣기', onSelect: () => { changeSel(null); apply((d) => insertCycle(d, domainId, cycle)) } },
+      { label: '이 사이클 지우기', danger: true, disabled: cycles <= 1, onSelect: () => { changeSel(null); apply((d) => deleteCycle(d, domainId, cycle)) } },
+    ]
+    if (it.kind === 'header') {
+      const hit = markerAtX(p.x)
+      const t = snapTime(domainId, p.x)
+      const mid = newId('m')
+      const items: (MenuItem | 'sep')[] = hit
+        ? [{ label: '표지 지우기', hint: 'Del', danger: true, onSelect: () => apply((d) => deleteMarker(d, hit.id)) }]
+        : [{ label: '여기에 표지 놓기', onSelect: () => apply((d) => addMarker(d, t, mid)) }]
+      if (doc.markers.length > 1) items.push({ label: '표지 모두 지우기', danger: true, onSelect: () => apply(clearMarkers) })
+      items.push('sep', ...cycleItems)
+      setMenu({ x: e.clientX, y: e.clientY, items })
+      return
+    }
+    if (it.kind !== 'row') {
+      setMenu({ x: e.clientX, y: e.clientY, items: cycleItems })
+      return
+    }
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (!cell) return
+    const inSel = !!sel && sel.domainId === domainId && it.index >= sel.r0 && it.index <= sel.r1 && cell.start >= sel.s0 && cell.start < sel.s1
+    if (inSel || tool === 'select') {
+      let target = sel
+      if (!inSel) {
+        const corner = { row: it.index, slot: cell.start }
+        target = makeSelection(domainId, corner, corner, grain, band.slots)
+        changeSel(target)
+      }
+      if (target) {
+        setMenu({
+          x: e.clientX,
+          y: e.clientY,
+          items: [...selectionItems(target, { domainId, row: it.index, slot: cell.start }), 'sep', ...cycleItems],
+        })
+        return
+      }
+    }
     const set = (v: Value) => () => apply((d) => setRange(d, cell.rowId, cell.start, cell.end, v))
     const items: (MenuItem | 'sep')[] =
       it.row.kind === 'bit'
@@ -298,9 +469,119 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             { label: 'Unknown', hint: 'X', onSelect: set('x') },
             { label: 'High-Z', hint: 'Z', onSelect: set('z') },
           ]
-    items.push('sep', { label: '행 삭제', danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
+    items.push('sep', ...cycleItems, 'sep', { label: '행 삭제', danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
     setMenu({ x: e.clientX, y: e.clientY, items })
   }
+
+  /* ── 선택 편집 ── */
+  interface PasteTarget {
+    domainId: string
+    row: number
+    slot: number
+  }
+
+  function pasteTarget(): PasteTarget | null {
+    if (hoverCell) {
+      const it = itemById(layout, hoverCell.rowId)
+      if (it && it.kind === 'row') return { domainId: it.domain.id, row: it.index, slot: hoverCell.start }
+    }
+    return sel ? { domainId: sel.domainId, row: sel.r0, slot: sel.s0 } : null
+  }
+
+  function doCopy(s: Selection | null = sel) {
+    const c = s ? copySelection(doc, s) : null
+    if (c) setClip(c)
+  }
+  function doClear(s: Selection | null = sel) {
+    if (s) apply((d) => clearSelection(d, s))
+  }
+  function doCut(s: Selection | null = sel) {
+    doCopy(s)
+    doClear(s)
+  }
+  function doPaste(target: PasteTarget | null = pasteTarget()) {
+    if (!clip || !target) return
+    const res = pasteClip(doc, target.domainId, target.row, target.slot, clip)
+    if (!res.sel) return
+    apply((d) => pasteClip(d, target.domainId, target.row, target.slot, clip).doc)
+    changeSel(res.sel)
+  }
+  function doFill(v: '0' | '1' | 'x' | 'z', s: Selection | null = sel) {
+    if (s) apply((d) => fillSelection(d, s, v))
+  }
+  function doInvert(s: Selection | null = sel) {
+    if (s) apply((d) => invertSelection(d, s))
+  }
+  function doIncrement(s: Selection | null = sel) {
+    if (s) apply((d) => autoIncrement(d, s, grain === 'full' ? 2 : 1))
+  }
+  function selectAll() {
+    const target = pasteTarget()
+    const domain = doc.domains.find((d) => d.id === (target?.domainId ?? doc.domains[0]?.id))
+    const band = domain ? bandOf(layout, domain.id) : undefined
+    if (!domain || !band || domain.rows.length === 0) return
+    changeSel({ domainId: domain.id, r0: 0, r1: domain.rows.length - 1, s0: 0, s1: band.slots })
+  }
+
+  function selectionItems(s: Selection, at: PasteTarget): (MenuItem | 'sep')[] {
+    const items: (MenuItem | 'sep')[] = [
+      { label: '복사', hint: 'Ctrl+C', onSelect: () => doCopy(s) },
+      { label: '잘라내기', hint: 'Ctrl+X', onSelect: () => doCut(s) },
+      { label: '붙여넣기', hint: 'Ctrl+V', disabled: !clip, onSelect: () => doPaste(at) },
+      'sep',
+      { label: '지우기', hint: 'Del', onSelect: () => doClear(s) },
+      { label: 'High로 채우기', hint: '1', onSelect: () => doFill('1', s) },
+      { label: 'Low로 채우기', hint: '0', onSelect: () => doFill('0', s) },
+      { label: 'X로 채우기', hint: 'X', onSelect: () => doFill('x', s) },
+      { label: 'Z로 채우기', hint: 'Z', onSelect: () => doFill('z', s) },
+      { label: '반전', hint: 'I', onSelect: () => doInvert(s) },
+    ]
+    if (hasBusRow(doc, s)) items.push({ label: '값 자동 증가', onSelect: () => doIncrement(s) })
+    return items
+  }
+
+  const actionsRef = useRef({ doCopy, doCut, doClear, doPaste, doFill, doInvert, selectAll, hasSel: false, canPaste: false, selMarker: null as string | null })
+  actionsRef.current = { doCopy, doCut, doClear, doPaste, doFill, doInvert, selectAll, hasSel: sel !== null, canPaste: clip !== null, selMarker }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const a = actionsRef.current
+      const k = e.key.toLowerCase()
+      if (e.ctrlKey || e.metaKey) {
+        if (e.shiftKey || e.altKey) return
+        if (k === 'c' && a.hasSel) a.doCopy()
+        else if (k === 'x' && a.hasSel) a.doCut()
+        else if (k === 'v' && a.canPaste) a.doPaste()
+        else if (k === 'a') a.selectAll()
+        else return
+        e.preventDefault()
+        return
+      }
+      if (e.altKey) return
+      if (a.selMarker && (k === 'delete' || k === 'backspace')) {
+        const id = a.selMarker
+        apply((d) => deleteMarker(d, id))
+        e.preventDefault()
+        return
+      }
+      if (k === 'escape') {
+        changeSel(null)
+        setSelMarker(null)
+        return
+      }
+      if (!a.hasSel) return
+      if (k === 'delete' || k === 'backspace') a.doClear()
+      else if (k === '1' || k === '0' || k === 'x' || k === 'z') a.doFill(k)
+      else if (k === 'i') a.doInvert()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apply])
 
   /* ── 화살표 ── */
   const arrowHandlers = {
@@ -308,6 +589,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       // 점 도구로 화살표 끝의 연결점을 잡을 때는 화살표가 가로채지 않는다
       if (tool === 'point' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
       e.stopPropagation()
+      changeSel(null)
       onSelectArrow(id)
     },
     onDoubleClick(id: string) {
@@ -412,10 +694,24 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       })()
     : null
   const hoverRect = hoverCell && !busSel && !busEdit ? cellRect(hoverCell) : null
+  const selRect = (() => {
+    if (!sel) return null
+    const band = bandOf(layout, sel.domainId)
+    if (!band) return null
+    return {
+      x: sel.s0 * band.slotW,
+      y: band.rowsY + sel.r0 * ROW_H,
+      w: (sel.s1 - sel.s0) * band.slotW,
+      h: (sel.r1 - sel.r0 + 1) * ROW_H,
+    }
+  })()
   const popRow = pop ? doc.domains.flatMap((d) => d.rows).find((r) => r.id === pop.rowId) : undefined
 
   return (
-    <div className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}`} ref={scrollRef}>
+    <div
+      className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      ref={scrollRef}
+    >
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
         <div className="name-col" style={{ height: layout.height + CONTENT_PAD }}>
@@ -516,7 +812,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                     setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 >
-                  {row.kind === 'bit' ? '1b' : `[${row.width - 1}:0]`}
+                  {row.kind === 'bit' ? '1b' : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
                 <button type="button" className="icon-btn nm-del" title="행 삭제" onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
@@ -567,12 +863,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerLeave}
           onContextMenu={onContextMenu}
+          onDoubleClick={onDoubleClick}
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
           <WaveBody doc={doc} layout={layout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
+          {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
           <ArrowsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
+          {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
+          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
 
           {tool === 'point' &&
             anchors
@@ -601,7 +901,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             })()}
             onCommit={(text, advance) => {
               const cell = busEdit
-              apply((d) => setRange(d, cell.rowId, cell.start, cell.end, normalizeBusInput(text)))
+              const value = normalizeForRow(normalizeBusInput(text), busEditRow.row)
+              apply((d) => setRange(d, cell.rowId, cell.start, cell.end, value))
               const band = bandOf(layout, cell.domainId)
               if (advance && band && cell.end < band.slots) {
                 const len = cell.end - cell.start
@@ -684,6 +985,27 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               Bus
             </button>
           </div>
+          {popRow.kind === 'bus' && (
+            <>
+              <div className="pop-title pop-title-gap">값 표시</div>
+              <div className="seg seg-wide seg-radix">
+                <button type="button" title="입력한 그대로 보입니다" className={!popRow.radix ? 'on' : ''} onClick={() => apply((d) => setBusRadix(d, popRow.id, null))}>
+                  원본
+                </button>
+                {(['hex', 'dec', 'bin'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    title={`${RADIX_LABEL[r]}로 바꿔 보입니다`}
+                    className={popRow.radix === r ? 'on' : ''}
+                    onClick={() => apply((d) => setBusRadix(d, popRow.id, r))}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {popRow.kind === 'bus' && (
             <label className="pop-field">
               <span>폭(bit)</span>

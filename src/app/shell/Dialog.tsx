@@ -1,0 +1,119 @@
+import { type ReactNode, useEffect, useRef } from 'react'
+import { X } from '@phosphor-icons/react'
+
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select, a[href], [tabindex]:not([tabindex="-1"])'
+
+/**
+ * 가운데 뜨는 대화상자. Esc 나 바깥을 누르면 닫히고, Tab 은 상자 안에서만 돈다.
+ * 닫히면 열기 전에 있던 곳으로 포커스를 돌려준다.
+ */
+export function Dialog({
+  title,
+  onClose,
+  width = 420,
+  closable = true,
+  children,
+  footer,
+}: {
+  title: string
+  onClose: () => void
+  width?: number
+  /** false 면 X 단추를 숨긴다(선택을 강제하는 확인 창). Esc 와 바깥 누르기는 그대로 onClose */
+  closable?: boolean
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    const el = ref.current
+    // 본문 안의 첫 입력, 없으면 기본(.primary) 단추로 포커스
+    const first = el?.querySelector<HTMLElement>('[data-autofocus]') ?? el?.querySelector<HTMLElement>('.btn.primary') ?? el
+    first?.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        e.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (e.key === 'Tab' && el) {
+        const list = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)]
+        if (!list.length) return
+        const a = list[0]!
+        const z = list[list.length - 1]!
+        if (e.shiftKey && (document.activeElement === a || document.activeElement === el)) {
+          e.preventDefault()
+          z.focus()
+        } else if (!e.shiftKey && document.activeElement === z) {
+          e.preventDefault()
+          a.focus()
+        }
+      } else if (!(e.target instanceof HTMLInputElement) || e.ctrlKey || e.metaKey) {
+        // 뒤쪽 화면의 단축키(Ctrl+S 등)가 대화상자 뒤에서 돌지 않게 막는다
+        if (e.ctrlKey || e.metaKey) e.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      before?.focus?.({ preventScroll: true })
+    }
+  }, [])
+
+  return (
+    <div
+      className="dialog-scrim"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) closeRef.current()
+      }}
+    >
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={title} style={{ width }} ref={ref} tabIndex={-1}>
+        <div className="dialog-head">
+          <h2>{title}</h2>
+          {closable && (
+            <button type="button" className="icon-btn dialog-x" title="닫기 (Esc)" aria-label="닫기" onClick={onClose}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="dialog-body">{children}</div>
+        {footer && <div className="dialog-foot">{footer}</div>}
+      </div>
+    </div>
+  )
+}
+
+export type UnsavedChoice = 'save' | 'discard' | 'cancel'
+
+export function UnsavedDialog({ name, onChoose }: { name: string; onChoose: (c: UnsavedChoice) => void }) {
+  return (
+    <Dialog
+      title="저장하지 않은 변경이 있습니다"
+      width={400}
+      closable={false}
+      onClose={() => onChoose('cancel')}
+      footer={
+        <>
+          <button type="button" className="btn danger" onClick={() => onChoose('discard')}>
+            저장 안 함
+          </button>
+          <span className="dialog-spacer" />
+          <button type="button" className="btn" onClick={() => onChoose('cancel')}>
+            취소
+          </button>
+          <button type="button" className="btn primary" onClick={() => onChoose('save')}>
+            저장
+          </button>
+        </>
+      }
+    >
+      <p className="dialog-text">
+        <b className="dialog-file">{name}</b>의 변경 내용을 저장하지 않으면 사라집니다.
+      </p>
+    </Dialog>
+  )
+}

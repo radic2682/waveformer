@@ -15,6 +15,11 @@ pub fn run() {
             .build(),
     );
 
+    // Update checks need the endpoint and public key from the release build's config override
+    // (scripts/write-updater-config.mjs); a plain build has none and never updates.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
     builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

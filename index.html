@@ -5,10 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <title>Waveformer</title>
+    <script src="/theme-init.js"></script>
     <style>
       html, body, #root { height: 100%; margin: 0; }
       body { background: #f1f2f3; }
-      @media (prefers-color-scheme: dark) { body { background: #171a1e; } }
+      @media (prefers-color-scheme: dark) { html:not([data-theme]) body { background: #171a1e; } }
+      html[data-theme="dark"] body { background: #171a1e; }
+      html[data-theme="light"] body { background: #f1f2f3; }
     </style>
   </head>
   <body>

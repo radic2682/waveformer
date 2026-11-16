@@ -105,3 +105,14 @@ function browserPick(accept: string): Promise<(FileRef & { text: string }) | nul
 export async function copyImageToClipboard(png: Blob): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
+
+/** 경로로 파일을 읽는다(최근 파일·끌어다 놓기). 데스크톱 전용 */
+export async function readWaveFile(path: string): Promise<FileRef & { text: string }> {
+  const { readTextFile } = await import('@tauri-apps/plugin-fs')
+  return { path, name: baseName(path), text: await readTextFile(path) }
+}
+
+/** 끌어다 놓은 브라우저 File 을 읽는다 */
+export async function readDroppedFile(file: File): Promise<FileRef & { text: string }> {
+  return { path: null, name: file.name, text: await file.text() }
+}

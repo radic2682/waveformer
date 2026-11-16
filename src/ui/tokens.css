@@ -14,7 +14,7 @@
   --workspace: #f1f2f3;
 
   --text: var(--ink);
-  --text-dim: #84847e;
+  --text-dim: #6b6f76;
   --text-strong: #171a1f;
   --text-muted: #69727d;
   --accent: #2f6fb0;
@@ -106,3 +106,53 @@
   --cell-hover: rgb(121 173 221 / 9%);
   --cell-select: rgb(121 173 221 / 18%);
 }
+
+/* 시스템 설정을 따를 때(data-theme 없음) 어두운 값 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --paper: #1d2024;
+    --ink: #e7e9ec;
+    --hairline: #2d3238;
+    --divider: #3b424a;
+    --divider-strong: #525b66;
+    --shadow-soft: rgb(0 0 0 / 42%);
+  
+    --chrome: #24282d;
+    --chrome-active: #30353b;
+    --chrome-hover: #343a41;
+    --workspace: #171a1e;
+  
+    --text: #e7e9ec;
+    --text-dim: #9ca4ad;
+    --text-strong: #f5f6f7;
+    --text-muted: #b0b6bd;
+    --accent: #79addd;
+    --selection: #4a85bd66;
+    --danger: #ff6b76;
+  
+    --control-border-floating: rgb(102 113 125 / 90%);
+    --control-border-floating-hover: #8793a0;
+    --control-surface-floating: rgb(38 43 49 / 92%);
+    --control-surface-expanded: rgb(42 47 54 / 97%);
+    --shadow-floating: rgb(0 0 0 / 36%);
+    --source-edge: #78b6e8;
+    --shadow-page: 0 1px 4px rgb(0 0 0 / 58%);
+  }
+
+  :root:not([data-theme]) {
+    --wave: #dfe3e8;
+    --clock: #5cc2b0;
+    --band: #24282d;
+    --grid-line: #2a2f35;
+    --grid-half: #252a2f;
+    --hatch: #5d6670;
+    --arrow: #79addd;
+    --arrow-sel: #ff9a5c;
+    --cell-hover: rgb(121 173 221 / 9%);
+    --cell-select: rgb(121 173 221 / 18%);
+  }
+}
+
+:root { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; } }
