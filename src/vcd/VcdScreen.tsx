@@ -62,7 +62,8 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null)
   const [radix, setRadix] = useState<VecRadix>('hex')
   const [showPicker, setShowPicker] = useState(true)
-  const [showRegions, setShowRegions] = useState(true)
+  // 좁은 창에서는 구간 목록을 접어 두고 파형에 폭을 준다
+  const [showRegions, setShowRegions] = useState(() => window.innerWidth >= 1180)
   const [importing, setImporting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const viewer = useRef<WaveViewerHandle>(null)
@@ -336,7 +337,7 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
           ) : pct !== null ? (
             <span>{t('vcd.reading', { pct })}</span>
           ) : index ? (
-            <span>
+            <span className="vcd-stats">
               {t('vcd.stats', { vars: header?.vars.length.toLocaleString() ?? '0', changes: compact(index.changes), time: formatTime(index.endTime, secondsPerTick) })}
             </span>
           ) : header ? (

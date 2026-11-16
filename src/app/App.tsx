@@ -150,13 +150,15 @@ export function App() {
   const compact = level >= 1
   const narrow = level >= 2
   const tiny = level >= 3
+  // 사이클 수는 상태 표시줄의 칩에서도 고칠 수 있어서 가장 좁을 때 도구 막대에서 뺀다
+  const huge = level >= 4
   const rowH = useRowHeight()
   const [sourceOpen, setSourceOpen] = useState(false)
   const showStartNow = tabsState.tabs.length === 0 || startOpen
   useLayoutEffect(() => setLevel(0), [vw, lang, showStartNow, sourceOpen])
   useLayoutEffect(() => {
     const el = toolbarRef.current
-    if (el && level < 3 && el.scrollWidth > el.clientWidth + 1) setLevel(level + 1)
+    if (el && level < 4 && el.scrollWidth > el.clientWidth + 1) setLevel(level + 1)
   })
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
@@ -843,8 +845,8 @@ export function App() {
             </button>
           </div>
         )}
-        <div className="tb-sep" />
-        <div className="tb-group stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
+        {!huge && <div className="tb-sep" />}
+        {!huge && <div className="tb-group stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
           <span className="tb-label">{t('tb.cycles')}</span>
           <button type="button" className="tb-btn sm" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={doc.cycles <= MIN_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles - 1))}>
             <Minus size={13} />
@@ -853,7 +855,7 @@ export function App() {
           <button type="button" className="tb-btn sm" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={doc.cycles >= MAX_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles + 1))}>
             <Plus size={13} />
           </button>
-        </div>
+        </div>}
         {!tiny && (
           <>
             <div className="tb-sep" />
