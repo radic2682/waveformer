@@ -19,7 +19,7 @@
 .wave-scroll.dragging-marker .wave-svg { cursor: ew-resize; }
 
 .pop-title-gap { margin-top: 10px; }
-.pop.pop-wide { width: 232px; }
+.pop.pop-wide { width: 252px; }
 /* 행 종류 팝업의 칸 꾸밈 */
 .pop-style { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
 .pop-style .pop-title { margin-bottom: 5px; }

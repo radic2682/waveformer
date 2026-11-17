@@ -2427,7 +2427,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       )}
 
       {pop && popRow && pop.kind === 'type' && (
-        <Floating x={pop.x} y={pop.y} onClose={() => setPop(null)} className={popRow.kind === 'bit' ? 'pop' : 'pop pop-wide'}>
+        <Floating x={pop.x} y={pop.y} onClose={() => setPop(null)} className="pop pop-wide">
           <div className="pop-title">{tr('rowType.title')}</div>
           <div className="seg seg-wide">
             <button type="button" className={popRow.kind === 'bit' ? 'on' : ''} onClick={() => apply((d) => setRowBits(d, popRow.id, 1))}>

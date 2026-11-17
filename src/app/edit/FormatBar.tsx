@@ -502,7 +502,7 @@ function arrowItems(target: Extract<FormatTarget, { mode: 'arrow' }>, { apply }:
   return [
     { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={a.label} width={132} onCommit={(v) => apply((d) => updateArrow(d, a.id, { label: v.trim() }))} /></>) },
     { key: 'shape', node: <Seg<string> label={t('fb.shape')} value={a.shape} onPick={(s) => apply((d) => updateArrow(d, a.id, { shape: s as 'straight' | 'curve' }))} options={[{ value: 'straight', label: t('fb.straight') }, { value: 'curve', label: t('fb.curve') }]} /> },
-    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('fb.delete')}</Btn> },
+    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('arrow.delete')}</Btn> },
   ]
 }
 
@@ -510,7 +510,7 @@ function dimItems(target: Extract<FormatTarget, { mode: 'dimension' }>, { apply 
   const dim = target.dim
   return [
     { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={dim.name} width={132} onCommit={(v) => apply((d) => updateDim(d, dim.id, { name: v.trim() }))} /></>) },
-    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteDim(d, dim.id))}>{t('fb.delete')}</Btn> },
+    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteDim(d, dim.id))}>{t('dim.delete')}</Btn> },
   ]
 }
 
