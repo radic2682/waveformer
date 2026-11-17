@@ -64,7 +64,9 @@ import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEdit
 import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
-import { Menu } from './Floating'
+import { ContextMenu } from './menu/ContextMenu'
+import { menuLabel } from './menu/model'
+import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems } from './shell/appMenus'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
@@ -1089,80 +1091,70 @@ export function App() {
       )}
 
       {newMenu && (
-        <Menu
+        <ContextMenu
           x={newMenu.x}
           y={newMenu.y}
+          label={menuLabel(t('ctx.t.new'))}
+          autoFocus
           onClose={() => setNewMenu(null)}
-          items={[
-            { label: t('menu.newDiagram'), hint: 'Ctrl+N', onSelect: () => void newDoc() },
-            { label: t('menu.startScreen'), onSelect: () => setStartOpen(true) },
-          ]}
+          entries={newMenuItems({ onNew: () => void newDoc(), onStartScreen: () => setStartOpen(true) })}
         />
       )}
       {exportMenu && (
-        <Menu
+        <ContextMenu
           x={exportMenu.x}
           y={exportMenu.y}
+          label={menuLabel(t('ctx.t.export'))}
+          autoFocus
           onClose={() => setExportMenu(null)}
-          items={[
-            { label: t('menu.exportOptions'), hint: 'Ctrl+Shift+E', onSelect: () => setDlg({ k: 'export' }) },
-            'sep',
-            { label: t('menu.savePng'), hint: t('menu.pngHint', { n: loadExportOptions().scale }), onSelect: () => void exportImage('png') },
-            { label: t('menu.saveSvg'), hint: t('menu.svgHint'), onSelect: () => void exportImage('svg') },
-            'sep',
-            { label: t('menu.copyClipboard'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() },
-            { label: t('menu.copyTheme'), onSelect: () => setCopyMenu({ x: exportMenu.x, y: exportMenu.y }) },
-          ]}
+          entries={exportMenuItems({
+            onOptions: () => setDlg({ k: 'export' }),
+            onPng: () => void exportImage('png'),
+            onSvg: () => void exportImage('svg'),
+            onCopy: () => void copyImage(),
+            onCopyTheme: () => setCopyMenu({ x: exportMenu.x, y: exportMenu.y }),
+          })}
         />
       )}
       {copyMenu && <CopyThemeMenu x={copyMenu.x} y={copyMenu.y} current={copyTheme} onPick={saveCopyTheme} onClose={() => setCopyMenu(null)} />}
       {recentMenu && (
-        <Menu
+        <ContextMenu
           x={recentMenu.x}
           y={recentMenu.y}
+          label={menuLabel(t('ctx.t.recentList'))}
+          autoFocus
           onClose={() => setRecentMenu(null)}
-          items={
-            recent.length
-              ? [
-                  ...recent.map((r) => ({
-                    label: r.name,
-                    hint: r.path ? parentName(r.path) : t('start.thisBrowser'),
-                    onSelect: () => void openRecent(r),
-                  })),
-                  'sep' as const,
-                  { label: t('start.clear'), onSelect: () => setRecent(clearRecent()) },
-                ]
-            : [{ label: t('menu.noRecent'), disabled: true, onSelect: () => undefined }]
-          }
+          entries={recentFilesMenuItems({
+            files: recent.map((r) => ({ key: `${r.path ?? ''}|${r.name}|${r.at}`, name: r.name, folder: r.path ? parentName(r.path) : t('start.thisBrowser'), onOpen: () => void openRecent(r) })),
+            onClear: () => setRecent(clearRecent()),
+          })}
         />
       )}
       {moreMenu && (
-        <Menu
+        <ContextMenu
           x={moreMenu.x}
           y={moreMenu.y}
+          label={menuLabel(t('ctx.t.more'))}
+          autoFocus
           onClose={() => setMoreMenu(null)}
-          items={[
-            ...(narrow
-              ? [
-                  { label: t('menu.square'), checked: edgeStyle === 'square', onSelect: () => setEdgeStyle('square') },
-                  { label: t('menu.slanted'), checked: edgeStyle === 'slope', onSelect: () => setEdgeStyle('slope') },
-                ]
-              : []),
-            ...(tiny
-              ? [
-                  'sep' as const,
-                  { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => zoomBy(1.2) },
-                  { label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: () => zoomBy(1 / 1.2) },
-                  { label: t('sc.fitWidth'), hint: 'Ctrl+0', onSelect: fitZoom },
-                  { label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: zoomActual },
-                  { label: t('sc.zoomSelection'), hint: 'Ctrl+Shift+0', onSelect: zoomSelection },
-                  { label: t('sc.overview'), hint: 'Ctrl+Shift+M', checked: ovShown, onSelect: toggleOverview },
-                  'sep' as const,
-                  { label: t('menu.addDomain'), onSelect: () => history.apply(addDomain) },
-                ]
-              : []),
-            ...(compact ? [{ label: t('sc.copyImage'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() }] : []),
-          ]}
+          entries={moreMenuItems({
+            narrow,
+            tiny,
+            compact,
+            edgeStyle,
+            setEdgeStyle,
+            zoom: {
+              onFit: fitZoom,
+              onActual: zoomActual,
+              onIn: () => zoomBy(1.2),
+              onOut: () => zoomBy(1 / 1.2),
+              onSelection: zoomSelection,
+              onOverview: toggleOverview,
+              overviewShown: ovShown,
+            },
+            onAddDomain: () => history.apply(addDomain),
+            onCopyImage: () => void copyImage(),
+          })}
         />
       )}
 

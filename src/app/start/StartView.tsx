@@ -3,7 +3,8 @@ import { FilePlus, FileText, FolderOpen, Pulse } from '@phosphor-icons/react'
 import { EXAMPLES, type Example, loadExample } from '../../examples'
 import type { RecentFile } from '../shell/recent'
 import { Thumb } from './Thumb'
-import { Menu, type MenuEntry } from '../Floating'
+import { ContextMenu } from '../menu/ContextMenu'
+import { type MenuEntry, menuLabel } from '../menu/model'
 import { recentMenuItems } from '../edit/contextMenus'
 import { useT } from '../../i18n/react'
 
@@ -122,7 +123,7 @@ export function StartView({
           </div>
         </section>
       </div>
-      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t('ctx.t.recent'))} entries={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

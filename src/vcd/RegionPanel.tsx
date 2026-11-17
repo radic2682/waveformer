@@ -1,7 +1,10 @@
 /** 구간과 표지 목록. 이름 바꾸기, 색 바꾸기, 이동, 지우기. */
 import { useRef, useState } from 'react'
 import { Crosshair, Trash } from '@phosphor-icons/react'
-import { Floating, Menu, type MenuEntry } from '../app/Floating'
+import { Floating } from '../app/Floating'
+import { ContextMenu } from '../app/menu/ContextMenu'
+import { type MenuEntry, menuLabel } from '../app/menu/model'
+import type { MessageKey } from '../i18n'
 import { markerItemMenuItems, regionItemMenuItems } from './menus'
 import { COLOR_KEY } from './WaveViewer'
 import { HIGHLIGHT_KEYS, type HighlightKey, type VcdMarker, type VcdRegion } from './session'
@@ -22,7 +25,7 @@ export interface RegionPanelProps {
 export function RegionPanel(p: RegionPanelProps) {
   const t = useT()
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const patch = (id: string, change: Partial<VcdRegion>) => p.onRegions(p.regions.map((r) => (r.id === id ? { ...r, ...change } : r)))
   const fmt = (t: number) => formatTime(t, p.secondsPerTick)
@@ -41,7 +44,7 @@ export function RegionPanel(p: RegionPanelProps) {
               e.preventDefault()
               const row = e.currentTarget as HTMLElement
               p.onSelect(r.id)
-              setMenu({
+              setMenu({ target: 'ctx.t.region',
                 x: e.clientX,
                 y: e.clientY,
                 items: regionItemMenuItems({
@@ -124,7 +127,7 @@ export function RegionPanel(p: RegionPanelProps) {
             className="vr-item"
             onContextMenu={(e) => {
               e.preventDefault()
-              setMenu({
+              setMenu({ target: 'ctx.t.marker',
                 x: e.clientX,
                 y: e.clientY,
                 items: markerItemMenuItems({ act: { goTo: () => p.onJump(m.t - 40, m.t + 40), delete: () => p.onMarkers(p.markers.filter((x) => x.id !== m.id)) } }),
@@ -157,7 +160,7 @@ export function RegionPanel(p: RegionPanelProps) {
           </div>
         ))}
       </div>
-      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
           <div className="pop-title">{t('vcd.region.color')}</div>

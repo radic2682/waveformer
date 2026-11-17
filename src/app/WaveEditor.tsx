@@ -35,9 +35,6 @@ import {
   valueAt,
   nameWidthOf,
   setNameWidth,
-  MAX_CYCLES,
-  MIN_CYCLES,
-  setCycles,
 } from '../core/model'
 import {
   type AnchorPoint,
@@ -74,7 +71,9 @@ import { useViewNav } from './useViewNav'
 import { Overview, RangeChip } from './Overview'
 import { ZOOM_CEIL, ZOOM_FLOOR, visibleCycleLabels } from '../core/viewport'
 import { InlineText } from './InlineText'
-import { Floating, Menu, type MenuItem } from './Floating'
+import { Floating } from './Floating'
+import { ContextMenu } from './menu/ContextMenu'
+import { type MenuEntry, menuLabel } from './menu/model'
 import { isEditableTarget } from './contextBlock'
 import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
@@ -86,6 +85,7 @@ import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTool
 import { NameSplitter } from './edit/NameSplitter'
 import { PatternPopover } from './edit/PatternPopover'
 import { useT } from '../i18n/react'
+import type { MessageKey } from '../i18n'
 
 /** 앱 안의 클립보드. 문서를 바꾸거나 새로 열어도 붙여넣을 수 있다. */
 let sharedClip: Clip | null = null
@@ -184,7 +184,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [insertHover, setInsertHover] = useState<{ domainId: string; index: number; y: number; group?: string | null } | null>(null)
   const [drag, setDrag] = useState<{ rowId: string; domainId: string; target: number; y: number; group?: string | null; isGroup?: boolean } | null>(null)
   const [labelEdit, setLabelEdit] = useState<{ arrowId: string; x: number; y: number } | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'sep')[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
   const [pop, setPop] = useState<{ kind: 'color' | 'type'; rowId: string; x: number; y: number } | null>(null)
   const nameColRef = useRef<HTMLDivElement>(null)
   const [rowPick, setRowPick] = useState<RowPick>(EMPTY_PICK)
@@ -573,8 +573,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const zoomCtx: ZoomMenuCtx = {
     onFit: nav.api.fit,
     onActual: nav.api.actual,
-    onIn: () => nav.api.zoomBy(1.25),
-    onOut: () => nav.api.zoomBy(1 / 1.25),
     onSelection: selCyclesRef.current() ? () => nav.api.zoomToSelection() : undefined,
     onOverview,
     overviewShown: overview,
@@ -590,8 +588,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       apply((d) => deleteCycle(d, domainId, cycle))
     },
   })
-  const showMenu = (x: number, y: number, items: (MenuItem | 'sep')[]) => {
-    if (items.length) setMenu({ x, y, items })
+  const showMenu = (x: number, y: number, target: MessageKey, items: MenuEntry[]) => {
+    if (items.length) setMenu({ x, y, items, target })
   }
 
   /** 파형 영역(SVG)의 오른쪽 클릭: 눈금, 칸, 그룹 띠. 아무 데도 아니면 빈 캔버스 메뉴로 넘긴다. */
@@ -619,28 +617,25 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       showMenu(
         e.clientX,
         e.clientY,
+        'ctx.t.ruler',
         rulerMenuItems({
           onMarker: !!hit,
           markerCount: doc.markers.length,
           canAddMarker: doc.markers.length < MAX_MARKERS,
           cycles: cyc,
           zoom: zoomCtx,
-          canCyclesUp: doc.cycles < MAX_CYCLES,
-          canCyclesDown: doc.cycles > MIN_CYCLES,
           extra: gapItems,
           act: {
             addMarker: () => apply((d) => addMarker(d, t, newId('m'))),
             deleteMarker: () => hit && apply((d) => deleteMarker(d, hit.id)),
             clearMarkers: () => apply(clearMarkers),
-            cyclesUp: () => apply((d) => setCycles(d, d.cycles + 1)),
-            cyclesDown: () => apply((d) => setCycles(d, d.cycles - 1)),
           },
         }),
       )
       return
     }
     if (it.kind !== 'row') {
-      showMenu(e.clientX, e.clientY, joinMenu(gapItems, cycleMenuItems(cyc)))
+      showMenu(e.clientX, e.clientY, 'ctx.t.clock', joinMenu(gapItems, cycleMenuItems(cyc)))
       return
     }
     const cell = cellAt(it.id, it.domain.id, p.x)
@@ -661,6 +656,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     showMenu(
       e.clientX,
       e.clientY,
+      'ctx.t.cell',
       cellMenuItems({
         kind: it.row.kind,
         extra: gapItems,
@@ -700,6 +696,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     showMenu(
       e.clientX,
       e.clientY,
+      'ctx.t.canvas',
       canvasMenuItems({
         canPaste: !!clip && !!pasteTarget(),
         canAddRow: !!last,
@@ -722,6 +719,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     showMenu(
       e.clientX,
       e.clientY,
+      'ctx.t.domain',
       domainMenuItems({
         domainCount: doc.domains.length,
         hasClock: hasClock(dom),
@@ -742,6 +740,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     showMenu(
       e.clientX,
       e.clientY,
+      'ctx.t.clock',
       clockRowMenuItems({
         act: {
           editPeriod: () => focusPeriod(domainId),
@@ -807,24 +806,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     changeSel({ domainId: domain.id, r0: 0, r1: domain.rows.length - 1, s0: 0, s1: band.slots })
   }
 
-  function selectionItems(s: Selection, at: PasteTarget, pos: { x: number; y: number }): (MenuItem | 'sep')[] {
-    const items: (MenuItem | 'sep')[] = [
-      { label: tr('edit.copy'), hint: 'Ctrl+C', onSelect: () => doCopy(s) },
-      { label: tr('edit.cut'), hint: 'Ctrl+X', onSelect: () => doCut(s) },
-      { label: tr('sc.paste'), hint: 'Ctrl+V', disabled: !clip, onSelect: () => doPaste(at) },
-      'sep',
-      { label: tr('edit.clear'), hint: 'Del', onSelect: () => doClear(s) },
-      { label: tr('edit.fillHigh'), hint: '1', onSelect: () => doFill('1', s) },
-      { label: tr('edit.fillLow'), hint: '0', onSelect: () => doFill('0', s) },
-      { label: tr('edit.fillX'), hint: 'X', onSelect: () => doFill('x', s) },
-      { label: tr('edit.fillZ'), hint: 'Z', onSelect: () => doFill('z', s) },
-      { label: tr('edit.invert'), hint: 'I', onSelect: () => doInvert(s) },
-    ]
-    if (hasBusRow(doc, s)) items.push({ label: tr('edit.increment'), onSelect: () => doIncrement(s) })
-    items.push({ label: tr('edit.pattern'), onSelect: () => setPattern({ sel: s, x: pos.x, y: pos.y }) })
-    items.push('sep', { label: tr('edit.group'), hint: 'Ctrl+G', onSelect: () => doGroup([]) })
-    return items
-  }
 
   /* ── 행 복제와 여러 행 편집 ── */
   function duplicateIds(ids: string[]) {
@@ -883,6 +864,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     showMenu(
       e.clientX,
       e.clientY,
+      'ctx.t.group',
       groupMenuItems({
         collapsed: g.collapsed,
         act: {
@@ -926,6 +908,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       showMenu(
         e.clientX,
         e.clientY,
+        'ctx.t.dim',
         dimMenuItems({
           hasCustomText: dim.override !== null || !!dim.name,
           above: dim.side === 'above',
@@ -969,7 +952,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         canDown: canMoveRows(doc, ids, 1),
         actions: rowActions(ids),
         onColor: () => setBulkColor({ x, y, ids }),
-      }).concat(['sep' as const, { label: tr('edit.group'), hint: 'Ctrl+G', onSelect: () => doGroup(ids) }]),
+        onGroup: () => doGroup(ids),
+      }),
+      target: 'ctx.t.row',
     })
   }
   function rowMarks(id: string): string {
@@ -1193,6 +1178,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       showMenu(
         e.clientX,
         e.clientY,
+        'ctx.t.arrow',
         arrowMenuItems({
           curved: arrow.shape === 'curve',
           act: {
@@ -1649,7 +1635,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         )}
       </div>
 
-      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(tr(menu.target))} entries={menu.items} onClose={() => setMenu(null)} />}
 
       {tool === 'point' && (
         <div className="edit-overlay edit-overlay-bottom">

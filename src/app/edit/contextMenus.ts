@@ -1,37 +1,67 @@
 /**
  * 오른쪽 클릭 메뉴의 항목 목록. 화면 상태는 모르고, 켜짐과 꺼짐 판단과 글자만 맡는다.
- * 실제 동작은 호출하는 쪽이 act 로 넘긴다. 목록은 그냥 배열이라 `joinMenu` 로 이어 붙여 늘릴 수 있다.
+ * 실제 동작은 호출하는 쪽이 act 로 넘긴다. 모양과 규칙은 docs/design/context-menus.md.
+ *
+ * 묶음(2~5개) 단위로 만들고 `joinMenu` 로 잇는다. 이 대상에 해당하지 않는 항목은 목록에서 뺀다.
+ * `disabled` 는 이 대상에 해당하지만 지금은 할 수 없는 항목에만 쓴다.
  *
  * 항목을 더하는 방법: 새 기능의 `xxxMenuItems(...)` 를 따로 만들고 `joinMenu(cellMenuItems(ctx), xxxMenuItems(...))`
- * 처럼 잇는다. 지우기 같은 위험한 항목 앞에 끼우려면 각 ctx 의 `extra` 에 넣는다.
+ * 처럼 잇는다. 지우기 같은 위험한 묶음 앞에 끼우려면 각 ctx 의 `extra` 에 넣는다.
  */
+import {
+  ArrowBendDownRight,
+  ArrowCounterClockwise,
+  ArrowLineDown,
+  ArrowLineUp,
+  ArrowsHorizontal,
+  ArrowsLeftRight,
+  Binary,
+  BookmarkSimple,
+  CaretDown,
+  CaretLineRight,
+  CaretUp,
+  Clock,
+  ClipboardText,
+  ClockClockwise,
+  Columns,
+  ColumnsPlusRight,
+  Copy,
+  CornersOut,
+  Eraser,
+  FolderOpen,
+  Folders,
+  FrameCorners,
+  LinkBreak,
+  LinkSimple,
+  ListNumbers,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  MapTrifold,
+  MinusCircle,
+  PaintBucket,
+  PencilSimple,
+  Plus,
+  Rows,
+  Scissors,
+  Timer,
+  Trash,
+  WaveSquare,
+  X,
+  XCircle,
+  Stack,
+  TextT,
+  LineSegment,
+  GridFour,
+  Keyboard,
+} from '@phosphor-icons/react'
 import { t } from '../../i18n'
-import type { MenuEntry } from '../Floating'
 import type { RowPreset } from '../../core/model'
+import { type MenuChoice, type MenuEntry, type MenuGroup, joinMenu, tidyMenu } from '../menu/model'
 
-type Group = readonly MenuEntry[] | false | null | undefined
+export { joinMenu, tidyMenu }
+export type { MenuEntry, MenuGroup }
 
-/** 묶음 사이에 구분선을 넣어 이은 목록. 빈 묶음, 겹친 구분선, 처음과 끝의 구분선은 없앤다. */
-export function joinMenu(...groups: Group[]): MenuEntry[] {
-  const out: MenuEntry[] = []
-  for (const g of groups) {
-    if (!g || g.length === 0) continue
-    if (out.length) out.push('sep')
-    out.push(...g)
-  }
-  return tidyMenu(out)
-}
-
-/** 처음, 끝, 겹친 구분선을 정리한다 */
-export function tidyMenu(items: readonly MenuEntry[]): MenuEntry[] {
-  const out: MenuEntry[] = []
-  for (const it of items) {
-    if (it === 'sep' && (out.length === 0 || out[out.length - 1] === 'sep')) continue
-    out.push(it)
-  }
-  while (out[out.length - 1] === 'sep') out.pop()
-  return out
-}
+type Value = '0' | '1' | 'x' | 'z'
 
 /* ── 사이클 ── */
 
@@ -42,14 +72,18 @@ export interface CycleMenuCtx {
   onDelete: () => void
 }
 
+/** 사이클 삽입과 지우기. 지우기는 위험 묶음에 따로 넣을 수 있게 둘로 나눠 돌려준다. */
+export function cycleInsertItem(c: CycleMenuCtx): MenuEntry {
+  return { key: 'cycle-insert', icon: ColumnsPlusRight, label: t('cycle.insert'), onSelect: c.onInsert }
+}
+export function cycleDeleteItem(c: CycleMenuCtx): MenuEntry {
+  return { key: 'cycle-delete', icon: Trash, label: t('cycle.delete'), danger: true, disabled: c.cycles <= 1, onSelect: c.onDelete }
+}
 export function cycleMenuItems(c: CycleMenuCtx): MenuEntry[] {
-  return [
-    { label: t('cycle.insert'), onSelect: c.onInsert },
-    { label: t('cycle.delete'), danger: true, disabled: c.cycles <= 1, onSelect: c.onDelete },
-  ]
+  return [cycleInsertItem(c), cycleDeleteItem(c)]
 }
 
-/* ── 확대 ── */
+/* ── 보기 ── */
 
 export interface ZoomMenuCtx {
   onFit?: () => void
@@ -64,12 +98,14 @@ export interface ZoomMenuCtx {
 
 export function zoomMenuItems(z: ZoomMenuCtx): MenuEntry[] {
   const items: MenuEntry[] = []
-  if (z.onFit) items.push({ label: t('sc.fitWidth'), hint: 'Ctrl+0', onSelect: z.onFit })
-  if (z.onActual) items.push({ label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: z.onActual })
-  if (z.onIn) items.push({ label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: z.onIn })
-  if (z.onOut) items.push({ label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: z.onOut })
-  if (z.onSelection) items.push({ label: t('sc.zoomSelection'), onSelect: z.onSelection })
-  if (z.onOverview) items.push({ label: t('sc.overview'), hint: 'Ctrl+Shift+M', checked: z.overviewShown, onSelect: z.onOverview })
+  if (z.onFit) items.push({ key: 'fit', icon: ArrowsHorizontal, label: t('sc.fitWidth'), shortcut: 'Ctrl+0', onSelect: z.onFit })
+  if (z.onActual) items.push({ key: 'actual', icon: CornersOut, label: t('sc.actualSize'), shortcut: 'Ctrl+1', onSelect: z.onActual })
+  if (z.onIn) items.push({ key: 'zoom-in', icon: MagnifyingGlassPlus, label: t('sc.zoomIn'), shortcut: 'Ctrl+=', onSelect: z.onIn })
+  if (z.onOut) items.push({ key: 'zoom-out', icon: MagnifyingGlassMinus, label: t('sc.zoomOut'), shortcut: 'Ctrl+-', onSelect: z.onOut })
+  if (z.onSelection) items.push({ key: 'zoom-selection', icon: FrameCorners, label: t('sc.zoomSelection'), shortcut: 'Ctrl+Shift+0', onSelect: z.onSelection })
+  if (z.onOverview) {
+    items.push({ key: 'overview', icon: MapTrifold, label: z.overviewShown ? t('ctx.overviewHide') : t('ctx.overviewShow'), shortcut: 'Ctrl+Shift+M', onSelect: z.onOverview })
+  }
   return items
 }
 
@@ -85,16 +121,16 @@ export interface CellMenuCtx {
   /** 표지를 더 놓을 수 있는지 */
   canAddMarker: boolean
   cycles: CycleMenuCtx
-  /** 지우기 앞에 끼울 항목 */
-  extra?: MenuEntry[]
+  /** 구조 묶음(표지, 사이클, 물결표) 뒤에 끼울 항목 */
+  extra?: readonly MenuEntry[]
   act: {
-    set: (v: '0' | '1' | 'x' | 'z' | '') => void
+    set: (v: Value | '') => void
     enterValue: () => void
     copy: () => void
     cut: () => void
     paste: () => void
     clear: () => void
-    fill: (v: '0' | '1' | 'x' | 'z') => void
+    fill: (v: Value) => void
     invert: () => void
     increment: () => void
     pattern: () => void
@@ -106,57 +142,68 @@ export interface CellMenuCtx {
   }
 }
 
+const VALUE_CHOICES: { v: Value; label: string; key: string }[] = [
+  { v: '1', label: 'High', key: '1' },
+  { v: '0', label: 'Low', key: '0' },
+  { v: 'x', label: 'X', key: 'X' },
+  { v: 'z', label: 'Z', key: 'Z' },
+]
+
+/** 채우기 한 줄: High, Low, X, Z 를 작은 단추 넷으로 */
+function fillRow(values: readonly Value[], pick: (v: Value) => void): MenuEntry {
+  const options: MenuChoice[] = VALUE_CHOICES.filter((o) => values.includes(o.v)).map((o) => ({
+    key: o.v,
+    label: o.label,
+    title: `${o.label} (${o.key})`,
+    onSelect: () => pick(o.v),
+  }))
+  return { key: 'fill', heading: t('ctx.fill'), icon: PaintBucket, options }
+}
+
 export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
   const a = c.act
-  const edit: MenuEntry[] = c.onSelection
+  const sel = c.onSelection
+  const paste: MenuEntry = { key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: 'Ctrl+V', disabled: !c.canPaste, onSelect: a.paste }
+  const selectRow: MenuEntry = { key: 'select-row', icon: Rows, label: t('cm.selectRow'), onSelect: a.selectRow }
+  const all: Value[] = ['1', '0', 'x', 'z']
+
+  const value: MenuGroup = sel
     ? [
-        { label: t('edit.copy'), hint: 'Ctrl+C', onSelect: a.copy },
-        { label: t('edit.cut'), hint: 'Ctrl+X', onSelect: a.cut },
-        { label: t('sc.paste'), hint: 'Ctrl+V', disabled: !c.canPaste, onSelect: a.paste },
-      ]
-    : [{ label: t('sc.paste'), hint: 'Ctrl+V', disabled: !c.canPaste, onSelect: a.paste }]
-  const value: MenuEntry[] = c.onSelection
-    ? [
-        { label: t('edit.clear'), hint: 'Del', onSelect: a.clear },
-        { label: t('edit.fillHigh'), hint: '1', onSelect: () => a.fill('1') },
-        { label: t('edit.fillLow'), hint: '0', onSelect: () => a.fill('0') },
-        { label: t('edit.fillX'), hint: 'X', onSelect: () => a.fill('x') },
-        { label: t('edit.fillZ'), hint: 'Z', onSelect: () => a.fill('z') },
-        { label: t('edit.invert'), hint: 'I', onSelect: a.invert },
-        ...(c.hasBus ? [{ label: t('edit.increment'), onSelect: a.increment }] : []),
-        { label: t('edit.pattern'), onSelect: a.pattern },
+        fillRow(all, a.fill),
+        { key: 'invert', icon: ArrowsLeftRight, label: t('edit.invert'), shortcut: 'I', onSelect: a.invert },
+        c.hasBus && { key: 'increment', icon: ListNumbers, label: t('edit.increment'), onSelect: a.increment },
+        { key: 'pattern', icon: GridFour, label: t('edit.pattern'), onSelect: a.pattern },
       ]
     : c.kind === 'bit'
-      ? [
-          { label: 'High', hint: '1', onSelect: () => a.set('1') },
-          { label: 'Low', hint: '0', onSelect: () => a.set('0') },
-          { label: 'X', hint: `Shift+${t('sc.click')}`, onSelect: () => a.set('x') },
-          { label: 'Z', hint: `Alt+${t('sc.click')}`, onSelect: () => a.set('z') },
-        ]
-      : c.kind === 'text'
-        ? [
-            { label: t('cell.enterValue'), onSelect: a.enterValue },
-            { label: t('edit.clear'), onSelect: () => a.set('') },
-          ]
+      ? [fillRow(all, a.set)]
+      : c.kind === 'bus'
+        ? [{ key: 'enter-value', icon: Keyboard, label: t('cell.enterValue'), onSelect: a.enterValue }, fillRow(['x', 'z'], a.set)]
         : [
-            { label: t('cell.enterValue'), onSelect: a.enterValue },
-            { label: 'X', onSelect: () => a.set('x') },
-            { label: 'Z', onSelect: () => a.set('z') },
+            { key: 'enter-value', icon: Keyboard, label: t('cell.enterValue'), onSelect: a.enterValue },
+            { key: 'clear', icon: Eraser, label: t('edit.clear'), onSelect: () => a.set('') },
           ]
-  const pick: MenuEntry[] = [
-    { label: t('cm.selectRow'), onSelect: a.selectRow },
-    { label: t('cm.selectCycle'), onSelect: a.selectCycle },
+
+  const clip: MenuGroup = sel
+    ? [
+        { key: 'copy', icon: Copy, label: t('edit.copy'), shortcut: 'Ctrl+C', onSelect: a.copy },
+        { key: 'cut', icon: Scissors, label: t('edit.cut'), shortcut: 'Ctrl+X', onSelect: a.cut },
+        paste,
+        { key: 'clear', icon: Eraser, label: t('edit.clear'), shortcut: 'Del', onSelect: a.clear },
+      ]
+    : [paste, selectRow, { key: 'select-cycle', icon: Columns, label: t('cm.selectCycle'), onSelect: a.selectCycle }]
+
+  const pick: MenuGroup = sel ? [selectRow, { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: a.group }] : null
+
+  const structure: MenuGroup = [
+    ...(sel ? [] : [{ key: 'marker-add', icon: BookmarkSimple, label: t('marker.add'), disabled: !c.canAddMarker, onSelect: a.addMarker } as MenuEntry, cycleInsertItem(c.cycles)]),
+    ...(c.extra ?? []),
   ]
-  return joinMenu(
-    c.onSelection ? edit : value,
-    c.onSelection ? value : edit,
-    pick,
-    c.onSelection ? [{ label: t('edit.group'), hint: 'Ctrl+G', onSelect: a.group }] : null,
-    [{ label: t('marker.add'), disabled: !c.canAddMarker, onSelect: a.addMarker }],
-    cycleMenuItems(c.cycles),
-    c.extra,
-    [{ label: t('rowMenu.delete'), danger: true, onSelect: a.deleteRow }],
-  )
+
+  const danger: MenuGroup = [
+    !sel && cycleDeleteItem(c.cycles),
+    { key: 'row-delete', icon: Trash, label: t('rowMenu.delete'), danger: true, onSelect: a.deleteRow },
+  ]
+  return joinMenu(value, clip, pick, structure, danger)
 }
 
 /* ── 눈금(머리줄) ── */
@@ -168,42 +215,36 @@ export interface RulerMenuCtx {
   canAddMarker: boolean
   cycles: CycleMenuCtx
   zoom: ZoomMenuCtx
-  /** 사이클 수를 하나 늘리고 줄이는 동작과 한계 */
-  canCyclesUp: boolean
-  canCyclesDown: boolean
-  extra?: MenuEntry[]
+  extra?: readonly MenuEntry[]
   act: {
     addMarker: () => void
     deleteMarker: () => void
     clearMarkers: () => void
-    cyclesUp: () => void
-    cyclesDown: () => void
   }
 }
 
+/** 표지 지우기(Del)와 모두 지우기. 모두 지우기는 표지가 둘 이상일 때만 나온다. */
 export function markerMenuItems(c: { markerCount: number; onDelete: () => void; onClearAll: () => void }): MenuEntry[] {
   return [
-    { label: t('marker.delete'), hint: 'Del', danger: true, onSelect: c.onDelete },
-    { label: t('marker.clearAll'), danger: true, disabled: c.markerCount < 2, onSelect: c.onClearAll },
-  ]
+    { key: 'marker-delete', icon: Trash, label: t('marker.delete'), shortcut: 'Del', danger: true, onSelect: c.onDelete },
+    c.markerCount > 1 && { key: 'marker-clear', icon: Trash, label: t('marker.clearAll'), danger: true, onSelect: c.onClearAll },
+  ].filter(Boolean) as MenuEntry[]
 }
 
 export function rulerMenuItems(c: RulerMenuCtx): MenuEntry[] {
-  const marker: MenuEntry[] = c.onMarker
-    ? markerMenuItems({ markerCount: c.markerCount, onDelete: c.act.deleteMarker, onClearAll: c.act.clearMarkers })
-    : [
-        { label: t('marker.add'), disabled: !c.canAddMarker, onSelect: c.act.addMarker },
-        { label: t('marker.clearAll'), danger: true, disabled: c.markerCount === 0, onSelect: c.act.clearMarkers },
-      ]
+  const danger: MenuGroup = [
+    c.onMarker && { key: 'marker-delete', icon: Trash, label: t('marker.delete'), shortcut: 'Del', danger: true, onSelect: c.act.deleteMarker },
+    c.markerCount > (c.onMarker ? 1 : 0) && { key: 'marker-clear', icon: Trash, label: t('marker.clearAll'), danger: true, onSelect: c.act.clearMarkers },
+    cycleDeleteItem(c.cycles),
+  ]
   return joinMenu(
-    marker,
-    cycleMenuItems(c.cycles),
     [
-      { label: t('tb.cyclesUp'), disabled: !c.canCyclesUp, onSelect: c.act.cyclesUp },
-      { label: t('tb.cyclesDown'), disabled: !c.canCyclesDown, onSelect: c.act.cyclesDown },
+      !c.onMarker && { key: 'marker-add', icon: BookmarkSimple, label: t('marker.add'), disabled: !c.canAddMarker, onSelect: c.act.addMarker },
+      cycleInsertItem(c.cycles),
+      ...(c.extra ?? []),
     ],
     zoomMenuItems(c.zoom),
-    c.extra,
+    danger,
   )
 }
 
@@ -212,7 +253,7 @@ export function rulerMenuItems(c: RulerMenuCtx): MenuEntry[] {
 export interface DomainMenuCtx {
   domainCount: number
   hasClock: boolean
-  extra?: MenuEntry[]
+  extra?: readonly MenuEntry[]
   act: {
     rename: () => void
     editPeriod: () => void
@@ -225,59 +266,88 @@ export interface DomainMenuCtx {
 export function domainMenuItems(c: DomainMenuCtx): MenuEntry[] {
   return joinMenu(
     [
-      { label: t('cm.renameDomain'), onSelect: c.act.rename },
-      { label: t('cm.editPeriod'), onSelect: c.act.editPeriod },
-      { label: c.hasClock ? t('cm.makeAsync') : t('cm.showClock'), onSelect: c.act.toggleClock },
+      { key: 'rename', icon: PencilSimple, label: t('cm.rename'), onSelect: c.act.rename },
+      { key: 'period', icon: Timer, label: t('cm.editPeriod'), onSelect: c.act.editPeriod },
+      c.hasClock
+        ? { key: 'toggle-clock', icon: LinkBreak, label: t('cm.makeAsync'), onSelect: c.act.toggleClock }
+        : { key: 'toggle-clock', icon: ClockClockwise, label: t('ctx.cm.makeClock'), onSelect: c.act.toggleClock },
     ],
     [
-      { label: t('cm.addSignal'), onSelect: () => c.act.addRow('bit') },
-      { label: t('cm.addBus'), onSelect: () => c.act.addRow('bus') },
-      { label: t('cm.addClock'), onSelect: () => c.act.addRow('clock') },
+      { key: 'add-signal', icon: WaveSquare, label: t('cm.addSignal'), onSelect: () => c.act.addRow('bit') },
+      { key: 'add-bus', icon: Binary, label: t('cm.addBus'), onSelect: () => c.act.addRow('bus') },
+      { key: 'add-clock', icon: Clock, label: t('cm.addClock'), onSelect: () => c.act.addRow('clock') },
     ],
     c.extra,
-    [{ label: t('cm.deleteDomain'), danger: true, disabled: c.domainCount <= 1, onSelect: c.act.delete }],
+    [{ key: 'domain-delete', icon: Trash, label: t('cm.deleteDomain'), danger: true, disabled: c.domainCount <= 1, onSelect: c.act.delete }],
   )
 }
 
-/** 클럭 행(이름 열) */
-export function clockRowMenuItems(c: { act: { editPeriod: () => void; rename: () => void; makeAsync: () => void } }): MenuEntry[] {
-  return [
-    { label: t('cm.editPeriod'), onSelect: c.act.editPeriod },
-    { label: t('cm.renameDomain'), onSelect: c.act.rename },
-    'sep',
-    { label: t('cm.makeAsync'), onSelect: c.act.makeAsync },
-  ]
+/** 클럭 행(이름 열). 클럭 행에 더할 항목은 `extra` 로 */
+export function clockRowMenuItems(c: { extra?: readonly MenuEntry[]; act: { editPeriod: () => void; rename: () => void; makeAsync: () => void } }): MenuEntry[] {
+  return joinMenu(
+    [
+      { key: 'rename', icon: PencilSimple, label: t('cm.rename'), onSelect: c.act.rename },
+      { key: 'period', icon: Timer, label: t('cm.editPeriod'), onSelect: c.act.editPeriod },
+    ],
+    c.extra,
+    [{ key: 'make-async', icon: LinkBreak, label: t('cm.makeAsync'), onSelect: c.act.makeAsync }],
+  )
 }
 
 /* ── 화살표, 치수, 그룹 ── */
 
-export function arrowMenuItems(c: { curved: boolean; act: { editLabel: () => void; toggleShape: () => void; delete: () => void } }): MenuEntry[] {
-  return [
-    { label: t('arrow.editLabel'), onSelect: c.act.editLabel },
-    { label: c.curved ? t('arrow.toStraight') : t('arrow.toCurved'), onSelect: c.act.toggleShape },
-    'sep',
-    { label: t('arrow.delete'), hint: 'Del', danger: true, onSelect: c.act.delete },
-  ]
+export function arrowMenuItems(c: {
+  curved: boolean
+  extra?: readonly MenuEntry[]
+  act: { editLabel: () => void; toggleShape: () => void; delete: () => void }
+}): MenuEntry[] {
+  return joinMenu(
+    [
+      { key: 'label', icon: TextT, label: t('arrow.editLabel'), onSelect: c.act.editLabel },
+      c.curved
+        ? { key: 'shape', icon: LineSegment, label: t('arrow.toStraight'), onSelect: c.act.toggleShape }
+        : { key: 'shape', icon: ArrowBendDownRight, label: t('arrow.toCurved'), onSelect: c.act.toggleShape },
+    ],
+    c.extra,
+    [{ key: 'delete', icon: Trash, label: t('arrow.delete'), shortcut: 'Del', danger: true, onSelect: c.act.delete }],
+  )
 }
 
-export function dimMenuItems(c: { hasCustomText: boolean; above: boolean; act: { edit: () => void; reset: () => void; flip: () => void; delete: () => void } }): MenuEntry[] {
-  return [
-    { label: t('dim.edit'), onSelect: c.act.edit },
-    { label: t('dim.reset'), disabled: !c.hasCustomText, onSelect: c.act.reset },
-    { label: c.above ? t('dim.placeBelow') : t('dim.placeAbove'), onSelect: c.act.flip },
-    'sep',
-    { label: t('dim.delete'), hint: 'Del', danger: true, onSelect: c.act.delete },
-  ]
+export function dimMenuItems(c: {
+  hasCustomText: boolean
+  above: boolean
+  extra?: readonly MenuEntry[]
+  act: { edit: () => void; reset: () => void; flip: () => void; delete: () => void }
+}): MenuEntry[] {
+  return joinMenu(
+    [
+      { key: 'edit', icon: PencilSimple, label: t('dim.edit'), onSelect: c.act.edit },
+      c.hasCustomText && { key: 'reset', icon: ArrowCounterClockwise, label: t('dim.reset'), onSelect: c.act.reset },
+      c.above
+        ? { key: 'side', icon: ArrowLineDown, label: t('dim.placeBelow'), onSelect: c.act.flip }
+        : { key: 'side', icon: ArrowLineUp, label: t('dim.placeAbove'), onSelect: c.act.flip },
+    ],
+    c.extra,
+    [{ key: 'delete', icon: Trash, label: t('dim.delete'), shortcut: 'Del', danger: true, onSelect: c.act.delete }],
+  )
 }
 
-export function groupMenuItems(c: { collapsed: boolean; act: { toggle: () => void; rename: () => void; selectRows: () => void; ungroup: () => void } }): MenuEntry[] {
-  return [
-    { label: c.collapsed ? t('group.expand') : t('group.collapse'), onSelect: c.act.toggle },
-    { label: t('group.rename'), onSelect: c.act.rename },
-    { label: t('group.selectRows'), onSelect: c.act.selectRows },
-    'sep',
-    { label: t('group.ungroup'), onSelect: c.act.ungroup },
-  ]
+export function groupMenuItems(c: {
+  collapsed: boolean
+  extra?: readonly MenuEntry[]
+  act: { toggle: () => void; rename: () => void; selectRows: () => void; ungroup: () => void }
+}): MenuEntry[] {
+  return joinMenu(
+    [
+      { key: 'rename', icon: PencilSimple, label: t('group.rename'), onSelect: c.act.rename },
+      c.collapsed
+        ? { key: 'toggle', icon: CaretDown, label: t('group.expand'), onSelect: c.act.toggle }
+        : { key: 'toggle', icon: CaretUp, label: t('group.collapse'), onSelect: c.act.toggle },
+      { key: 'select-rows', icon: Rows, label: t('group.selectRows'), onSelect: c.act.selectRows },
+    ],
+    c.extra,
+    [{ key: 'ungroup', icon: Stack, label: t('group.ungroup'), onSelect: c.act.ungroup }],
+  )
 }
 
 /* ── 빈 캔버스 ── */
@@ -287,21 +357,22 @@ export interface CanvasMenuCtx {
   /** 행을 더할 도메인이 있는지 */
   canAddRow: boolean
   zoom: ZoomMenuCtx
-  extra?: MenuEntry[]
+  extra?: readonly MenuEntry[]
   act: { paste: () => void; addRow: (preset: RowPreset) => void; addDomain: () => void }
 }
 
 export function canvasMenuItems(c: CanvasMenuCtx): MenuEntry[] {
   return joinMenu(
-    [{ label: t('sc.paste'), hint: 'Ctrl+V', disabled: !c.canPaste, onSelect: c.act.paste }],
+    [{ key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: 'Ctrl+V', disabled: !c.canPaste, onSelect: c.act.paste }],
     [
-      { label: t('cm.addSignal'), disabled: !c.canAddRow, onSelect: () => c.act.addRow('bit') },
-      { label: t('cm.addBus'), disabled: !c.canAddRow, onSelect: () => c.act.addRow('bus') },
-      { label: t('cm.addClock'), disabled: !c.canAddRow, onSelect: () => c.act.addRow('clock') },
-      { label: t('menu.addDomain'), onSelect: c.act.addDomain },
+      c.canAddRow && { key: 'add-signal', icon: WaveSquare, label: t('cm.addSignal'), onSelect: () => c.act.addRow('bit') },
+      c.canAddRow && { key: 'add-bus', icon: Binary, label: t('cm.addBus'), onSelect: () => c.act.addRow('bus') },
+      c.canAddRow && { key: 'add-clock', icon: Clock, label: t('cm.addClock'), onSelect: () => c.act.addRow('clock') },
+      { key: 'add-domain', icon: Plus, label: t('menu.addDomain'), onSelect: c.act.addDomain },
     ],
     c.extra,
     zoomMenuItems(c.zoom),
+    [{ note: t('ctx.canvasHint') }],
   )
 }
 
@@ -313,20 +384,23 @@ export function tabMenuItems(c: {
   hasPath: boolean
   act: { close: () => void; closeOthers: () => void; closeRight: () => void; copyPath: () => void }
 }): MenuEntry[] {
-  return [
-    { label: t('sc.closeTab'), hint: 'Ctrl+W', onSelect: c.act.close },
-    { label: t('cm.closeOthers'), disabled: c.count <= 1, onSelect: c.act.closeOthers },
-    { label: t('cm.closeRight'), disabled: c.index >= c.count - 1, onSelect: c.act.closeRight },
-    'sep',
-    { label: t('cm.copyPath'), disabled: !c.hasPath, onSelect: c.act.copyPath },
-  ]
+  return joinMenu(
+    [
+      { key: 'close', icon: X, label: t('sc.closeTab'), shortcut: 'Ctrl+W', onSelect: c.act.close },
+      c.count > 1 && { key: 'close-others', icon: XCircle, label: t('cm.closeOthers'), onSelect: c.act.closeOthers },
+      c.index < c.count - 1 && { key: 'close-right', icon: CaretLineRight, label: t('cm.closeRight'), onSelect: c.act.closeRight },
+    ],
+    [c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath }],
+  )
 }
 
 export function recentMenuItems(c: { hasPath: boolean; act: { open: () => void; remove: () => void; copyPath: () => void } }): MenuEntry[] {
-  return [
-    { label: t('start.open'), onSelect: c.act.open },
-    { label: t('cm.copyPath'), disabled: !c.hasPath, onSelect: c.act.copyPath },
-    'sep',
-    { label: t('cm.removeRecent'), danger: true, onSelect: c.act.remove },
-  ]
+  return joinMenu(
+    [
+      { key: 'open', icon: FolderOpen, label: t('start.open'), onSelect: c.act.open },
+      c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath },
+    ],
+    [{ key: 'remove', icon: MinusCircle, label: t('cm.removeRecent'), onSelect: c.act.remove }],
+  )
 }
+
