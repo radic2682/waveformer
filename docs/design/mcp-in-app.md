@@ -85,3 +85,30 @@ Settings shows, with copy buttons:
   app's endpoint with the stored token, writes responses to stdout; exits with a clear stderr message
   if the server is off or the app is not running. For stdio-only clients. Must not start the GUI or
   print anything else to stdout.
+
+## Rust side: details the contract left open
+
+- **Events and replies.** `mcp-request` payload is exactly `{ requestId, kind, name, args }`; for
+  `kind: 'resource'` the `name` is the URI and `args` is `{ uri }`; for `'prompt'` the `name` is the prompt
+  name and `args` the prompt arguments. `mcp-activity` is `{ phase, name, class }` for every request
+  (tools, resources, prompts), emitted just before the request is sent and again after the reply or timeout.
+- **Reply shapes accepted.** Tool: a full MCP result `{content, isError?, structuredContent?}` passes
+  through; a bare string or JSON value is wrapped as text. Resource: `{contents: [...]}` passes through; a
+  string becomes one text content (mime type from the catalogue entry); other JSON becomes pretty JSON.
+  Prompt: `{messages: [...]}` passes through; a string becomes one user message. `mcp_reply` with
+  `ok: false` becomes a tool result with `isError: true` (tools) or a JSON-RPC error `-32603` (resources, prompts).
+- **Catalogue.** Resources that carry `uriTemplate` (or an optional `resourceTemplates` array) are served by
+  `resources/templates/list`; a read is accepted when the URI equals a resource or starts with a template's
+  fixed prefix. `class` and `timeoutMs` are stripped from `tools/list`; `class: 'R'` adds
+  `annotations.readOnlyHint`. A tool's `class` defaults to `W` when omitted; `timeoutMs` is capped at 10 min.
+- **Args.** Top-level keys the tool's `inputSchema.properties` does not list are renamed camelCase ->
+  snake_case when the snake_case name is listed. Nothing else is rewritten.
+- **Starting.** Before `mcp_register`, `tools/list`, `resources/list` and `prompts/list` are empty and
+  `tools/call` returns `isError: true` "Waveformer is still starting, retry in a moment."
+- **Rate limit.** Only `W` and `D` tools count; a refused call returns `isError: true` with the JSON text
+  `{"error":"rate_limited","message":...,"retry_after_s":n}`.
+- **Truncation.** A tool result over 200 KB is reduced to one text part cut on a character boundary with a
+  hint; images and `structuredContent` are dropped from such a result.
+- **Status.** `clients` is the number of `initialize` handshakes in the last ten minutes (the transport is
+  stateless). When enabling or restarting fails, the command still succeeds and `error` carries the reason.
+- **JSON-RPC batches** (arrays) are accepted. Commands reject any caller whose window label is not `main`.

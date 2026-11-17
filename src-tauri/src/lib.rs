@@ -1,3 +1,5 @@
+pub mod mcp;
+
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -74,8 +76,18 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(LaunchFiles::default())
-        .invoke_handler(tauri::generate_handler![take_launch_files])
+        .invoke_handler(tauri::generate_handler![
+            take_launch_files,
+            mcp::commands::mcp_register,
+            mcp::commands::mcp_reply,
+            mcp::commands::mcp_status,
+            mcp::commands::mcp_set_enabled,
+            mcp::commands::mcp_set_port,
+            mcp::commands::mcp_regenerate_token,
+            mcp::commands::mcp_allow_path,
+        ])
         .setup(|app| {
+            mcp::commands::init(app)?;
             let files = files_from_args(std::env::args().skip(1), None);
             #[cfg(desktop)]
             allow_files(app.handle(), &files);
