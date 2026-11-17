@@ -6,6 +6,7 @@ import { type Domain, type SignalRow, type WaveDoc, baseDomain, duration, hasClo
 import { markerDelta, markerLabel } from '../src/core/markers'
 import { dimText } from '../src/core/annotations'
 import { groupChain, groupsOf } from '../src/core/groups'
+import { compressRepeats } from '../src/core/repeat'
 import { formatWave } from './dsl'
 import { formatCycle, rowLabel } from './refs'
 
@@ -21,6 +22,8 @@ export interface RowView {
   unit: 'cycle' | 'half'
   wave: string
   values: string[]
+  /** set when only part of the row is shown (first cycle shown) */
+  from_cycle?: number
 }
 
 export interface DomainView {
@@ -41,16 +44,35 @@ export interface DocView {
   markers: { label: string; id: string; time_ns: number }[]
 }
 
-export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow): RowView {
-  const slots = rowValues(row, slotCount(doc, domain))
-  const unit = transitions(slots).some((b) => b % 2 === 1) ? 'half' : 'cycle'
-  const { wave, values } = formatWave(slots, row.kind, unit)
-  const chain = groupChain(domain, row.group ?? null)
-  const names = chain.map((id) => groupsOf(domain).find((g) => g.id === id)?.name ?? id)
-  return { name: row.name, kind: row.kind, width: row.width, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values }
+/** Cycles from..to (to exclusive) of the base domain; omitted ends mean the start or the end. */
+export interface CycleWindow {
+  from?: number
+  to?: number
 }
 
-export function viewDoc(doc: WaveDoc): DocView {
+/** Longer wave strings are written with *N repeats, and a long values list is cut, so a 100,000-cycle row stays readable. */
+export const LONG_WAVE = 96
+export const MAX_VALUES = 64
+
+export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow, win?: CycleWindow): RowView {
+  let slots = rowValues(row, slotCount(doc, domain))
+  let offset = 0
+  if (win && (win.from !== undefined || win.to !== undefined)) {
+    const perCycle = (2 * baseDomain(doc).period) / domain.period
+    offset = Math.max(0, Math.min(slots.length, Math.floor((win.from ?? 0) * perCycle)))
+    const end = win.to === undefined ? slots.length : Math.max(offset, Math.min(slots.length, Math.ceil(win.to * perCycle)))
+    slots = slots.slice(offset, end)
+  }
+  const unit = transitions(slots).some((b) => b % 2 === 1) ? 'half' : 'cycle'
+  const formatted = formatWave(slots, row.kind, unit)
+  const wave = formatted.wave.length > LONG_WAVE ? compressRepeats(formatted.wave) : formatted.wave
+  const values = formatted.values
+  const chain = groupChain(domain, row.group ?? null)
+  const names = chain.map((id) => groupsOf(domain).find((g) => g.id === id)?.name ?? id)
+  return { name: row.name, kind: row.kind, width: row.width, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values, ...(win && offset > 0 ? { from_cycle: offset / (unit === 'half' ? 1 : 2) } : {}) }
+}
+
+export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
   return {
     cycles: doc.cycles,
     duration_ns: duration(doc),
@@ -60,7 +82,7 @@ export function viewDoc(doc: WaveDoc): DocView {
       clocked: hasClock(d),
       cycles: Math.ceil(slotCount(doc, d) / 2),
       groups: groupsOf(d).map((g) => ({ name: g.name, collapsed: g.collapsed, parent: g.parent ? (groupsOf(d).find((x) => x.id === g.parent)?.name ?? null) : null, rows: d.rows.filter((r) => groupChain(d, r.group ?? null).includes(g.id)).length })),
-      rows: d.rows.map((r) => rowView(doc, d, r)),
+      rows: d.rows.map((r) => rowView(doc, d, r, win)),
     })),
     arrows: doc.arrows.map((a, i) => ({
       n: i + 1,
@@ -89,9 +111,19 @@ function rowDetail(r: RowView): string {
   return bits.join(' ')
 }
 
-function waveText(r: RowView): string {
-  return `${r.wave}${r.unit === 'half' ? '  (half-cycle units)' : ''}${r.values.length ? `  values: ${JSON.stringify(r.values)}` : ''}`
+/** One row's wave and values. `limit` cuts very long text (a row that changes all the time) with a hint. */
+function waveText(r: RowView, limit = Infinity): string {
+  let wave = r.wave
+  if (wave.length > limit) wave = `${wave.slice(0, limit)}... (cut; read a narrower range with from_cycle and to_cycle)`
+  let values = ''
+  if (r.values.length) {
+    const shown = r.values.length > MAX_VALUES ? r.values.slice(0, MAX_VALUES) : r.values
+    values = `  values: ${JSON.stringify(shown)}${shown.length < r.values.length ? ` ... (${r.values.length - shown.length} more)` : ''}`
+  }
+  return `${wave}${r.unit === 'half' ? '  (half-cycle units)' : ''}${values}`
 }
+
+const SHOWN_WAVE = 700
 
 function ruler(cycles: number): string[] {
   const ones = Array.from({ length: cycles }, (_, i) => i % 10).join('')
@@ -101,8 +133,8 @@ function ruler(cycles: number): string[] {
 }
 
 /** The full description returned by describe_diagram and open_diagram. */
-export function describeDoc(doc: WaveDoc, path?: string): string {
-  const v = viewDoc(doc)
+export function describeDoc(doc: WaveDoc, path?: string, win?: CycleWindow): string {
+  const v = viewDoc(doc, win)
   const base = baseDomain(doc)
   const out: string[] = []
   out.push(`${path ? `${path}: ` : ''}${v.cycles} cycles x ${base.period} ns = ${v.duration_ns} ns, ${v.domains.length} domain(s)`)
@@ -113,9 +145,12 @@ export function describeDoc(doc: WaveDoc, path?: string): string {
     const kindW = Math.max(3, ...d.rows.map((r) => rowDetail(r).length), d.clocked ? 5 : 0)
     const pad = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - s.length))
     const lead = `  ${pad('', nameW)}  ${pad('', kindW)}  `
-    for (const line of ruler(d.cycles)) out.push(`${lead}${line}`.trimEnd())
-    if (d.clocked) out.push(`  ${pad(`clock:${d.name}`, nameW)}  ${pad('clock', kindW)}  ${'p'.repeat(d.cycles)}`)
-    for (const r of d.rows) out.push(`  ${pad(r.name, nameW)}  ${pad(rowDetail(r), kindW)}  ${waveText(r)}`)
+    const longDoc = d.cycles > 200
+    if (win && (win.from !== undefined || win.to !== undefined)) out.push(`  showing cycles ${win.from ?? 0}..${win.to ?? d.cycles} (of ${d.cycles}); a row's wave starts at that cycle`)
+    else if (longDoc) out.push(`  long diagram: waves use repeats, "p*4156" is 4156 times "p" and "(01)*8" is "01" eight times. Pass from_cycle and to_cycle to read a part.`)
+    if (!longDoc) for (const line of ruler(d.cycles)) out.push(`${lead}${line}`.trimEnd())
+    if (d.clocked) out.push(`  ${pad(`clock:${d.name}`, nameW)}  ${pad('clock', kindW)}  ${longDoc ? `p*${d.cycles}` : 'p'.repeat(d.cycles)}`)
+    for (const r of d.rows) out.push(`  ${pad(r.name, nameW)}  ${pad(rowDetail(r), kindW)}  ${waveText(r, SHOWN_WAVE)}`)
     if (d.rows.length === 0) out.push('  (no rows yet)')
     if (d.groups.length) out.push(`  groups: ${d.groups.map((g) => `"${g.name}" (${g.rows} row${g.rows === 1 ? '' : 's'}${g.collapsed ? ', collapsed' : ''}${g.parent ? `, inside "${g.parent}"` : ''})`).join(', ')}`)
   }
@@ -187,13 +222,15 @@ function keyed(doc: WaveDoc): Keyed {
   return { header, rows, arrows, markers, dims }
 }
 
+const cut = (t: string) => (t.length > 900 ? `${t.slice(0, 900)}... (cut)` : t)
+
 function diffMap(label: string, a: Map<string, string>, b: Map<string, string>, out: string[]): void {
   for (const [k, v] of b) {
     const old = a.get(k)
-    if (old === undefined) out.push(`+ ${label}${v}`)
-    else if (old !== v) out.push(`~ ${label}${v}${old.length < 160 ? `\n    was: ${old}` : ''}`)
+    if (old === undefined) out.push(`+ ${label}${cut(v)}`)
+    else if (old !== v) out.push(`~ ${label}${cut(v)}${old.length < 160 ? `\n    was: ${old}` : ''}`)
   }
-  for (const [k, v] of a) if (!b.has(k)) out.push(`- ${label}${v}`)
+  for (const [k, v] of a) if (!b.has(k)) out.push(`- ${label}${cut(v)}`)
 }
 
 /** Lines describing what changed; empty when nothing did. */

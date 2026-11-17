@@ -112,6 +112,8 @@ export interface ExportShot {
 export interface EditorView {
   selection: Selection | null
   zoom: number
+  /** the cycles on screen (first and last shown) of the base domain, and its length */
+  visible: { first: number; last: number; cycles: number } | null
 }
 
 /**
@@ -147,6 +149,8 @@ export interface McpHost {
   /** View of the editor for the active doc. */
   editor(): EditorView | null
   setZoom(zoom: number | 'fit'): void
+  /** Zoom so that base-domain cycles [from, to] fill the wave area. */
+  zoomToCycles(from: number, to: number): void
   select(sel: Selection | null): void
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }

@@ -479,5 +479,6 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   }
 
   const base = domains[0]!
+  if (Math.ceil(maxTime / base.period - 1e-9) > MAX_CYCLES) throw new Error(t('repeat.err.tooLong', { max: MAX_CYCLES }))
   return { version: DOC_VERSION, cycles: Math.max(1, Math.min(MAX_CYCLES, Math.ceil(maxTime / base.period - 1e-9))), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
 }

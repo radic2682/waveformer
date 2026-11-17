@@ -35,7 +35,7 @@ const BIT_CHARS = /^[01xz]$/i
 function patternTokens(text: string, kind: SignalRow['kind']): { tokens: string[] } | { error: RepeatError } {
   if (kind === 'bit') {
     const r = expandRepeats(text.replace(/[\s,]+/g, ''), { maxLength: PATTERN_MAX })
-    return r.ok ? { tokens: [...r.text] } : { error: r.error }
+    return r.ok ? { tokens: [...r.text.replace(/\s+/g, '')] } : { error: r.error }
   }
   // bus: 값 하나가 토큰 하나. 토큰마다 글자 하나를 대신 세워 펼친 뒤 되돌린다.
   const parts = text.match(/[()]|\*\s*\d*|[^\s,()*]+/g) ?? []

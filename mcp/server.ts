@@ -115,12 +115,18 @@ export function createServer(): ServerHandle {
       title: 'Describe diagram',
       description:
         'Compact summary of a diagram: per-row wave strings (same syntax as set_wave), values, groups, arrows, dimensions, markers. Use format "json" for structured data.',
-      inputSchema: { path: pathArg, format: z.enum(['text', 'json']).optional().describe('Default "text".') },
+      inputSchema: {
+        path: pathArg,
+        format: z.enum(['text', 'json']).optional().describe('Default "text".'),
+        from_cycle: z.number().int().min(0).optional().describe('Only describe cycles from here (long diagrams).'),
+        to_cycle: z.number().int().min(1).optional().describe('Only describe cycles before this one.'),
+      },
       annotations: { readOnlyHint: true },
     },
     guard(async (a) => {
       const doc = trimDoc(await loadDoc(a.path))
-      return text(a.format === 'json' ? JSON.stringify(viewDoc(doc), null, 2) : describeDoc(doc, a.path))
+      const win = { from: a.from_cycle, to: a.to_cycle }
+      return text(a.format === 'json' ? JSON.stringify(viewDoc(doc, win), null, 2) : describeDoc(doc, a.path, win))
     }),
   )
 

@@ -60,7 +60,11 @@ import { type Clip, type Selection, autoIncrement, clampSelection, clearSelectio
 import { deleteCycle, insertCycle } from '../core/cycles'
 import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
-import { ArrowsBody, DimensionsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
+import { ArrowsBody, DimensionsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
+import { WaveWindow, cullByX } from './WaveWindow'
+import { useViewNav } from './useViewNav'
+import { Overview, RangeChip } from './Overview'
+import { ZOOM_CEIL, ZOOM_FLOOR, visibleCycleLabels } from '../core/viewport'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
 import { useRowHeight } from './shell/settings'
@@ -78,8 +82,9 @@ let sharedClip: Clip | null = null
 
 export type Tool = 'hand' | 'point' | 'select'
 
-export const ZOOM_MIN = 10
-export const ZOOM_MAX = 240
+/** The absolute zoom limits. The real range also depends on the document (see zoomBounds in core/viewport). */
+export const ZOOM_MIN = ZOOM_FLOOR
+export const ZOOM_MAX = ZOOM_CEIL
 
 /** 두 테마 모두에서 읽히는 중간 밝기 색 */
 export const ROW_COLORS = ['#2f7be6', '#1293a8', '#1e9e69', '#e07a24', '#d6487f', '#7a5cd6', '#cf4a3c', '#757575']
@@ -102,6 +107,21 @@ interface Props {
   end: () => void
   selectedArrow: string | null
   onSelectArrow: (id: string | null) => void
+  /** show the overview strip under the waves */
+  overview?: boolean
+}
+
+/** The fields of a pointer-down event that the drawing code reads. */
+interface DownSnap {
+  button: number
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  pointerId: number
+  clientX: number
+  clientY: number
+  currentTarget: Element
 }
 
 interface Cell {
@@ -119,7 +139,7 @@ export function freqLabel(periodNs: number): string {
   return `${r(mhz)} MHz`
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false }: Props) {
   const tr = useT()
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
@@ -127,10 +147,24 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const NAME_W = nameWidthOf(doc)
   const nameWRef = useRef(NAME_W)
   nameWRef.current = NAME_W
-  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
-  const anchors = useMemo(() => (tool === 'point' ? allAnchors(layout) : []), [layout, tool])
   const scrollRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  // zoom, scroll, animation and the render window live in one hook (see useViewNav.ts)
+  const selCyclesRef = useRef<() => [number, number] | null>(() => null)
+  const nav = useViewNav({
+    scrollRef,
+    cycles: doc.cycles,
+    periodNs: doc.domains[0]?.period ?? 10,
+    pad: RIGHT_PAD,
+    nameW: NAME_W,
+    zoom: zoomProp,
+    onZoom,
+    getSelectionCycles: () => selCyclesRef.current(),
+  })
+  const zoom = nav.zoom
+  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
+  const win = nav.getWindow(layout.height)
+  const anchors = useMemo(() => (tool === 'point' ? allAnchors(layout, win) : []), [layout, tool, win])
 
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
   const [hoverRow, setHoverRow] = useState<string | null>(null)
@@ -151,6 +185,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [previewDoc, setPreviewDoc] = useState<WaveDoc | null>(null)
   // 패턴 미리보기 동안은 미리 본 문서로 그린다(행 수와 길이는 같다)
   const shownLayout = useMemo(() => (previewDoc ? layoutDoc(previewDoc, zoom, edgeStyle, rowH) : layout), [previewDoc, layout, zoom, edgeStyle, rowH])
+  const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  /** Alt pressed on the waves: a click draws Z as before, a drag draws a zoom box. */
+  const altDown = useRef<{ snap: DownSnap; x: number; y: number; banding: boolean } | null>(null)
   const find = useFind(doc)
   const pickedSet = useMemo(() => new Set(rowPick.ids), [rowPick])
   const hitSet = useMemo(() => new Set(find.matches), [find.matches])
@@ -190,6 +227,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     setSelDim((m) => (m && dimsOf(doc).some((x) => x.id === m) ? m : null))
   }, [doc])
 
+  selCyclesRef.current = () => {
+    if (!sel) return null
+    const b = bandOf(layout, sel.domainId)
+    return b ? [(sel.s0 * b.slotW) / zoom, (sel.s1 * b.slotW) / zoom] : null
+  }
+
   // 내보내기 창이 "선택한 행만"을 쓸 수 있게 선택한 행 범위를 알려 준다
   useEffect(() => {
     setExportPick(sel ? { domainId: sel.domainId, r0: sel.r0, r1: sel.r1 } : null)
@@ -198,7 +241,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   /* ── 좌표 ── */
   const local = useCallback((e: { clientX: number; clientY: number }) => {
     const r = svgRef.current!.getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top }
+    return { x: e.clientX - r.left + (scrollRef.current?.scrollLeft ?? 0), y: e.clientY - r.top }
   }, [])
 
   const cellAt = useCallback(
@@ -220,42 +263,26 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }
 
   /* ── 줌(Ctrl+휠)과 가로 스크롤 ── */
-  const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
-  const pendingScroll = useRef<{ contentX: number; viewX: number; oldZoom: number } | null>(null)
-
+  const { wheelZoom, stop: stopNav } = nav
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) {
         e.preventDefault()
-        const old = zoomRef.current
-        const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, old * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))
-        if (next === old) return
-        const rect = el.getBoundingClientRect()
-        const viewX = e.clientX - rect.left
-        pendingScroll.current = { contentX: el.scrollLeft + viewX - nameWRef.current, viewX, oldZoom: old }
-        onZoom(Math.round(next * 10) / 10)
+        wheelZoom(e)
         return
       }
-      // 세로로 넘칠 게 없으면 휠을 가로 스크롤로 쓴다
+      // 세로로 넘칠 게 없으면 휠을 가로 스크롤로 쓴다(Shift+휠은 브라우저가 가로로 옮긴다)
       if (!e.shiftKey && el.scrollHeight <= el.clientHeight + 1 && e.deltaY !== 0) {
         e.preventDefault()
+        stopNav()
         el.scrollLeft += e.deltaY
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [onZoom])
-
-  useLayoutEffect(() => {
-    const p = pendingScroll.current
-    const el = scrollRef.current
-    if (!p || !el) return
-    pendingScroll.current = null
-    el.scrollLeft = (p.contentX * zoom) / p.oldZoom + NAME_W - p.viewX
-  }, [zoom])
+  }, [wheelZoom, stopNav])
 
   /* ── 파형 영역 포인터 ── */
   /* ── 선택·표지 보조 ── */
@@ -277,7 +304,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     return { row, slot, slots: band.slots }
   }
 
-  function startRuler(e: ReactPointerEvent<SVGSVGElement>, domainId: string, x: number) {
+  function startRuler(e: DownSnap, domainId: string, x: number) {
     onSelectArrow(null)
     changeSel(null)
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -297,7 +324,33 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    // 가운데 단추나 Space 를 누른 채 끌면 화면을 옮긴다
+    if (e.button === 1 || (e.button === 0 && nav.spaceDown.current)) {
+      e.preventDefault()
+      nav.startPan(e)
+      return
+    }
     if (e.button !== 0) return
+    // Alt+끌기는 확대 상자. 끌지 않고 놓으면 예전처럼 Alt+클릭(Z 칠하기)이다.
+    if (e.altKey && tool !== 'point' && !itemAtYIsHeader(local(e).y)) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const p = local(e)
+      altDown.current = { snap: snapOf(e), x: p.x, y: p.y, banding: false }
+      return
+    }
+    downAt(e)
+  }
+
+  function itemAtYIsHeader(y: number): boolean {
+    return itemAtY(layout, y)?.kind === 'header'
+  }
+
+  /** The parts of a pointer event the paint code needs, so it can run after the pointer was released. */
+  function snapOf(e: ReactPointerEvent<SVGSVGElement>): DownSnap {
+    return { button: e.button, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget }
+  }
+
+  function downAt(e: DownSnap) {
     setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
     setSelDim(null)
     const p = local(e)
@@ -350,6 +403,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
     const p = local(e)
+    const ad = altDown.current
+    if (ad) {
+      if (!ad.banding && Math.hypot(p.x - ad.x, p.y - ad.y) > 4) ad.banding = true
+      if (ad.banding) setBand({ x0: ad.x, y0: ad.y, x1: p.x, y1: p.y })
+      return
+    }
     if (connect) {
       const target = nearestAnchor(anchors, p.x, p.y, SNAP)
       setHoverAnchor(target && !(target.rowId === connect.from.rowId && target.b === connect.from.b) ? target : null)
@@ -406,6 +465,20 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
+    const ad = altDown.current
+    if (ad) {
+      altDown.current = null
+      setBand(null)
+      if (!ad.banding) {
+        downAt(ad.snap)
+        return
+      }
+      const p = local(e)
+      const lo = Math.min(ad.x, p.x)
+      const hi = Math.max(ad.x, p.x)
+      if (hi - lo >= 8) nav.api.zoomToCycles(lo / zoom, hi / zoom)
+      return
+    }
     if (connect) {
       const p = local(e)
       const target = nearestAnchor(anchors, p.x, p.y, SNAP)
@@ -765,6 +838,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   }, [find.current])
 
   // 외부 AI 연결이 선택·스크롤·찾기를 대신 하게 하는 손잡이. 이 편집기가 떠 있는 동안만 등록한다.
+  const navApiRef = useRef(nav.api)
+  navApiRef.current = nav.api
   const mcpRef = useRef({ doc, layout, sel, find })
   mcpRef.current = { doc, layout, sel, find }
   useEffect(() => {
@@ -780,7 +855,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         if (slot !== undefined) {
           const dom = (rowId ? findRow(d, rowId)?.domain.id : undefined) ?? d.domains[0]?.id
           const band = dom ? bandOf(lay, dom) : undefined
-          if (band) el.scrollLeft = Math.max(0, slot * band.slotW - (el.clientWidth - nameWRef.current) / 2)
+          if (band) navApiRef.current.centerOn((slot * band.slotW) / navApiRef.current.getView().zoom)
         }
       },
       find: (q, opts) => {
@@ -788,6 +863,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         return { matches: findRows(mcpRef.current.doc, q).map((id) => findRow(mcpRef.current.doc, id)?.row.name ?? id) }
       },
       closeFind: () => mcpRef.current.find.close(),
+      zoomToCycles: (c0, c1) => navApiRef.current.zoomToCycles(c0, c1),
+      fit: () => navApiRef.current.fit(),
+      view: () => {
+        const sn = navApiRef.current.store.get()
+        const v = visibleCycleLabels({ zoom: sn.zoom, left: sn.left }, sn.viewW, sn.cycles)
+        return { zoom: sn.zoom, first: v.first, last: v.last, cycles: sn.cycles }
+      },
     })
     return () => registerEditorControl(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -802,6 +884,26 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       const a = actionsRef.current
       const k = e.key.toLowerCase()
+      // 이동과 확대: ←/→ 이동, +/- 확대와 축소, Home/End 처음과 끝, Alt+←/→ 이전·다음 확대 상태
+      if (!e.ctrlKey && !e.metaKey && !(t && t.closest?.('[role="dialog"]'))) {
+        const v = navApiRef.current
+        let used = true
+        if (e.altKey) {
+          if (e.key === 'ArrowLeft') v.back()
+          else if (e.key === 'ArrowRight') v.forward()
+          else used = false
+        } else if (e.key === 'ArrowLeft') v.panBy(e.shiftKey ? -0.9 : -0.25)
+        else if (e.key === 'ArrowRight') v.panBy(e.shiftKey ? 0.9 : 0.25)
+        else if (e.key === 'Home') v.home()
+        else if (e.key === 'End') v.end()
+        else if (e.key === '+' || e.key === '=') v.zoomBy(1.5)
+        else if (e.key === '-' || e.key === '_') v.zoomBy(1 / 1.5)
+        else used = false
+        if (used) {
+          e.preventDefault()
+          return
+        }
+      }
       if (e.ctrlKey || e.metaKey) {
         if (e.shiftKey || e.altKey) return
         if (k === 'c' && a.hasSel) a.doCopy()
@@ -1000,9 +1102,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       h: bottom.y + bottom.h - top.y,
     }
   })()
+  const culled = useMemo(() => cullByX(doc, layout, win, [selectedArrow, selDim]), [doc, layout, win, selectedArrow, selDim])
   const popRow = pop ? doc.domains.flatMap((d) => d.rows).find((r) => r.id === pop.rowId) : undefined
 
   return (
+    <>
     <div
       className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
@@ -1226,8 +1330,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         <svg
           ref={svgRef}
           className="wave-svg"
-          width={svgW}
+          width={nav.viewW}
           height={layout.height}
+          style={{ left: NAME_W }}
+          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+          onAuxClick={(e) => e.preventDefault()}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -1236,13 +1343,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           onDoubleClick={onDoubleClick}
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
-          <WaveBody doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} />
+          <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
+          <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
           {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
-          <GroupsBody layout={layout} pal={SCREEN_PAL} />
-          <ArrowsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
-          <DimensionsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
+          <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} />
+          <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
+          <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
 
@@ -1255,8 +1363,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             <ConnectPreview from={connect.from} to={hoverAnchor ?? { x: connect.x, y: connect.y }} dim={connect.dim} />
           )}
 
-          {insertHover && <line className="ins-line" x1={0} x2={layout.width} y1={insertHover.y} y2={insertHover.y} />}
-          {drag && <line className="ins-line" x1={0} x2={layout.width} y1={drag.y} y2={drag.y} />}
+          {insertHover && <line className="ins-line" x1={win.x0} x2={win.x1} y1={insertHover.y} y2={insertHover.y} />}
+          {drag && <line className="ins-line" x1={win.x0} x2={win.x1} y1={drag.y} y2={drag.y} />}
+          {band && <rect className="zoom-band" x={Math.min(band.x0, band.x1)} y={Math.min(band.y0, band.y1)} width={Math.abs(band.x1 - band.x0)} height={Math.abs(band.y1 - band.y0)} />}
+          </g>
         </svg>
 
 
@@ -1482,6 +1592,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         </Floating>
       )}
     </div>
+    {overview ? <Overview doc={doc} api={nav.api} nameW={NAME_W} /> : <RangeChip api={nav.api} />}
+    </>
   )
 }
 

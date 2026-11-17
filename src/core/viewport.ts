@@ -201,6 +201,31 @@ export function gridStepFor(cyclePx: number, minPx = 7): number {
   return k
 }
 
+/* ── readouts ──────────────────────────────────────────────────────── */
+
+const sig3 = (n: number) => {
+  const a = Math.abs(n)
+  const s = a >= 100 ? n.toFixed(0) : a >= 10 ? n.toFixed(1) : n.toFixed(2)
+  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+}
+
+/** A time in ns with a sensible unit: "480 ns", "12.5 µs", "3.2 ms". */
+export function formatNs(ns: number): string {
+  const a = Math.abs(ns)
+  if (a < 1000) return `${sig3(ns)} ns`
+  if (a < 1e6) return `${sig3(ns / 1e3)} µs`
+  if (a < 1e9) return `${sig3(ns / 1e6)} ms`
+  return `${sig3(ns / 1e9)} s`
+}
+
+/** The visible stretch as integer cycle numbers (first and last cycle that are at least partly shown). */
+export function visibleCycleLabels(view: View, viewW: number, cycles: number): { first: number; last: number; spanCycles: number } {
+  const { c0, c1 } = visibleCycles(view, viewW, cycles)
+  const first = Math.min(cycles - 1, Math.floor(c0 + 1e-6))
+  const last = Math.max(first, Math.min(cycles - 1, Math.ceil(c1 - 1e-6) - 1))
+  return { first, last, spanCycles: Math.max(0, c1 - c0) }
+}
+
 /* ── overview strip ────────────────────────────────────────────────── */
 
 export interface OverviewMap {

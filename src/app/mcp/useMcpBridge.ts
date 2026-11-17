@@ -245,12 +245,17 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     },
     editor() {
       const c = getEditorControl()
-      return c ? { selection: c.getSelection(), zoom: getApi().live().zoom } : null
+      if (!c) return null
+      const v = c.view()
+      return { selection: c.getSelection(), zoom: v.zoom, visible: { first: v.first, last: v.last, cycles: v.cycles } }
     },
     setZoom(z) {
       const api = getApi()
       if (z === 'fit') api.fitZoom()
       else api.setZoom(z)
+    },
+    zoomToCycles(from, to) {
+      editorOrThrow().zoomToCycles(from, to)
     },
     select(sel) {
       editorOrThrow().select(sel)

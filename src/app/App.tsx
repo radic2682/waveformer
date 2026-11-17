@@ -20,6 +20,7 @@ import {
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
   Minus,
+  PictureInPicture,
   Plus,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
@@ -60,6 +61,8 @@ import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } f
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
+import { getViewControl } from './viewControl'
+import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
 import { Menu } from './Floating'
 import { buildPng, buildSvg } from './exportImage'
@@ -162,6 +165,7 @@ export function App() {
   const huge = level >= 4
   const rowH = useRowHeight()
   const [sourceOpen, setSourceOpen] = useState(false)
+  const [ovPref, setOvPref] = useState(loadOverviewPref)
   const showStartNow = tabsState.tabs.length === 0 || startOpen
   useLayoutEffect(() => setLevel(0), [vw, lang, showStartNow, sourceOpen])
   useLayoutEffect(() => {
@@ -639,6 +643,11 @@ export function App() {
   /* ── 단축키 ── */
   /** 문서 전체가 가로로 꼭 들어오는 zoom. 이름 열과 오른쪽 여백을 뺀 폭 기준. */
   const fitZoom = useCallback(() => {
+    const ctl = getViewControl()
+    if (ctl) {
+      ctl.fit()
+      return
+    }
     const sc = document.querySelector<HTMLElement>('.wave-scroll')
     const w = sc ? sc.clientWidth : window.innerWidth
     const z = fitZoomFor(historyRef.current.present, w, nameWidthOf(historyRef.current.present) + RIGHT_PAD)
@@ -646,6 +655,28 @@ export function App() {
     requestAnimationFrame(() => sc?.scrollTo({ left: 0 }))
   }, [])
   const changeZoom = useCallback((z: number) => setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))), [])
+  /** Zoom by a factor. The editor animates it and keeps the middle of the screen in place. */
+  const zoomBy = useCallback((factor: number) => {
+    const ctl = getViewControl()
+    if (ctl) ctl.zoomBy(factor)
+    else setZoom((z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z * factor)))
+  }, [])
+  const zoomActual = useCallback(() => {
+    const ctl = getViewControl()
+    if (ctl) ctl.actual()
+    else setZoom(DEFAULT_ZOOM)
+  }, [])
+  const zoomSelection = useCallback(() => {
+    getViewControl()?.zoomToSelection()
+  }, [])
+  const toggleOverview = useCallback(() => {
+    setOvPref((p) => {
+      const shown = overviewShown(p, historyRef.current.present.cycles)
+      const next = shown ? 'off' : 'on'
+      saveOverviewPref(next)
+      return next
+    })
+  }, [])
   const actions = {
     newDoc,
     openDoc,
@@ -657,6 +688,10 @@ export function App() {
       if (id) void closeTab(id)
     },
     fitZoom,
+    zoomBy,
+    zoomActual,
+    zoomSelection,
+    toggleOverview,
     cycleTab: (delta: number) => {
       const id = cycleTabId(tabsRef.current, delta)
       if (id) switchTo(id)
@@ -684,10 +719,12 @@ export function App() {
         else if (k === 'e' && e.shiftKey) a.openExport()
         else if (k === 'j' && e.shiftKey) setSourceOpen((v) => !v)
         else if (k === ',') setDlg({ k: 'settings' })
-        else if (k === '=' || k === '+') setZoom((z) => Math.min(ZOOM_MAX, z * 1.2))
-        else if (k === '-') setZoom((z) => Math.max(ZOOM_MIN, z / 1.2))
+        else if (k === 'm' && e.shiftKey) a.toggleOverview()
+        else if (e.code === 'Digit0' && e.shiftKey) a.zoomSelection()
+        else if (k === '=' || k === '+') a.zoomBy(1.2)
+        else if (k === '-') a.zoomBy(1 / 1.2)
         else if (k === '0') a.fitZoom()
-        else if (k === '1') setZoom(DEFAULT_ZOOM)
+        else if (k === '1') a.zoomActual()
         else return
         e.preventDefault()
         return
@@ -777,7 +814,8 @@ export function App() {
       ? { id: t.id, name: file.name, path: file.path, dirty }
       : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t) },
   )
-  const zoomPct = Math.round((zoom / DEFAULT_ZOOM) * 100)
+  const zoomPct = zoomPercent(zoom, DEFAULT_ZOOM)
+  const ovShown = overviewShown(ovPref, doc.cycles)
   const hint = hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
 
   return (
@@ -905,14 +943,17 @@ export function App() {
           <>
             <div className="tb-sep" />
             <div className="tb-group">
-              <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => changeZoom(zoom / 1.2)}>
+              <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => zoomBy(1 / 1.2)}>
                 <MagnifyingGlassMinus size={17} />
               </button>
               <button type="button" className="tb-zoom" title={t('tb.zoomResetTip')} onClick={fitZoom}>
-                {zoomPct}%
+                {zoomPct}
               </button>
-              <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => changeZoom(zoom * 1.2)}>
+              <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => zoomBy(1.2)}>
                 <MagnifyingGlassPlus size={17} />
+              </button>
+              <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
+                <PictureInPicture size={17} />
               </button>
             </div>
             <div className="tb-sep" />
@@ -963,7 +1004,7 @@ export function App() {
         </button>
       </div>
 
-      <main className="editor" onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
+      <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         <WaveEditor
           key={tabsState.activeId ?? 'none'}
           doc={doc}
@@ -977,6 +1018,7 @@ export function App() {
           end={history.end}
           selectedArrow={selectedArrow}
           onSelectArrow={setSelectedArrow}
+          overview={ovShown}
         />
         {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
@@ -1066,10 +1108,12 @@ export function App() {
             ...(tiny
               ? [
                   'sep' as const,
-                  { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => changeZoom(zoom * 1.2) },
-                  { label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: () => changeZoom(zoom / 1.2) },
+                  { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => zoomBy(1.2) },
+                  { label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: () => zoomBy(1 / 1.2) },
                   { label: t('sc.fitWidth'), hint: 'Ctrl+0', onSelect: fitZoom },
-                  { label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: () => setZoom(DEFAULT_ZOOM) },
+                  { label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: zoomActual },
+                  { label: t('sc.zoomSelection'), hint: 'Ctrl+Shift+0', onSelect: zoomSelection },
+                  { label: t('sc.overview'), hint: 'Ctrl+Shift+M', checked: ovShown, onSelect: toggleOverview },
                   'sep' as const,
                   { label: t('menu.addDomain'), onSelect: () => history.apply(addDomain) },
                 ]

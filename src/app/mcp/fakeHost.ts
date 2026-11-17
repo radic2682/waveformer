@@ -153,8 +153,9 @@ export function createFakeHost(): FakeHost {
       const { defaults, language, ...rest } = patch
       settings = { ...settings, ...rest, ...(language ? { languageSetting: language, language: language === 'system' ? 'ko' : language } : {}), defaults: { ...settings.defaults, ...(defaults ?? {}) } }
     },
-    editor: () => (active ? { selection: host.selection, zoom: 48 } : null),
+    editor: () => (active ? { selection: host.selection, zoom: 48, visible: { first: 0, last: 15, cycles: 16 } } : null),
     setZoom: (z) => void host.zoomLog.push(z),
+    zoomToCycles: (a) => void host.zoomLog.push(a),
     select: (s) => void (host.selection = s),
     scrollTo: (t) => void host.scrolled.push(t),
     find(q) {

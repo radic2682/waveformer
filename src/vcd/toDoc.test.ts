@@ -104,10 +104,10 @@ describe('vcdToDoc', () => {
 
   it('caps cycles with a clear message', () => {
     const { h, trackOf } = setup()
-    const r = vcdToDoc(h, trackOf, { t0: 0, t1: 100000, rows: [{ varIndex: 1 }], radix: 'hex', clock: { kind: 'period', ns: 10 }, half: false })
+    const r = vcdToDoc(h, trackOf, { t0: 0, t1: 10_000_000, rows: [{ varIndex: 1 }], radix: 'hex', clock: { kind: 'period', ns: 10 }, half: false })
     expect(r.truncated).toBe(true)
     expect(r.doc!.cycles).toBe(MAX_CYCLES)
-    expect(r.message).toContain('512')
+    expect(r.message).toContain('100000')
     expect(r.doc!.domains[0]!.rows[0]!.values.length).toBe(MAX_CYCLES * 2)
   })
 

@@ -217,6 +217,8 @@ export function coreTools(): ToolSpec[] {
         ...docs.map((d) => `${d.active ? '*' : ' '} ${ref(d)}${d.dirty ? ' [unsaved]' : ''}${d.path ? ` ${d.path}` : ' (no file yet)'}, ${d.doc.cycles} cycles, ${d.doc.domains.length} domain(s)`),
         `Theme ${state.settings.theme}, language ${state.settings.language}, transitions ${state.settings.edge_style}, row height ${state.settings.row_height}.`,
       ]
+      const ed = host.editor()
+      if (ed?.visible) lines.push(`Editor zoom ${Math.round((ed.zoom / 48) * 1000) / 10}%, showing cycles ${ed.visible.first}..${ed.visible.last} of ${ed.visible.cycles}.`)
       if (v) lines.push(`VCD viewer open: ${v.state().file.name}.`)
       return { content: [{ type: 'text', text: lines.join('\n') }, { type: 'text', text: JSON.stringify(state, null, 2) }], structuredContent: state }
     }),
@@ -300,10 +302,10 @@ export function coreTools(): ToolSpec[] {
 
   /* ── read ── */
   tools.push(
-    define('describe_diagram', 'R', 'Compact summary of a document: per-row wave strings (same syntax as set_wave), values, groups, arrows, dimensions, markers. Use format "json" for structured data.', { doc_id: docIdArg, format: z.enum(['text', 'json']).optional().describe('Default "text".') }, (a, ctx) => {
+    define('describe_diagram', 'R', 'Compact summary of a document: per-row wave strings (same syntax as set_wave), values, groups, arrows, dimensions, markers. Use format "json" for structured data.', { doc_id: docIdArg, format: z.enum(['text', 'json']).optional().describe('Default "text".'), from_cycle: z.number().int().min(0).optional().describe('Only describe cycles from here (long diagrams).'), to_cycle: z.number().int().min(1).optional().describe('Only describe cycles before this one.') }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
       const doc = trimDoc(d.doc)
-      return a.format === 'json' ? JSON.stringify({ doc_id: d.id, name: d.name, ...viewDoc(doc) }, null, 2) : `doc_id ${d.id}${d.dirty ? ' (unsaved changes)' : ''}\n${describeDoc(doc, d.name)}`
+      return a.format === 'json' ? JSON.stringify({ doc_id: d.id, name: d.name, ...viewDoc(doc, { from: a.from_cycle, to: a.to_cycle }) }, null, 2) : `doc_id ${d.id}${d.dirty ? ' (unsaved changes)' : ''}\n${describeDoc(doc, d.name, { from: a.from_cycle, to: a.to_cycle })}`
     }),
     define('export_wavedrom', 'R', 'Return the document as WaveDrom WaveJSON text (paste into wavedrom.com or docs). The Waveformer extension block is left out unless include_extension is true.', { doc_id: docIdArg, include_extension: z.boolean().optional() }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
@@ -468,13 +470,33 @@ export function coreTools(): ToolSpec[] {
       const r = ctx.host.find(a.query, { filter: a.filter })
       return r.matches.length ? `${r.matches.length} row(s) match "${a.query}": ${r.matches.join(', ')}.` : `No row name contains "${a.query}". Rows: ${d.doc.domains.flatMap((x) => x.rows.map((y) => y.name)).join(', ') || '(none)'}.`
     }),
-    define('set_zoom', 'Ui', 'Set the editor zoom: percent (100 = default) or fit: true to fit the whole diagram in the window. View only, remembered per tab.', { doc_id: docIdArg, percent: z.number().min(20).max(500).optional(), fit: z.boolean().optional() }, async (a, ctx) => {
-      const d = resolveDoc(ctx.host, a.doc_id)
-      if ((a.percent === undefined) === (a.fit !== true)) throw new ToolError('Give either percent (e.g. 150) or fit: true.')
-      if (!d.active) await ctx.host.focusDoc(d.id)
-      ctx.host.setZoom(a.fit ? 'fit' : (a.percent! / 100) * 48)
-      return a.fit ? 'Zoom set to fit the window.' : `Zoom set to ${a.percent}%.`
-    }),
+    define(
+      'set_zoom',
+      'Ui',
+      'Set the editor zoom. Give one of: percent (100 = default, from 0.2 for very long diagrams), fit: true (the whole diagram in the window), or from_cycle and to_cycle (zoom so that range fills the window, like the box zoom). Long diagrams: fit shows them all, then zoom to the part you want. View only, remembered per tab.',
+      {
+        doc_id: docIdArg,
+        percent: z.number().min(0.2).max(500).optional(),
+        fit: z.boolean().optional(),
+        from_cycle: z.number().min(0).optional().describe('First cycle to show (with to_cycle).'),
+        to_cycle: z.number().min(0).optional().describe('Last cycle to show (with from_cycle).'),
+      },
+      async (a, ctx) => {
+        const d = resolveDoc(ctx.host, a.doc_id)
+        const range = a.from_cycle !== undefined || a.to_cycle !== undefined
+        const given = [a.percent !== undefined, a.fit === true, range].filter(Boolean).length
+        if (given !== 1) throw new ToolError('Give exactly one of: percent (e.g. 150), fit: true, or from_cycle and to_cycle.')
+        if (range && (a.from_cycle === undefined || a.to_cycle === undefined)) throw new ToolError('Give both from_cycle and to_cycle.')
+        if (!d.active) await ctx.host.focusDoc(d.id)
+        if (range) {
+          if (a.to_cycle! <= a.from_cycle!) throw new ToolError('to_cycle must be greater than from_cycle.')
+          ctx.host.zoomToCycles(a.from_cycle!, a.to_cycle!)
+          return `Zoomed to cycles ${a.from_cycle}..${a.to_cycle}.`
+        }
+        ctx.host.setZoom(a.fit ? 'fit' : (a.percent! / 100) * 48)
+        return a.fit ? 'Zoom set to fit the window.' : `Zoom set to ${a.percent}%.`
+      },
+    ),
     define(
       'set_settings',
       'Ui',

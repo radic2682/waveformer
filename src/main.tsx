@@ -9,6 +9,7 @@ import './ui/edit-tools.css'
 import './ui/export.css'
 import './ui/groups-annotations.css'
 import './ui/mcp.css'
+import './ui/overview.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root element. Check index.html.')
