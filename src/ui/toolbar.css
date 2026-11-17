@@ -95,13 +95,13 @@
 .floating.fb-more .seg button { height: 22px; padding: 0 8px; font-size: 12px; }
 
 /* ── Add-row chips at the end of the name column ──────────────────── */
-.add-chips { position: absolute; left: 6px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+.add-chips { position: absolute; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
 .add-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   height: 22px;
-  padding: 0 8px 0 6px;
+  padding: 0 6px 0 4px;
   border: 1px solid var(--divider);
   border-radius: 999px;
   background: var(--paper);

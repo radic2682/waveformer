@@ -179,13 +179,12 @@ export function App() {
   const vw = useViewportWidth()
 
   // Toolbar overflow is measured, not guessed from the window width: the label lengths differ per language.
-  // Level 0 shows everything; each step hides the next group (1: Copy, 2: transition shape, 3: zoom and Domain).
+  // Level 0 shows everything; each step hides the next group (1: Copy, 2: transition shape, 3: tool labels, 4: zoom group).
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [level, setLevel] = useState(0)
   const compact = level >= 1
   const narrow = level >= 2
   const tiny = level >= 3
-  // 사이클 수는 상태 표시줄의 칩에서도 고칠 수 있어서 가장 좁을 때 도구 막대에서 뺀다
   const huge = level >= 4
   const rowH = useRowHeight()
   const copyTheme = useCopyTheme()
@@ -943,7 +942,7 @@ export function App() {
           </button>
         </div>
         <div className="tb-sep" />
-        <div className={`seg tools${huge ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
+        <div className={`seg tools${tiny ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
           {TOOL_BUTTONS.map((b) => (
             <button
               key={b.tool}
@@ -955,7 +954,7 @@ export function App() {
               onClick={() => pickTool(b.tool)}
               onDoubleClick={b.tool === 'painter' ? () => pickTool('painter', { sticky: true }) : undefined}
             >
-              {b.icon} {!huge && t(b.label)}
+              {b.icon} {!tiny && t(b.label)}
             </button>
           ))}
         </div>
@@ -990,7 +989,7 @@ export function App() {
             </button>
           </div>
         )}
-        {!tiny && (
+        {!huge && (
           <>
             <div className="tb-sep" />
             <div className="tb-group">
@@ -1200,7 +1199,7 @@ export function App() {
                   { label: t('menu.slanted'), checked: edgeStyle === 'slope', onSelect: () => setEdgeStyle('slope') },
                 ]
               : []),
-            ...(tiny
+            ...(huge
               ? [
                   'sep' as const,
                   { label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: () => zoomBy(1.2) },
