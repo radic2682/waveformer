@@ -10,3 +10,14 @@ export function setExportPick(p: RowPick | null): void {
 export function getExportPick(): RowPick | null {
   return current
 }
+
+/** The cycles the editor shows (first and last, base domain). The export dialog can use them as its range. */
+let view: { from: number; to: number } | null = null
+
+export function setExportView(v: { from: number; to: number } | null): void {
+  view = v
+}
+
+export function getExportView(): { from: number; to: number } | null {
+  return view
+}

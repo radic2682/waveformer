@@ -34,7 +34,8 @@ const BIT_CHARS = /^[01xz]$/i
 /** 반복 패턴 글자 안의 `*N` 반복(0*3 1, (A B)*2)을 펼친 토큰 목록. 문법이 틀리면 오류. */
 function patternTokens(text: string, kind: SignalRow['kind']): { tokens: string[] } | { error: RepeatError } {
   if (kind === 'bit') {
-    const r = expandRepeats(text.replace(/[\s,]+/g, ''), { maxLength: PATTERN_MAX })
+    // 공백은 반복 횟수의 끝을 나타내므로 남겨 둔다(0*3 1 은 000 다음에 1)
+    const r = expandRepeats(text.replace(/,/g, ' '), { maxLength: PATTERN_MAX })
     return r.ok ? { tokens: [...r.text.replace(/\s+/g, '')] } : { error: r.error }
   }
   // bus: 값 하나가 토큰 하나. 토큰마다 글자 하나를 대신 세워 펼친 뒤 되돌린다.

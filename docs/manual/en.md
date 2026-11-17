@@ -117,14 +117,28 @@ Arrows connect one transition to another, also between different clock domains.
 Double-click an arrow to edit its label. Right-click it to switch between curved and straight. Select it and press Del to delete.
 Esc clears the selection. H returns to the hand tool.
 
-## Zoom
+## Zoom and long diagrams
 
-Ctrl+wheel zooms around the pointer. Ctrl+= and Ctrl+- zoom in and out, Ctrl+0 resets. When the diagram fits vertically,
-the mouse wheel scrolls sideways.
+A diagram can be up to 100,000 cycles long. Only the part on screen is drawn, so even very long diagrams open, scroll and edit quickly.
+Zoomed far out, each row is summarized: a long run of one value is one line, activity is a dense band, and bus values are left out.
+
+- Ctrl+wheel zooms around the pointer. Ctrl+= and Ctrl+- zoom in and out, Ctrl+0 fits the whole diagram, Ctrl+1 is the default size.
+- Wheel and Shift+wheel scroll sideways (when the diagram fits vertically the plain wheel does).
+- Middle-drag, or Space and drag, moves the view. Alt and drag draws a zoom box; Alt and click still paints Z.
+- Left and right arrows move the view, + and - zoom, Home and End jump to the start and end. Alt+left and Alt+right go back and forward through earlier views.
+- Ctrl+Shift+0 zooms to the selected range.
+- The range of the screen is shown as "Cycles 1,207–4,185, 29.8 µs".
+
+### Overview
+
+The overview strip under the waves shows the whole diagram in miniature: each row as an activity bar, time markers as lines, and a rectangle for what the screen shows.
+Click to jump there. Drag the rectangle to move. Drag its edges to zoom. The wheel zooms.
+The toolbar button (Ctrl+Shift+M) turns it on or off and the choice is remembered. By default it appears for diagrams of 200 cycles or more.
 
 ## Images
 
 `Image` in the toolbar saves PNG or SVG. `Copy` (Ctrl+Shift+C) puts a PNG on the clipboard.
+For a long diagram the export starts with the cycles on screen (use `Visible part` in the export window to set it again), and the window warns when the image would be huge.
 
 ## Settings
 
@@ -138,6 +152,22 @@ Open them with the gear button in the top bar (Ctrl+,).
 ## Shortcut sheet
 
 The `Shortcuts` button in the status bar, or the ? key (F1), opens the list of shortcuts. Esc closes it.
+
+## Repeat syntax
+
+A wave string can repeat with `*N`, so long signals stay short. It works in the WaveJSON source pane, in pattern fill, and for AI tools.
+
+| Text | Meaning |
+|---|---|
+| `p*4156` | 4156 clock pulses |
+| `0*100` | 100 low cycles |
+| `(01)*8` | `01` eight times |
+| `(=..)*3` | `=..` three times (bus values: one value for all, or one per `=` after repeating) |
+| `((01)*2 1)*3` | groups can nest |
+
+The diagram gets as long as the repeats need. A space ends a count: `0*3 1` is three 0s and a 1. Mistakes show a message with the character position
+(`*` with nothing before it, no count, count 0, unmatched parentheses). The source pane writes long waves with repeats too (`p.*4155`).
+Saved WaveJSON files use the plain WaveDrom form, because WaveDrom has no repeat syntax; long rows in the `waveformer` block are stored as runs, so files stay small.
 
 ## File format
 

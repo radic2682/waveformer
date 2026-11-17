@@ -55,7 +55,7 @@ import {
 import { screenRowColor } from '../core/laneColor'
 import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
-import { setExportPick } from './export/selectionBridge'
+import { setExportPick, setExportView } from './export/selectionBridge'
 import { type Clip, type Selection, autoIncrement, clampSelection, clearSelection, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip } from '../core/selection'
 import { deleteCycle, insertCycle } from '../core/cycles'
 import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
@@ -237,6 +237,22 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   useEffect(() => {
     setExportPick(sel ? { domainId: sel.domainId, r0: sel.r0, r1: sel.r1 } : null)
   }, [sel])
+
+  // the export dialog can use the cycles on screen as its range
+  useEffect(() => {
+    const push = () => {
+      const sn = nav.store.get()
+      if (sn.viewW <= 0) return
+      const v = visibleCycleLabels({ zoom: sn.zoom, left: sn.left }, sn.viewW, sn.cycles)
+      setExportView({ from: v.first, to: v.last })
+    }
+    push()
+    const off = nav.store.subscribe(push)
+    return () => {
+      off()
+      setExportView(null)
+    }
+  }, [nav.store])
 
   /* ── 좌표 ── */
   const local = useCallback((e: { clientX: number; clientY: number }) => {

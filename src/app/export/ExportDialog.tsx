@@ -22,7 +22,9 @@ import {
 import { STYLES, STYLE_ORDER } from './styles'
 import { buildExportSvgAsync, type BuiltSvg } from './svg'
 import { rasterize } from './raster'
-import { getExportPick } from './selectionBridge'
+import { getExportPick, getExportView } from './selectionBridge'
+import { estimateExportSize, isHugeImage } from './options'
+import { nameWidthOf } from '../../core/model'
 import { useLang, useT } from '../../i18n/react'
 
 const PREVIEW_CYCLES = 80
@@ -132,7 +134,12 @@ export function ExportDialog({
 }) {
   const t = useT()
   const lang = useLang()
-  const [o, setO] = useState<ExportOptions>(loadExportOptions)
+  // a long diagram starts with what the editor shows, not with the whole thing
+  const [o, setO] = useState<ExportOptions>(() => {
+    const base = loadExportOptions()
+    const v = getExportView()
+    return doc.cycles > 400 && v && base.from === null && base.to === null ? { ...base, from: v.from, to: v.to } : base
+  })
   const rowH = useRowHeight()
   const pick = useMemo(() => validPick(doc, getExportPick()), [doc])
   const [built, setBuilt] = useState<BuiltSvg | null>(null)
@@ -216,6 +223,13 @@ export function ExportDialog({
     }
   }
 
+  const bigNote = useMemo(() => {
+    if (!built) return ''
+    const est = estimateExportSize(rangeCycles, o.cycleW ?? zoom, o.names ? nameWidthOf(doc) : 0, o.padding, built.height)
+    return isHugeImage(est.width, est.height, o.format === 'svg' ? 1 : o.scale) ? t('export.big', { w: est.width, h: est.height }) : ''
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [built, rangeCycles, o.cycleW, o.names, o.padding, o.scale, o.format, zoom, doc, lang])
+
   const sizeInfo = useMemo(() => {
     if (!built) return ''
     const w = built.width
@@ -236,8 +250,8 @@ export function ExportDialog({
       onClose={onClose}
       footer={
         <>
-          <span className="ex-info" aria-live="polite">
-            {sizeInfo}
+          <span className={`ex-info${bigNote ? ' warn' : ''}`} aria-live="polite">
+            {bigNote || sizeInfo}
           </span>
           <span className="dialog-spacer" />
           <button type="button" className="btn" title={t('export.copyTip')} disabled={busy !== null} onClick={() => void copy()}>
@@ -336,6 +350,11 @@ export function ExportDialog({
                   <NumInput label={t('export.from')} value={o.from} placeholder="0" min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ from: n })} />
                   <span className="ex-dash">~</span>
                   <NumInput label={t('export.to')} value={o.to} placeholder={String(Math.max(0, doc.cycles - 1))} min={0} max={Math.max(0, doc.cycles - 1)} onCommit={(n) => set({ to: n })} />
+                  {doc.cycles > 1 && getExportView() && (
+                    <button type="button" className="ex-reset" title={t('export.visibleRangeTip')} onClick={() => set({ from: getExportView()!.from, to: getExportView()!.to })}>
+                      {t('export.visibleRange')}
+                    </button>
+                  )}
                   {!full && (
                     <button type="button" className="ex-reset" title={t('export.rangeAllTip')} onClick={() => set({ from: null, to: null })}>
                       {t('export.rangeAll')}
