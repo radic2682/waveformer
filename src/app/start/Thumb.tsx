@@ -17,7 +17,7 @@ function lanes(doc: WaveDoc): Lane[] {
   for (const d of doc.domains) {
     const n = slotCount(doc, d)
     if (hasClock(d)) out.push({ kind: 'bit', values: Array.from({ length: n }, (_, i) => (i % 2 === 0 ? '1' : '0')), clock: true, color: null })
-    for (const r of d.rows) out.push({ kind: r.kind === 'bit' ? 'bit' : 'bus', values: rowValues(r, n), clock: false, color: r.color })
+    for (const r of d.rows) out.push({ kind: r.kind === 'bit' || r.kind === 'clock' ? 'bit' : 'bus', values: rowValues(r, n), clock: r.kind === 'clock', color: r.color })
   }
   return out.slice(0, MAX_ROWS)
 }

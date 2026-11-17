@@ -1,0 +1,139 @@
+/* 피드백(잉크) 모드: 도구 모음, 그리는 레이어, 메모 입력칸. 클럭 행 설정 팝오버. */
+.ink-palette {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  max-width: calc(100% - 36px);
+  padding: 4px 8px;
+  border: 1px solid var(--control-border-floating);
+  border-radius: var(--radius-lg);
+  background: var(--control-surface-expanded);
+  box-shadow: 0 6px 18px var(--shadow-floating);
+  font-size: 12px;
+  backdrop-filter: blur(6px);
+}
+.ink-group { display: flex; align-items: center; gap: 2px; }
+.ink-group + .ink-group { padding-left: 10px; border-left: 1px solid var(--divider); }
+.ink-palette > .ink-group:first-child { padding-left: 0; border-left: 0; }
+
+.ink-swatch {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.ink-swatch::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.ink-swatch:hover::before { inset: 3px; }
+.ink-swatch.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.ink-swatch:focus-visible, .ink-btn:focus-visible, .ink-text-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.ink-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ink-btn:hover:not(:disabled) { background: var(--chrome-hover); color: var(--ink-strong, var(--text-strong)); }
+.ink-btn:active:not(:disabled) { background: var(--divider); }
+.ink-btn:disabled { opacity: .4; cursor: default; }
+.ink-btn.on { background: var(--cell-select); color: var(--accent); }
+
+.ink-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+.ink-text-btn:hover { background: var(--chrome-hover); }
+.ink-text-btn.primary { margin-left: 4px; border-color: var(--accent); color: var(--accent); }
+.ink-text-btn.danger { border-color: var(--danger); color: var(--danger-text); }
+.ink-confirm { margin-right: 4px; color: var(--text-muted); white-space: nowrap; }
+
+.ink-capture { touch-action: none; }
+.ink-capture.m-pen, .ink-capture.m-highlighter { cursor: crosshair; }
+.ink-capture.m-note { cursor: text; }
+.ink-capture.m-eraser { cursor: pointer; }
+.ink-layer { user-select: none; }
+
+.ink-note-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 4px 6px;
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text-strong);
+  font: 13px/17px inherit;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+}
+
+/* 클럭 행 설정 */
+.clk-set { display: flex; flex-direction: column; gap: 4px; }
+.clk-set .seg button { padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clk-gates { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.clk-gate { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.clk-gate input {
+  width: 52px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.clk-gate .icon-btn { margin-left: auto; }
+.clk-none { color: var(--text-dim); font-size: 12px; }
+.clk-add {
+  align-self: flex-start;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px dashed var(--divider-strong);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.clk-add:hover { border-color: var(--accent); color: var(--accent); }

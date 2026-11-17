@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Binary, Copy, Files, Folders, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, Binary, Clock, Copy, Files, Folders, PencilSimple, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
 import type { RowKind } from '../../core/model'
 import { Floating } from '../Floating'
 import { type MenuEntry, joinMenu } from '../menu/model'
@@ -124,6 +124,8 @@ export function rowMenuItems({
   onColor,
   onGroup,
   extra,
+  kind,
+  onRename,
 }: {
   count: number
   canUp: boolean
@@ -133,17 +135,23 @@ export function rowMenuItems({
   onGroup: () => void
   /** 위험 묶음 앞에 끼울 항목 */
   extra?: readonly MenuEntry[]
+  /** 행 하나를 골랐을 때 그 행의 종류. 이미 그 종류인 "바꾸기"는 숨긴다. */
+  kind?: RowKind
+  /** 행 하나를 골랐을 때만 */
+  onRename?: () => void
 }): MenuEntry[] {
   const many = count > 1
   return joinMenu(
     [
+      onRename && { key: 'rename', icon: PencilSimple, label: t('cm.rename'), shortcut: 'F2', onSelect: onRename },
       { key: 'duplicate', icon: Files, label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), shortcut: 'Ctrl+D', onSelect: actions.onDuplicate },
       { key: 'color', icon: Palette, label: t('rowMenu.color'), onSelect: onColor },
     ],
     [
-      { key: 'to-bit', icon: WaveSquare, label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
-      { key: 'to-bus', icon: Binary, label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
-      { key: 'to-text', icon: TextT, label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
+      kind !== 'bit' && { key: 'to-bit', icon: WaveSquare, label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
+      kind !== 'bus' && { key: 'to-bus', icon: Binary, label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
+      kind !== 'text' && { key: 'to-text', icon: TextT, label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
+      kind !== 'clock' && { key: 'to-clock', icon: Clock, label: t('rowMenu.toClock'), onSelect: () => actions.onKind('clock') },
     ],
     [
       { key: 'up', icon: ArrowUp, label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },

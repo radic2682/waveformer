@@ -1089,6 +1089,8 @@ export function App() {
           onSelectionInfo={onSelectionInfo}
           commandsRef={commandsRef}
           onTool={setTool}
+          feedback={tool === 'feedback'}
+          onFeedbackDone={() => setTool('select')}
           painterSticky={painterSticky}
           onNotice={flash}
         />

@@ -19,6 +19,7 @@ import {
   bitShape,
   busShape,
   clockPath,
+  clockRowShape,
   dataOffset,
   dimGeom,
   dimTextWidth,
@@ -151,6 +152,16 @@ export function WaveBody({
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} pal={pal} />
         const color = screenRowColor(it.row.color) ?? pal.wave
         const values = rowValues(it.row, band.slots)
+        if (it.row.kind === 'clock') {
+          const shape = clockRowShape(values, band.slotW, top, bottom)
+          return (
+            <g key={it.id}>
+              <path d={shape.highs} fill={pal.clock} fillOpacity={0.1} />
+              <path d={shape.d} fill="none" stroke={color === pal.wave ? pal.clock : color} strokeWidth={1.5} strokeLinejoin="round" />
+              {shape.marks && <path d={shape.marks} fill={color === pal.wave ? pal.clock : color} />}
+            </g>
+          )
+        }
         if (it.row.kind === 'bit') {
           const shape = bitShape(values, band.slotW, top, bottom, layout.edgeStyle)
           return (

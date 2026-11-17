@@ -2,7 +2,7 @@ import { DotsThree, Minus, Plus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
-import { type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
+import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
 import { deleteDim, updateDim } from '../../core/annotations'
 import { groupRows, ungroup } from '../../core/groups'
 import { RADIUS_MAX, rowStyleOf, setRowStyle } from '../../core/rowstyle'
@@ -514,13 +514,13 @@ function dimItems(target: Extract<FormatTarget, { mode: 'dimension' }>, { apply 
   ]
 }
 
-/** Clock row: the fields live on the row (`div`, `phase`, `gates`) once the clock-row kind lands. */
+/** Clock row: the rule lives on the row as `clock: { div, phase, gates }`. */
 function clockItems(target: Extract<FormatTarget, { mode: 'clock' }>, { apply }: FormatBarProps, t: Tr): Item[] {
   const row = target.row
   const c = clockOf(row)
-  const patch = (p: Record<string, unknown>) => apply((d) => ({ ...d, domains: d.domains.map((dm) => (dm.id === target.domain.id ? { ...dm, rows: dm.rows.map((r) => (r.id === row.id ? ({ ...r, ...p } as SignalRow) : r)) } : dm)) }))
+  const patch = (p: Partial<ClockSpec>) => apply((d) => setClockRow(d, row.id, p))
   return [
-    { key: 'div', node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={[1, 2, 4, 8].map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
+    { key: 'div', node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={CLOCK_DIVS.map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
     { key: 'phase', node: (<><Label>{t('fb.phase')}</Label><Seg<number> label={t('fb.phase')} value={c.phase} onPick={(v) => patch({ phase: v })} options={[{ value: 0, label: '0' }, { value: 0.5, label: '½T' }]} /></>) },
     { key: 'gates', node: (<><Label>{t('fb.gates')}</Label><Field label={t('fb.gates')} title={t('fb.gatesTip')} value={formatGates(c.gates)} placeholder="2-4, 8-10" width={132} mono onCommit={(v) => { const g = parseGates(v); if (g) patch({ gates: g }) }} /></>) },
   ]

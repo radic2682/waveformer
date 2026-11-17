@@ -40,6 +40,7 @@ import {
   MinusCircle,
   PaintBucket,
   PencilSimple,
+  SlidersHorizontal,
   Plus,
   Rows,
   Scissors,
@@ -291,6 +292,18 @@ export function clockRowMenuItems(c: { extra?: readonly MenuEntry[]; act: { edit
     ],
     c.extra,
     [{ key: 'make-async', icon: LinkBreak, label: t('cm.makeAsync'), onSelect: c.act.makeAsync }],
+  )
+}
+
+/** 클럭 행(분주, 위상, 게이트가 있는 행)의 칸을 오른쪽 클릭했을 때의 메뉴. 값은 규칙에서 나오므로 칸을 고치는 항목이 없다. */
+export function derivedClockMenuItems(c: { extra?: readonly MenuEntry[]; cycles: CycleMenuCtx; act: { rename: () => void; settings: () => void } }): MenuEntry[] {
+  return joinMenu(
+    [
+      { key: 'rename', icon: PencilSimple, label: t('cm.rename'), shortcut: 'F2', onSelect: c.act.rename },
+      { key: 'clock-settings', icon: SlidersHorizontal, label: t('cm.clockSettings'), onSelect: c.act.settings },
+    ],
+    c.extra,
+    cycleMenuItems(c.cycles),
   )
 }
 

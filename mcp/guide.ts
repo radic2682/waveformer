@@ -50,7 +50,7 @@ export const GUIDE = `# Waveformer MCP guide
 
 ## Model
 - A diagram is a file (.wavejson / .json). Every tool takes \`path\`. Relative paths start at the server's working directory.
-- A diagram has one or more **domains** (clock domains). Each domain has a period in ns and a list of **rows**: 1-bit signals, multi-bit buses, plus an automatic clock row (\`clock:<domain>\`) unless the domain is async.
+- A diagram has one or more **domains** (clock domains). Each domain has a period in ns and a list of **rows**: 1-bit signals, multi-bit buses, plus an automatic clock row (\`clock:<domain>\`) unless the domain is async. Extra clock rows (add_clock_row) are derived from the domain clock: div, phase (half-cycle delay) and gate ranges held low. A reviewer may leave pen ink and notes in feedback mode: read them with get_ink.
 - The diagram length is \`cycles\` of the first (base) domain. Other domains cover the same time span with their own clock.
 - Cycle numbers are 0-based. Cycle 2 starts at the rising clock edge number 2. Half cycles are written 2.5.
 - Rows are named by their signal name ("req"). If two domains reuse a name, write "domain/name". Clock rows are "clock:<domain>".

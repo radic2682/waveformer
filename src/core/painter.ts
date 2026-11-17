@@ -25,7 +25,7 @@ export type FormatTarget = { kind: 'row'; rowId: string } | { kind: 'arrow'; id:
 export function rowFormatOf(row: SignalRow): FormatPatch {
   const patch: FormatPatch = { color: row.color }
   if (row.kind === 'bus') patch.radix = row.radix ?? null
-  if (row.kind !== 'bit') patch.style = rowStyleOf(row)
+  if (row.kind === 'bus' || row.kind === 'text') patch.style = rowStyleOf(row)
   return patch
 }
 

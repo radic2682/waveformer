@@ -115,7 +115,7 @@ export function formatWave(slots: readonly Value[], kind: RowKind, unit: WaveUni
   let prev: Value | null = null
   for (let i = 0; i < slots.length; i += step) {
     const v = slots[i]!
-    if (kind === 'bit') {
+    if (kind === 'bit' || kind === 'clock') {
       chars.push(v === '0' || v === '1' || v === 'z' ? v : 'x')
     } else if (prev !== null && v === prev) {
       chars.push('.')

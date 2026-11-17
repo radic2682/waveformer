@@ -105,14 +105,5 @@ export function formatGates(gates: readonly (readonly [number, number])[]): stri
   return gates.map(([a, b]) => `${a}-${b}`).join(', ')
 }
 
-/** Clock-row fields (`kind: 'clock'` lands with the clock-row work). Reads them leniently. */
-export interface ClockFields {
-  div: number
-  phase: 0 | 0.5
-  gates: [number, number][]
-}
-
-export function clockOf(row: SignalRow): ClockFields {
-  const r = row as unknown as Partial<ClockFields>
-  return { div: r.div ?? 1, phase: r.phase === 0.5 ? 0.5 : 0, gates: r.gates ?? [] }
-}
+/** The clock row's rule (`row.clock`: div, phase, gates), read through the model so the defaults match. */
+export { clockOf } from '../../core/model'

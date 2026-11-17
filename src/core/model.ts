@@ -8,8 +8,8 @@
 import { t } from '../i18n'
 import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 
-/** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸(구간 이름 등) */
-export type RowKind = 'bit' | 'bus' | 'text'
+/** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸, clock: 도메인 클럭에서 만들어 내는 클럭 행 */
+export type RowKind = 'bit' | 'bus' | 'text' | 'clock'
 export type Grain = 'full' | 'half'
 export type ArrowShape = 'curve' | 'straight'
 
@@ -34,6 +34,19 @@ export interface RowStyle {
   align: SegAlign
 }
 
+/**
+ * 클럭 행 규칙(도메인 클럭 기준). div: 몇 사이클마다 한 번 오르내리는가(1 은 도메인 클럭과 같다).
+ * phase: 사이클 단위로 늦춘 정도(0.5 단위). gates: 이 사이클 범위 [시작, 끝)에서는 Low 로 붙잡는다(0.5 단위 허용).
+ */
+export interface ClockSpec {
+  div: number
+  phase: number
+  gates: [number, number][]
+}
+
+export const CLOCK_DIVS = [1, 2, 4, 8, 16] as const
+export const MAX_CLOCK_DIV = 64
+
 export interface SignalRow {
   id: string
   name: string
@@ -46,6 +59,8 @@ export interface SignalRow {
   values: Value[]
   /** bus 행의 진법. 없으면 입력한 그대로. */
   radix?: Radix
+  /** clock 행: 도메인 클럭에서 만들어 내는 값의 규칙. clock 행의 values 는 비어 있고 값은 여기서 나온다. */
+  clock?: ClockSpec
   /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
   group?: string | null
   /** bus·text 행의 칸 꾸밈. 빠진 항목은 행 종류의 기본값을 쓴다. */
@@ -118,8 +133,12 @@ export interface Marker {
   t: number
 }
 
-/** 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가. 4: text 행, 칸 꾸밈, 끊김 표시 추가. 이전 버전 파일도 그대로 열린다. */
-export const DOC_VERSION = 4
+/**
+ * 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가.
+ * 4: text 행, 칸 꾸밈, 끊김 표시(gaps)와 clock 행, ink(피드백)가 따로 추가되었다(두 갈래).
+ * 5: 위의 모두. 새 필드는 모두 선택이라 3과 두 갈래의 4 도 그대로 열린다.
+ */
+export const DOC_VERSION = 5
 
 export interface WaveDoc {
   version: number
@@ -132,6 +151,27 @@ export interface WaveDoc {
   dims?: Dimension[]
   /** 이름 열 너비(px). 없으면 기본 너비. */
   nameWidth?: number
+  /** 피드백 모드에서 그린 잉크. 없으면 없다. */
+  ink?: InkItem[]
+}
+
+export type InkTool = 'pen' | 'highlighter' | 'note'
+
+/**
+ * 잉크 한 획 또는 메모. 시간(ns)과 행에 묶여 확대·스크롤을 따라간다.
+ * points 는 [시각 ns, 세로 위치]. 세로 위치는 row 가 있으면 그 행(머리줄·클럭 줄 포함) 윗변에서 아래로 행 높이 단위, 없으면 그림 맨 위에서 px.
+ */
+export interface InkItem {
+  id: string
+  tool: InkTool
+  color: string
+  /** 굵기(px) */
+  width: number
+  points: [number, number][]
+  /** 첫 점이 놓인 행(레이아웃 항목) id. 행이 없어지면 그림 위에서부터 px 로 읽는다. */
+  row?: string | null
+  /** 메모 글자(tool === 'note') */
+  text?: string
 }
 
 export const NAME_WIDTH_DEFAULT = 232
@@ -170,7 +210,7 @@ export function isClockRowId(rowId: string): boolean {
 }
 
 export function defaultValue(kind: RowKind): Value {
-  return kind === 'bit' ? '0' : kind === 'text' ? '' : 'x'
+  return kind === 'bit' || kind === 'clock' ? '0' : kind === 'text' ? '' : 'x'
 }
 
 export function baseDomain(doc: WaveDoc): Domain {
@@ -196,12 +236,89 @@ export function docWeight(doc: WaveDoc): number {
   return w
 }
 
+/* ── 클럭 행 ─────────────────────────────────────────────────────────── */
+
+export const DEFAULT_CLOCK: ClockSpec = { div: 1, phase: 0, gates: [] }
+
+const clampDiv = (n: unknown): number => {
+  const v = typeof n === 'number' ? Math.round(n) : Number(n)
+  return Number.isFinite(v) ? Math.max(1, Math.min(MAX_CLOCK_DIV, v)) : 1
+}
+
+const halfStep = (n: number): number => Math.round(n * 2) / 2
+
+/** 규칙을 바르게 고친다: div 는 정수, phase 는 0..div 사이 0.5 단위, gates 는 정렬·병합한 0.5 단위 범위 */
+export function normalizeClock(spec: Partial<ClockSpec> | undefined | null): ClockSpec {
+  const div = clampDiv(spec?.div ?? 1)
+  const raw0 = typeof spec?.phase === 'number' && Number.isFinite(spec.phase) ? spec.phase : 0
+  const ph = halfStep(raw0)
+  const phase = ((ph % div) + div) % div
+  const raw = (spec?.gates ?? [])
+    .map((g) => [halfStep(Math.max(0, Number(g[0]))), halfStep(Math.max(0, Number(g[1])))] as [number, number])
+    .filter((g) => Number.isFinite(g[0]) && Number.isFinite(g[1]) && g[1] > g[0])
+    .sort((a, b) => a[0] - b[0])
+  const gates: [number, number][] = []
+  for (const g of raw) {
+    const last = gates[gates.length - 1]
+    if (last && g[0] <= last[1]) last[1] = Math.max(last[1], g[1])
+    else gates.push([g[0], g[1]])
+  }
+  return { div, phase, gates }
+}
+
+/** [a, b) 번째 반주기 칸의 클럭 행 값. 긴 문서에서 보이는 부분만 만들 때 쓴다. */
+export function clockSlice(spec: ClockSpec, a: number, b: number): Value[] {
+  const div = clampDiv(spec.div)
+  const period = div * 2
+  const shift = Math.round(halfStep(spec.phase) * 2)
+  const n = Math.max(0, b - a)
+  const out: Value[] = new Array(n)
+  for (let i = 0; i < n; i += 1) out[i] = (((a + i - shift) % period) + period) % period < div ? '1' : '0'
+  for (const [g0, g1] of spec.gates) {
+    const s = Math.max(a, Math.round(g0 * 2))
+    const e = Math.min(b, Math.round(g1 * 2))
+    for (let i = s; i < e; i += 1) out[i - a] = '0'
+  }
+  return out
+}
+
+/** n 개 반주기 칸의 클럭 행 값. 짝수 칸이 High 로 시작하는 도메인 클럭에서 div 와 phase 로 만들고, 게이트 안은 Low. */
+export function clockValues(spec: ClockSpec, n: number): Value[] {
+  return clockSlice(spec, 0, n)
+}
+
+/** 칩에 쓰는 글자: ÷2, ÷4 … phase 가 있으면 +½, 게이트가 있으면 뒤에 g. */
+export function clockChipText(spec: ClockSpec | undefined | null): string {
+  const c = normalizeClock(spec)
+  return `÷${c.div}${c.phase % 1 !== 0 ? '+½' : ''}${c.gates.length ? '·g' : ''}`
+}
+
+export function clockOf(row: SignalRow): ClockSpec {
+  return normalizeClock(row.clock)
+}
+
+/** at 사이클 앞에 count 사이클을 끼우거나(count > 0) at 부터 지울 때(count < 0) 게이트를 옮긴다. */
+export function shiftClockGates(spec: ClockSpec, at: number, count: number): ClockSpec {
+  const gates: [number, number][] = []
+  for (const [a, b] of spec.gates) {
+    if (count > 0) gates.push([a >= at ? a + count : a, b > at ? b + count : b])
+    else {
+      const k = -count
+      const map = (x: number) => (x <= at ? x : x >= at + k ? x - k : at)
+      gates.push([map(a), map(b)])
+    }
+  }
+  return normalizeClock({ ...spec, gates })
+}
+
 export function valueAt(row: SignalRow, i: number): Value {
+  if (row.kind === 'clock') return clockSlice(clockOf(row), i, i + 1)[0]!
   return row.values[i] ?? row.values[row.values.length - 1] ?? defaultValue(row.kind)
 }
 
 /** 정확히 n 칸짜리 값 배열 */
 export function rowValues(row: SignalRow, n: number): Value[] {
+  if (row.kind === 'clock') return clockValues(clockOf(row), n)
   const out: Value[] = new Array(n)
   for (let i = 0; i < n; i += 1) out[i] = valueAt(row, i)
   return out
@@ -215,6 +332,7 @@ export function grainRange(slot: number, grain: Grain): [number, number] {
 }
 
 export function newRow(kind: RowKind, name: string, slots: number): SignalRow {
+  if (kind === 'clock') return { id: newId('r'), name, kind, width: 1, color: null, values: [], clock: { ...DEFAULT_CLOCK, gates: [] } }
   return {
     id: newId('r'),
     name,
@@ -287,6 +405,7 @@ export function mapDomain(doc: WaveDoc, domainId: string, fn: (domain: Domain) =
 /** [start, end) 칸에 값을 넣는다. 배열이 짧으면 이어지는 값으로 채워 늘린다. */
 export function setRange(doc: WaveDoc, rowId: string, start: number, end: number, value: Value): WaveDoc {
   return mapRow(doc, rowId, (row) => {
+    if (row.kind === 'clock') return row
     const n = Math.max(end, row.values.length)
     let same = true
     for (let i = start; i < end; i += 1) if (valueAt(row, i) !== value) same = false
@@ -305,10 +424,33 @@ export function updateRow(doc: WaveDoc, rowId: string, patch: Partial<Pick<Signa
   })
 }
 
+/** 클럭 행의 분주·위상·게이트를 바꾼다. 클럭 행이 아니면 그대로. */
+export function setClockRow(doc: WaveDoc, rowId: string, patch: Partial<ClockSpec>): WaveDoc {
+  return mapRow(doc, rowId, (row) => {
+    if (row.kind !== 'clock') return row
+    const next = normalizeClock({ ...clockOf(row), ...patch })
+    return JSON.stringify(next) === JSON.stringify(row.clock) ? row : { ...row, clock: next }
+  })
+}
+
 /** bit ↔ bus. 값은 뜻이 이어지게 옮긴다(bus 의 0 이 아닌 값은 1). */
 export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc {
-  return mapRow(doc, rowId, (row) => {
+  return mapRow(doc, rowId, (row, domain) => {
     if (row.kind === kind) return row
+    if (kind === 'clock') {
+      const { radix: _radix, style: _style, ...rest } = row
+      const spec = row.clock ?? { ...DEFAULT_CLOCK, gates: [] }
+      return { ...rest, kind, width: 1, values: [], clock: spec }
+    }
+    if (row.kind === 'clock') {
+      // 클럭 행을 신호·버스·글자로 바꾸면 지금 보이는 값을 그대로 칠해 둔 값으로 굳힌다
+      const n = Math.max(2, Math.ceil(duration(doc) / (domain.period / 2) - 1e-9))
+      const { clock: _spec, ...plain } = row
+      const frozen: SignalRow = { ...plain, kind: 'bit', width: 1, values: clockValues(clockOf(row), n) }
+      if (kind === 'bit') return frozen
+      if (kind === 'text') return { ...frozen, kind, values: frozen.values.map((v) => (v === '0' ? '' : v)) }
+      return { ...frozen, kind, width: 8 }
+    }
     if (kind === 'text') {
       // 글자 행: x/z 와 0 은 빈 칸, 그 밖의 값은 글자로 남는다. radix 는 버린다.
       const { radix: _radix, ...rest } = row
@@ -334,7 +476,7 @@ export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc 
 }
 
 /** 새 행의 종류. clock 은 도메인 주기로 토글하는 1-bit 행(이후 손으로 고칠 수 있다 — gated clock 등). */
-export type RowPreset = 'bit' | 'bus' | 'text' | 'clock'
+export type RowPreset = 'bit' | 'bus' | 'text' | 'clock' | 'paintedClock'
 
 export function insertRow(
   doc: WaveDoc,
@@ -347,10 +489,10 @@ export function insertRow(
   const domain = doc.domains.find((d) => d.id === domainId)
   if (!domain) return { doc, rowId: '' }
   const slots = slotCount(doc, domain)
-  const prefix = preset === 'clock' ? 'clk' : preset === 'bus' ? 'data' : preset === 'text' ? 'phase' : 'sig'
-  const base = newRow(preset === 'bus' ? 'bus' : preset === 'text' ? 'text' : 'bit', uniqueName(doc, prefix), slots)
+  const prefix = preset === 'clock' || preset === 'paintedClock' ? 'clk' : preset === 'bus' ? 'data' : preset === 'text' ? 'phase' : 'sig'
+  const base = newRow(preset === 'bus' ? 'bus' : preset === 'text' ? 'text' : preset === 'clock' ? 'clock' : 'bit', uniqueName(doc, prefix), slots)
   const row: SignalRow =
-    preset === 'clock' ? { ...base, id, values: Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? '1' : '0')) } : { ...base, id }
+    preset === 'paintedClock' ? { ...base, id, values: Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? '1' : '0')) } : { ...base, id }
   const next = mapDomain(doc, domainId, (d) => {
     const rows = d.rows.slice()
     const at = Math.max(0, Math.min(index, rows.length))
@@ -491,7 +633,7 @@ export function trimDoc(doc: WaveDoc): WaveDoc {
     domains: doc.domains.map((d) => {
       const n = slotCount(doc, d)
       const gaps = d.gaps?.filter((g) => g.b >= 1 && g.b < n)
-      const out: Domain = { ...d, rows: d.rows.map((r) => ({ ...r, values: rowValues(r, n) })) }
+      const out: Domain = { ...d, rows: d.rows.map((r) => (r.kind === 'clock' ? r : { ...r, values: rowValues(r, n) })) }
       if (gaps && gaps.length) out.gaps = gaps
       else delete out.gaps
       return out
@@ -597,14 +739,15 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     for (const rRaw of d.rows) {
       if (!rRaw || typeof rRaw !== 'object') return null
       const r = rRaw as Record<string, unknown>
-      const kind: RowKind = r.kind === 'bus' ? 'bus' : r.kind === 'text' ? 'text' : 'bit'
+      const kind: RowKind = r.kind === 'bus' ? 'bus' : r.kind === 'text' ? 'text' : r.kind === 'clock' ? 'clock' : 'bit'
       rows.push({
         id: typeof r.id === 'string' ? r.id : newId('r'),
         name: typeof r.name === 'string' ? r.name : '',
         kind,
         width: kind === 'text' ? 1 : typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
-        values: Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        values: kind === 'clock' ? [] : Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        ...(kind === 'clock' ? { clock: normalizeClock(r.clock as Partial<ClockSpec> | undefined) } : {}),
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
         ...(kind !== 'bit' && coerceStyle(r.style) ? { style: coerceStyle(r.style)! } : {}),
@@ -670,6 +813,8 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     const gaps = d.gaps.filter((g) => g.b >= 1 && g.b < n)
     return gaps.length === d.gaps.length ? d : gaps.length ? { ...d, gaps } : omitGaps(d)
   })
+  const ink = coerceInk(o.ink)
+  if (ink.length) out.ink = ink
   if (typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth)) out.nameWidth = clampNameWidth(o.nameWidth)
   if (Array.isArray(o.dims)) {
     const dims: Dimension[] = []
@@ -690,4 +835,52 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     if (dims.length) out.dims = dims
   }
   return out
+}
+
+/** 저장된 잉크를 읽는다. 깨진 항목은 버린다. */
+export function coerceInk(raw: unknown): InkItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: InkItem[] = []
+  for (const r of raw) {
+    const o = r as Record<string, unknown> | null
+    if (!o || typeof o !== 'object') continue
+    const tool: InkTool | null = o.tool === 'pen' || o.tool === 'highlighter' || o.tool === 'note' ? o.tool : null
+    if (!tool || !Array.isArray(o.points)) continue
+    const points: [number, number][] = []
+    for (const p of o.points) {
+      if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) points.push([Number(p[0]), Number(p[1])])
+    }
+    if (points.length === 0) continue
+    out.push({
+      id: typeof o.id === 'string' ? o.id : newId('i'),
+      tool,
+      color: typeof o.color === 'string' ? o.color : '#e5484d',
+      width: typeof o.width === 'number' && o.width > 0 ? o.width : 2,
+      points,
+      ...(typeof o.row === 'string' ? { row: o.row } : {}),
+      ...(tool === 'note' ? { text: typeof o.text === 'string' ? o.text : '' } : {}),
+    })
+  }
+  return out
+}
+
+/* ── 잉크 고치기 ─────────────────────────────────────────────────────── */
+
+export function addInk(doc: WaveDoc, item: InkItem): WaveDoc {
+  return { ...doc, ink: [...(doc.ink ?? []), item] }
+}
+
+export function removeInk(doc: WaveDoc, ids: Iterable<string>): WaveDoc {
+  const gone = new Set(ids)
+  if (!doc.ink || gone.size === 0) return doc
+  const ink = doc.ink.filter((i) => !gone.has(i.id))
+  if (ink.length === doc.ink.length) return doc
+  const { ink: _drop, ...rest } = doc
+  return ink.length ? { ...rest, ink } : rest
+}
+
+export function clearInk(doc: WaveDoc): WaveDoc {
+  if (!doc.ink?.length) return doc
+  const { ink: _drop, ...rest } = doc
+  return rest
 }

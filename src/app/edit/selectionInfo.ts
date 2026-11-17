@@ -71,6 +71,7 @@ export function deriveSelectionInfo(input: {
     return { kind: 'cells', domainId: sel.domainId, rowIds: rows.map((r) => r.id), s0: sel.s0, s1: sel.s1, rowKinds: rows.map((r) => r.kind) }
   }
   const rowIds = input.rowIds.filter((id) => findRow(doc, id))
+  if (rowIds.length === 1 && findRow(doc, rowIds[0]!)?.row.kind === 'clock') return { kind: 'clockRow', rowId: rowIds[0]! }
   if (rowIds.length > 0) return { kind: 'rows', rowIds }
   if (input.arrowId) return { kind: 'arrow', id: input.arrowId }
   if (input.dimId) return { kind: 'dimension', id: input.dimId }

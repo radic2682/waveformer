@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, Trash } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
 import {
   type Grain,
   type Value,
@@ -30,6 +30,10 @@ import {
   setRange,
   setDomainClock,
   setRowKind,
+  setClockRow,
+  clockOf,
+  clockChipText,
+  clearInk,
   updateArrow,
   updateDomain,
   updateRow,
@@ -71,6 +75,8 @@ import { gapMenuItems } from './edit/gapMenu'
 import { RowStylePanel } from './edit/RowStylePanel'
 import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
+import { InkLayer, InkPalette, useInkTools } from './InkLayer'
+import { ClockSettings } from './edit/ClockSettings'
 import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
 import { WaveWindow, cullByX } from './WaveWindow'
 import { useViewNav } from './useViewNav'
@@ -81,7 +87,7 @@ import { Floating } from './Floating'
 import { ContextMenu } from './menu/ContextMenu'
 import { type MenuEntry, menuLabel } from './menu/model'
 import { isEditableTarget } from './contextBlock'
-import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
+import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, derivedClockMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
 import { type RowPick, canMoveRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
 import { type PatternSpec, applyPattern } from '../core/patterns'
@@ -139,6 +145,10 @@ interface Props {
   painterSticky?: boolean
   /** Short messages for the shell (toast). */
   onNotice?: (message: string) => void
+  /** 피드백(잉크) 모드. 켜면 파형 편집이 잠기고 잉크 도구 모음이 뜬다. */
+  feedback?: boolean
+  /** 도구 모음의 완료 단추 (선택 도구로 돌아가기) */
+  onFeedbackDone?: () => void
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -187,8 +197,11 @@ interface Cell {
 
 export { freqLabel }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, feedback = false, onFeedbackDone }: Props) {
   const tr = useT()
+  const inkTools = useInkTools()
+  const feedbackOn = feedback
+  const finishFeedback = () => onFeedbackDone?.()
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
   const ROW_H = rowH
@@ -561,6 +574,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (!cell) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    if (it.row.kind === 'clock') {
+      // 클럭 행의 값은 규칙에서 나온다. 칸을 고치지 않고 행을 고른다.
+      if (tool !== 'painter') {
+        changeSel(null)
+        setRowPick({ ids: [it.id], anchor: it.id })
+        return
+      }
+    }
     const here = { rowId: it.id, slot: cell.start }
     setCursor(here)
     anchorRef.current = here
@@ -851,6 +872,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (it.kind !== 'row') {
       showMenu(e.clientX, e.clientY, 'ctx.t.clock', joinMenu(gapItems, cycleMenuItems(cyc)))
+      return
+    }
+    if (it.row.kind === 'clock') {
+      const rowId = it.id
+      const at = { x: e.clientX, y: e.clientY }
+      showMenu(
+        e.clientX,
+        e.clientY,
+        'ctx.t.clock',
+        derivedClockMenuItems({
+          extra: gapItems,
+          cycles: cyc,
+          act: { rename: () => startRename(rowId), settings: () => setPop({ kind: 'type', rowId, x: at.x, y: at.y }) },
+        }),
+      )
       return
     }
     const cell = cellAt(it.id, it.domain.id, p.x)
@@ -1477,6 +1513,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (ids !== rowPick.ids) setRowPick({ ids, anchor: id })
     const x = e.clientX
     const y = e.clientY
+    const single = ids.length === 1 ? findRow(doc, id)?.row : undefined
     setMenu({
       x,
       y,
@@ -1487,6 +1524,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         actions: rowActions(ids),
         onColor: () => setBulkColor({ x, y, ids }),
         onGroup: () => doGroup(ids),
+        kind: single?.kind,
+        onRename: single ? () => startRename(id) : undefined,
+        extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : undefined,
       }),
       target: 'ctx.t.row',
     })
@@ -1867,7 +1907,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         return cellRect({ rowId: busSel.rowId, domainId: busSel.domainId, start: lo, end: hi })
       })()
     : null
-  const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref ? cellRect(hoverCell) : null
+  const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref && !feedbackOn ? cellRect(hoverCell) : null
   const selRect = (() => {
     if (!sel) return null
     const band = bandOf(layout, sel.domainId)
@@ -1910,12 +1950,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${feedbackOn ? ' feedback-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
+        {feedbackOn && <InkPalette tools={inkTools} hasInk={(doc.ink?.length ?? 0) > 0} onClear={() => apply(clearInk)} onDone={finishFeedback} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
@@ -2048,7 +2089,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 >
-                  {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
+                  {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : row.kind === 'clock' ? clockChipText(row.clock) : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
@@ -2190,6 +2231,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
+          <InkLayer doc={doc} layout={layout} pal={SCREEN_PAL} feedback={feedbackOn} tools={inkTools} apply={apply} scrollRef={scrollRef} nameW={NAME_W} />
 
           {tool === 'link' &&
             anchors
@@ -2405,7 +2447,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             >
               {tr('rowType.text')}
             </button>
+            <button
+              type="button"
+              className={popRow.kind === 'clock' ? 'on' : ''}
+              onClick={() => apply((d) => setRowKind(d, popRow.id, 'clock'))}
+            >
+              {tr('rowType.clock')}
+            </button>
           </div>
+          {popRow.kind === 'clock' && (
+            <ClockSettings spec={clockOf(popRow)} cycles={doc.cycles} onChange={(patch) => apply((d) => setClockRow(d, popRow.id, patch))} />
+          )}
           {popRow.kind === 'bus' && (
             <>
               <div className="pop-title pop-title-gap">{tr('rowType.valueDisplay')}</div>

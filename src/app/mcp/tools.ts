@@ -11,6 +11,7 @@ import { resolveSignalRow } from '../../../mcp/refs'
 import { MAX_CYCLES, type WaveDoc, slotCount, trimDoc } from '../../core/model'
 import { clampSelection, type Selection } from '../../core/selection'
 import { segmentRuns } from '../../core/segments'
+import { inkReport } from '../../core/ink'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../../core/wavedrom'
 import { EXAMPLES } from '../../examples'
 import { type ExportOptions, normalizeOptions } from '../export/options'
@@ -143,6 +144,7 @@ const exportShape = {
   title: z.string().max(200).optional().describe('Title written above the picture.'),
   caption: z.string().max(400).optional().describe('Caption written below the picture.'),
   cycle_width: z.number().int().min(12).max(240).optional().describe('Pixels per cycle (default: the editor zoom). Raise for long labels, lower for long diagrams.'),
+  ink: z.boolean().optional().describe('Draw the feedback ink (pen, highlights, notes). Default false.'),
 }
 type ExportArgs = z.infer<z.ZodObject<typeof exportShape>>
 
@@ -163,6 +165,7 @@ function exportOptions(a: ExportArgs, format: 'png' | 'svg'): ExportOptions {
     title: a.title ?? '',
     caption: a.caption ?? '',
     cycleW: a.cycle_width ?? null,
+    ink: a.ink ?? false,
   })
 }
 
@@ -309,6 +312,10 @@ export function coreTools(): ToolSpec[] {
       const d = resolveDoc(ctx.host, a.doc_id)
       const doc = trimDoc(d.doc)
       return a.format === 'json' ? JSON.stringify({ doc_id: d.id, name: d.name, ...viewDoc(doc, { from: a.from_cycle, to: a.to_cycle }) }, null, 2) : `doc_id ${d.id}${d.dirty ? ' (unsaved changes)' : ''}\n${describeDoc(doc, d.name, { from: a.from_cycle, to: a.to_cycle })}`
+    }),
+    define('get_ink', 'R', 'Read the review ink (pen strokes, highlights, notes) drawn in feedback mode: counts, the time range it covers in ns, and the text of every note. Notes are the reviewer\'s comments; strokes show where they pointed. Clear it with clear_ink.', { doc_id: docIdArg }, (a, ctx) => {
+      const d = resolveDoc(ctx.host, a.doc_id)
+      return JSON.stringify({ doc_id: d.id, name: d.name, ...inkReport(d.doc) }, null, 2)
     }),
     define('export_wavedrom', 'R', 'Return the document as WaveDrom WaveJSON text (paste into wavedrom.com or docs). The Waveformer extension block is left out unless include_extension is true.', { doc_id: docIdArg, include_extension: z.boolean().optional() }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)

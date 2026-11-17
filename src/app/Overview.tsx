@@ -7,7 +7,7 @@
  *    a cheap style update driven by the view store, so scrolling never redraws it.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { type WaveDoc, baseDomain, slotCount } from '../core/model'
+import { type SignalRow, type WaveDoc, baseDomain, clockOf, clockValues, slotCount } from '../core/model'
 import { activityBins } from '../core/lod'
 import { clampLeft, formatNs, leftForRectDrag, leftForTrackX, overviewRect, overviewToContent, viewForRectEdge, visibleCycleLabels, zoomAt } from '../core/viewport'
 import type { ViewControl } from './viewControl'
@@ -100,7 +100,7 @@ export function Overview({ doc, api, nameW }: { doc: WaveDoc; api: ViewControl; 
       const slots = slotCount(doc, d)
       for (const r of d.rows) {
         rowIndex.set(r.id, rows.length)
-        rows.push({ values: r.values, slots })
+        rows.push({ values: r.kind === 'clock' ? derivedClock(r, slots) : r.values, slots })
       }
     }
     const padY = Math.round(3 * dpr)
@@ -269,4 +269,14 @@ export function Overview({ doc, api, nameW }: { doc: WaveDoc; api: ViewControl; 
       </div>
     </div>
   )
+}
+
+/** 클럭 행의 값은 규칙에서 나온다. 개요를 다시 그려도 같은 행이면 다시 만들지 않는다. */
+const derivedCache = new WeakMap<SignalRow, { slots: number; values: string[] }>()
+function derivedClock(row: SignalRow, slots: number): string[] {
+  const hit = derivedCache.get(row)
+  if (hit && hit.slots === slots) return hit.values
+  const values = clockValues(clockOf(row), slots)
+  derivedCache.set(row, { slots, values })
+  return values
 }

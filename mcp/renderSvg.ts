@@ -23,6 +23,8 @@ export interface RenderOptions {
   grid?: boolean
   /** PNG pixel scale (default 2) */
   scale?: number
+  /** draw the feedback ink (default false) */
+  ink?: boolean
 }
 
 export function renderSvg(doc: WaveDoc, opts: RenderOptions = {}): string {
@@ -36,6 +38,7 @@ export function renderSvg(doc: WaveDoc, opts: RenderOptions = {}): string {
     names: true,
     edge: 'auto',
     padding: 16,
+    ink: opts.ink ?? false,
   }
   return buildSvg(doc, zoom, opts.edge_style ?? 'square', { options })
 }

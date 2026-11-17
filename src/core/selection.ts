@@ -111,7 +111,7 @@ function editSelection(doc: WaveDoc, sel: Selection, fn: (row: SignalRow, from: 
   return mapDomain(doc, checked.domainId, (domain) => {
     let changed = false
     const rows = domain.rows.map((row, i) => {
-      if (i < checked.r0 || i > checked.r1) return row
+      if (i < checked.r0 || i > checked.r1 || row.kind === 'clock') return row
       const n = Math.max(checked.s1, row.values.length)
       const all = rowValues(row, n)
       const slice = all.slice(checked.s0, checked.s1)
@@ -218,7 +218,7 @@ export function pasteClip(
     ...d,
     rows: d.rows.map((row, i) => {
       const src = clip.rows[i - rowIndex]
-      if (i < rowIndex || i >= rowIndex + rowCount || !src) return row
+      if (i < rowIndex || i >= rowIndex + rowCount || !src || row.kind === 'clock') return row
       const values = rowValues(row, Math.max(slots, row.values.length))
       const put = src.values.slice(0, width).map((v) => asKind(v, src.kind, row.kind))
       if (mode === 'insert') {

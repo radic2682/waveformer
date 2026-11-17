@@ -122,8 +122,9 @@ Changes:
 | `create_diagram` | `path`, `cycles?`, `domains?`, `overwrite?` | 새 파일. `domains`: `[{name?, period_ns?, async?, signals?: [{name, kind?: bit/bus/clock, wave?, values?, unit?, width?, radix?, color?}]}]`. 파일이 있으면 `overwrite` 없이는 실패. |
 | `open_diagram` | `path` | 파일을 읽어 확인하고 요약을 돌려줌 |
 | `describe_diagram` | `path`, `format?: text/json` | 요약: 도메인, 사이클별 파형 문자열이 있는 행, 화살표(`#n`), 표지 |
+| `get_ink` | `path` | 피드백 잉크: 펜, 형광펜, 메모 개수와 시간 범위(ns), 메모 글자 |
 | `save_diagram` | `path`, `save_as?`, `overwrite?` | 표준 형태로 다시 쓰거나 사본 저장 |
-| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `output_path?` | PNG는 이미지로, SVG는 텍스트로 돌려주고 원하면 파일로도 저장 |
+| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `ink?`, `output_path?` | PNG는 이미지로, SVG는 텍스트로 돌려주고 원하면 파일로도 저장 |
 | `export_wavedrom` | `path`, `out_path?`, `include_extension?` | WaveDrom WaveJSON 텍스트(기본은 Waveformer 블록 없는 순수 WaveDrom) |
 | `import_wavedrom` | `path`, `json`, `overwrite?` | WaveJSON 텍스트나 객체로 새 다이어그램. 묶음은 도메인, `node`/`edge`는 화살표가 됩니다. |
 | `batch_edit` | `path`, `ops[]` | 여러 편집을 한 번에 저장(아래 참고) |
@@ -134,7 +135,10 @@ Changes:
 |---|---|
 | `add_signal` | `name`, `domain?`, `wave?`, `values?`, `unit?`, `color?`, `index?` |
 | `add_bus` | `name`, `domain?`, `width?`, `radix?: hex/dec/bin`, `wave?`, `values?`, `unit?`, `color?`, `index?` |
-| `add_clock` | `name`, `domain?`, `color?`, `index?` (게이트 클럭 같은 추가 클럭형 행) |
+| `add_clock` | `name`, `domain?`, `color?`, `index?` (추가 클럭 행, `add_clock_row`의 div 1과 같음) |
+| `add_clock_row` | `name`, `domain?`, `div?` (1, 2, 4, 8, 16 ...), `phase?` (0 또는 0.5 사이클), `gates?` (Low로 붙잡는 사이클 범위 `[[시작, 끝], ...]`), `color?`, `index?` (분주 또는 gated 클럭) |
+| `set_clock_row` | `row`, `div?`, `phase?`, `gates?` |
+| `clear_ink` | `confirm: true` (피드백 잉크 모두 삭제) |
 | `remove_row` | `row` (붙은 화살표도 함께 지움) |
 | `rename_row` | `row`, `new_name` |
 | `move_row` | `row`, `index` |

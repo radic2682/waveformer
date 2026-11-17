@@ -11,13 +11,13 @@
  *
  * The image export does not use this file; it writes its own SVG (src/app/export/svg.ts).
  */
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { screenRowColor } from '../core/laneColor'
-import { type SignalRow, valueAt } from '../core/model'
+import { type SignalRow, clockOf, clockSlice, clockValues, valueAt } from '../core/model'
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
-import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, fitText, waveBox } from '../core/geometry'
+import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
 import { type Win, cellSlots, gridStepFor, labelStepFor, lodFor, slotWindow } from '../core/viewport'
 import type { WaveDoc } from '../core/model'
@@ -51,7 +51,11 @@ interface RowWaveProps {
 
 export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, edgeStyle, x0, x1, pal, hatch }: RowWaveProps) {
   const color = screenRowColor(row.color) ?? pal.wave
+  const clockColor = row.kind === 'clock' && color === pal.wave ? pal.clock : color
   const mode = lodFor(slotW)
+  const isClockRow = row.kind === 'clock'
+  // 클럭 행의 값은 규칙에서 나온다. 멀리서 볼 때는 한 번 만들어 두고 요약에 쓴다.
+  const derived = useMemo(() => (isClockRow && mode === 'summary' ? clockValues(clockOf(row), slots) : null), [isClockRow, mode, row, slots])
   if (mode === 'summary') {
     const cell = cellSlots(slotW)
     const [a, b] = slotWindow(x0, x1, slotW, slots, cell)
@@ -82,13 +86,13 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
         </g>
       )
     }
-    const sum = row.kind === 'bit' ? bitSummary(row.values, args) : busSummary(row.values, args)
+    const sum = derived ? bitSummary(derived, args) : row.kind === 'bit' ? bitSummary(row.values, args) : busSummary(row.values, args)
     return (
       <g transform={`translate(${f(originX - x0)} 0)`}>
-        {sum.fill && <path d={sum.fill} fill={color} fillOpacity={row.kind === 'bit' ? 0.5 : 0.28} />}
+        {sum.fill && <path d={sum.fill} fill={clockColor} fillOpacity={row.kind === 'bus' ? 0.28 : 0.5} />}
         {sum.hatch && <path d={sum.hatch} fill={hatch} />}
-        {sum.zd && <path d={sum.zd} fill="none" stroke={color} strokeWidth={1.4} strokeDasharray="1 3" />}
-        {sum.d && <path d={sum.d} fill="none" stroke={color} strokeWidth={row.kind === 'bit' ? 1.6 : 1.2} />}
+        {sum.zd && <path d={sum.zd} fill="none" stroke={clockColor} strokeWidth={1.4} strokeDasharray="1 3" />}
+        {sum.d && <path d={sum.d} fill="none" stroke={clockColor} strokeWidth={row.kind === 'bus' ? 1.2 : 1.6} />}
       </g>
     )
   }
@@ -96,9 +100,19 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
   const [a0, b0] = slotWindow(x0, x1, slotW, slots, 1)
   const a = Math.max(0, a0 - 1)
   const b = Math.min(slots, b0 + 1)
-  const values: string[] = new Array(Math.max(0, b - a))
-  for (let i = a; i < b; i += 1) values[i - a] = valueAt(row, i)
+  const values: string[] = row.kind === 'clock' ? clockSlice(clockOf(row), a, b) : new Array(Math.max(0, b - a))
+  if (row.kind !== 'clock') for (let i = a; i < b; i += 1) values[i - a] = valueAt(row, i)
   const move = `translate(${f(a * slotW - x0)} 0)`
+  if (row.kind === 'clock') {
+    const shape = clockRowShape(values, slotW, top, bottom)
+    return (
+      <g transform={move}>
+        <path d={shape.highs} fill={clockColor} fillOpacity={0.1} />
+        <path d={shape.d} fill="none" stroke={clockColor} strokeWidth={1.5} strokeLinejoin="round" />
+        {shape.marks && <path d={shape.marks} fill={clockColor} />}
+      </g>
+    )
+  }
   if (row.kind === 'bit') {
     const shape = bitShape(values, slotW, top, bottom, edgeStyle)
     const hatchPath = shape.hatches.map((pts) => `M${pts.replace(/ /g, 'L')}Z`).join('')

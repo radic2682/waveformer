@@ -2,7 +2,7 @@
  * Model-friendly text view of a diagram, and a diff between two versions of it.
  * The wave strings are exactly what set_wave accepts, so a model can read a row and write it back.
  */
-import { type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { type ClockSpec, type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, clockOf, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
 import { gapsOf } from '../src/core/gaps'
 import { defaultStyleFor, rowStyleOf } from '../src/core/rowstyle'
 import { markerDelta, markerLabel } from '../src/core/markers'
@@ -10,11 +10,14 @@ import { dimText } from '../src/core/annotations'
 import { groupChain, groupsOf } from '../src/core/groups'
 import { compressRepeats } from '../src/core/repeat'
 import { formatWave } from './dsl'
+import { inkBounds } from '../src/core/ink'
 import { formatCycle, rowLabel } from './refs'
 
 export interface RowView {
   name: string
   kind: RowKind
+  /** Clock rows only: how the row is derived from the domain clock. */
+  clock?: ClockSpec
   width: number
   /** bus/text rows: the segment style, only the parts that differ from the default for the kind. */
   style: Record<string, string | number | boolean> | null
@@ -83,7 +86,7 @@ export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow, win?: Cycl
   }
   const chain = groupChain(domain, row.group ?? null)
   const names = chain.map((id) => groupsOf(domain).find((g) => g.id === id)?.name ?? id)
-  return { name: row.name, kind: row.kind, width: row.width, style, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values, ...(win && offset > 0 ? { from_cycle: offset / (unit === 'half' ? 1 : 2) } : {}) }
+  return { name: row.name, kind: row.kind, ...(row.kind === 'clock' ? { clock: clockOf(row) } : {}), width: row.width, style, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values, ...(win && offset > 0 ? { from_cycle: offset / (unit === 'half' ? 1 : 2) } : {}) }
 }
 
 export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
@@ -119,8 +122,13 @@ export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
   }
 }
 
+function clockDetail(c: ClockSpec): string {
+  const gates = c.gates.length ? ` held low in cycles ${c.gates.map((g) => `[${g[0]},${g[1]})`).join(' ')}` : ''
+  return `clock div ${c.div}${c.phase ? ` phase ${c.phase}` : ''}${gates}`
+}
+
 function rowDetail(r: RowView): string {
-  const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : r.kind === 'text' ? 'text' : 'bit']
+  const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : r.kind === 'text' ? 'text' : r.kind === 'clock' && r.clock ? clockDetail(r.clock) : 'bit']
   if (r.style) bits.push(`style ${Object.entries(r.style).map(([k, v]) => `${k}=${v}`).join(',')}`)
   if (r.color) bits.push(`color ${r.color}`)
   if (r.group) bits.push(`in group ${r.group}`)
@@ -172,6 +180,10 @@ export function describeDoc(doc: WaveDoc, path?: string, win?: CycleWindow): str
     if (d.groups.length) out.push(`  groups: ${d.groups.map((g) => `"${g.name}" (${g.rows} row${g.rows === 1 ? '' : 's'}${g.collapsed ? ', collapsed' : ''}${g.parent ? `, inside "${g.parent}"` : ''})`).join(', ')}`)
   }
   out.push('')
+  if (doc.ink?.length) {
+    const b = inkBounds(doc)
+    out.push(`feedback ink: ${doc.ink.length} item(s), see get_ink${b ? ` (${b.t0} to ${b.t1} ns)` : ''}`)
+  }
   if (v.arrows.length) {
     out.push('arrows (row@cycle):')
     for (const a of v.arrows) out.push(`  #${a.n} ${a.from} -> ${a.to}${a.label ? ` "${a.label}"` : ''} ${a.style} [id ${a.id}]`)

@@ -10,7 +10,8 @@
  *    슬라이드에 얹을 때 빈 공간이 없는 쪽이 낫기 때문이다.
  */
 import { themedRowColor } from '../../core/laneColor'
-import { type WaveDoc, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
+import { type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
+import { buildInkSvg } from './inkSvg'
 import { displayBusValue } from '../../core/busvalue'
 import { rowStyleOf } from '../../core/rowstyle'
 import { clockRowLabel } from '../../core/clocklabel'
@@ -28,6 +29,7 @@ import {
   bitShape,
   busShape,
   clockPath,
+  clockRowShape,
   dataOffset,
   dimGeom,
   domainGrid,
@@ -174,7 +176,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         longest = Math.max(longest, measure(`${cl.name ? `${cl.name} ` : ''}${cl.freq}`, fName) + CLOCK_GLYPH_W)
       }
       for (const r of rowsOf(d)) {
-        const suffix = r.kind === 'bus' ? ` [${r.width - 1}:0]` : ''
+        const suffix = r.kind === 'bus' ? ` [${r.width - 1}:0]` : r.kind === 'clock' ? ` ${clockChipText(r.clock)}` : ''
         longest = Math.max(longest, measure(r.name, fName) + (suffix ? measure(suffix, fDim) : 0))
       }
     }
@@ -206,6 +208,8 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const texts: string[] = []
   const heads: string[] = []
   const rowCy = new Map<string, number>()
+  /** 행(레이아웃 항목) id → 윗변 y. 잉크가 행에 묶여 있어서 필요하다. */
+  const rowTop = new Map<string, number>()
   /** 버스 값 글자가 차지하는 칸(파형 영역 기준). 표지 점선이 글자를 가로지르지 않게 한다. */
   const busBoxes: { x0: number; x1: number; y0: number; y1: number }[] = []
   /** 접힌 그룹 안에 숨은 행 id → 그 그룹 머리줄 id */
@@ -240,6 +244,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     const hy = y
     if (di === 0) laneTop = hy
     const rt = hy + lane
+    rowTop.set(`hdr:${d.id}`, rt)
     if (headH > 0) {
       if (o.ruler !== 'off' && pal.rulerBand) bandRects.push(`<rect x="${f(ox)}" y="${f(rt)}" width="${f(nameW + W)}" height="${RULER_H}" fill="${pal.rulerBand}"/>`)
       if (o.names) {
@@ -297,6 +302,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         y += GROUP_ROW_H
         continue
       }
+      rowTop.set(r.id, y)
       const rh = r.kind === 'clock' ? CLOCK_ROW_H : ROW_H
       const { top, bottom } = waveBox(y, rh, rh)
       const mid = (top + bottom) / 2
@@ -330,14 +336,21 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         const rowColor = themedRowColor(row.color, style.lanes)
         const color = rowColor ?? pal.wave
         if (o.names) {
-          const suffixW = row.kind === 'bus' ? measure(` [${row.width - 1}:0]`, fDim) : 0
-          const suffix = row.kind === 'bus' ? `<tspan font-size="${FS.sm}" fill="${pal.inkDim}">${esc(` [${row.width - 1}:0]`)}</tspan>` : ''
+          const chipText = row.kind === 'bus' ? ` [${row.width - 1}:0]` : row.kind === 'clock' ? ` ${clockChipText(row.clock)}` : ''
+          const suffixW = chipText ? measure(chipText, fDim) : 0
+          const suffix = chipText ? `<tspan font-size="${FS.sm}" fill="${pal.inkDim}">${esc(chipText)}</tspan>` : ''
           texts.push(
             `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
           )
         }
         const values = rowValues(row, band.slots)
-        if (row.kind === 'bit') {
+        if (row.kind === 'clock') {
+          const shape = clockRowShape(values, slotW, top, bottom)
+          const cc = rowColor ?? pal.clock
+          let g = `<path d="${shape.d}" stroke="${cc}"/>`
+          if (shape.marks) g += `<path d="${shape.marks}" fill="${cc}" fill-opacity="0.55" stroke="none"/>`
+          waves.push(`<g>${g}</g>`)
+        } else if (row.kind === 'bit') {
           const shape = bitShape(values, slotW, top, bottom, edge)
           let hatch = ''
           for (const pts of shape.hatches) {
@@ -504,6 +517,21 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     })
   }
 
+  // 피드백 잉크
+  let inkOut = ''
+  if (o.ink && doc.ink?.length) {
+    inkOut = buildInkSvg(doc.ink, {
+      pxPerNs: layout.pxPerNs,
+      timeOffset: crop.timeOffset,
+      spanNs: doc.cycles * doc.domains[0]!.period,
+      rowTop: (id) => rowTop.get(id) ?? null,
+      rowH: ROW_H,
+      dark: o.style === 'dark',
+      knock,
+      textColor: pal.ink,
+    })
+  }
+
   // 제목과 설명
   const cap: string[] = []
   let endY = bottomY
@@ -530,7 +558,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   out.push(...ruler.map((r) => r))
   out.push(`<g transform="translate(${f(X0 + off)} ${f(off)})" stroke-width="${f(wave.px)}">${waves.join('')}</g>`)
   if (gapsOut.length) out.push(`<g transform="translate(${f(X0)} 0)">${gapsOut.join('')}</g>`)
-  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}</g>`)
+  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}${inkOut}</g>`)
   out.push(`<g>${heads.join('')}${texts.join('')}${cap.join('')}</g>`)
   out.push('</svg>')
   return { svg: out.join('\n'), width, height, cycles: doc.cycles, rows: rowCount }
