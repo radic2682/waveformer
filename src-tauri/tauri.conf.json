@@ -29,6 +29,8 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "radic2682",
+    "copyright": "Copyright (c) radic2682. MIT License.",
     "targets": [
       "nsis"
     ],
