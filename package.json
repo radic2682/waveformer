@@ -1,6 +1,6 @@
 {
   "name": "waveformer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Draw digital timing diagrams with the mouse and save them as WaveDrom-compatible WaveJSON",
   "license": "MIT",
   "repository": {
