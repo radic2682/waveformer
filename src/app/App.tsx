@@ -337,7 +337,7 @@ export function App() {
   )
 
   const newDoc = useCallback(async () => {
-    openInTab(createDocWithDefaults(), untitledFile())
+    openInTab(createDocWithDefaults(), untitledFile(tabsRef.current.tabs.map((x) => x.file)))
   }, [openInTab])
 
   const openExample = useCallback(
@@ -392,7 +392,7 @@ export function App() {
         await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
         return
       }
-      openInTab(next, { path: opened.path, name: opened.name }, { replacePristine: true })
+      openInTab(next, { path: opened.path, name: opened.name }, { replacePristine: true, fit: true })
       setRecent(rememberRecent({ path: opened.path, name: opened.name }, opened.text))
     },
     [openInTab],
