@@ -28,8 +28,20 @@ export const GROUP_H = 28
 /** 행 높이 설정: 좁게 / 보통 / 넓게 */
 export type RowDensity = 'compact' | 'normal' | 'roomy'
 export const ROW_HEIGHTS: Record<RowDensity, number> = { compact: 32, normal: ROW_H, roomy: 48 }
-/** 파형 선이 행 위아래 가장자리에서 떨어지는 거리 */
-export const WAVE_PAD = 9
+/**
+ * High/low 선, 클럭, 버스 상자는 모두 같은 높이(swing)로 행 가운데에 놓는다.
+ * 행 높이의 절반이며 짝수 px 로 맞춰 가운데 선이 픽셀 경계에 걸리지 않는다.
+ */
+export function waveSwing(rowH: number): number {
+  return Math.round(rowH / 4) * 2
+}
+
+/** 높이 h 인 행(y 에서 시작)에서 파형의 위·아래 선 y. 항상 행 가운데에 맞춘다. */
+export function waveBox(y: number, h: number, rowH: number = h): { top: number; bottom: number } {
+  const swing = waveSwing(rowH)
+  const top = y + (h - swing) / 2
+  return { top, bottom: top + swing }
+}
 
 /**
  * 전이 모양.
@@ -134,7 +146,9 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
     })
     bands.push({ domain, y0, rowsY, y1: y, slots: slotCount(doc, domain), slotW: (domain.period / 2) * pxPerNs })
   }
-  return { items, bands, width: Math.ceil(duration(doc) * pxPerNs), height: y, pxPerNs, edgeStyle, groups, hidden, rowH }
+  // 주기가 기준과 나누어떨어지지 않는 도메인은 마지막 칸이 문서 끝을 조금 넘는다. 그림 폭은 그 끝까지 잡는다.
+  const width = Math.ceil(Math.max(duration(doc) * pxPerNs, ...bands.map((b) => b.slots * b.slotW)) - 1e-6)
+  return { items, bands, width, height: y, pxPerNs, edgeStyle, groups, hidden, rowH }
 }
 
 /**
@@ -145,6 +159,27 @@ export function fitZoomFor(doc: WaveDoc, availW: number, reserved: number): numb
   const d = duration(doc)
   if (d <= 0) return 48
   return ((availW - reserved) * baseDomain(doc).period) / d
+}
+
+export interface DomainGrid {
+  /** 사이클 경계의 x (0 포함, 마지막 경계 포함) */
+  cycles: number[]
+  /** 반 사이클 경계의 x */
+  halves: number[]
+}
+
+/**
+ * 도메인 하나의 세로 격자. 자기 주기에 비례하고 자기 행 구간에만 그린다.
+ * x = 사이클 번호 × 주기 × pxPerNs 이므로 도메인이 달라도 같은 시간 축 위에 놓인다.
+ */
+export function domainGrid(band: DomainBand): DomainGrid {
+  const n = Math.ceil(band.slots / 2)
+  const cycleW = band.slotW * 2
+  const cycles: number[] = []
+  const halves: number[] = []
+  for (let c = 0; c <= n; c += 1) cycles.push(c * cycleW)
+  for (let c = 0; c < n; c += 1) halves.push(c * cycleW + band.slotW)
+  return { cycles, halves }
 }
 
 export function bandOf(layout: Layout, domainId: string): DomainBand | undefined {
@@ -273,8 +308,13 @@ export function slopeOf(slotW: number, style: EdgeStyle = 'slope'): number {
   return style === 'square' ? 0 : Math.min(2.5, slotW / 5)
 }
 
-export function busSlopeOf(slotW: number, style: EdgeStyle = 'slope'): number {
-  return style === 'square' ? 0 : Math.min(4, slotW / 4)
+/**
+ * 버스 값이 바뀌는 곳의 비스듬한 폭(한쪽, px). 직각·사선 둘 다 같다 —
+ * 버스는 데이터시트처럼 끝이 뾰족한 육각형이고, 값이 바뀌는 곳은 X 로 엇갈린다.
+ * 짧은 칸에서도 읽히도록 칸 폭의 1/4 로 줄인다.
+ */
+export function busSlopeOf(slotW: number, _style: EdgeStyle = 'slope'): number {
+  return Math.max(0, Math.min(4, slotW / 4))
 }
 
 /**
@@ -340,12 +380,25 @@ export interface BusSeg {
   kind: 'data' | 'x' | 'z'
   /** 윤곽(닫힌 육각형 또는 Z 의 가운데 선) */
   d: string
+  /** 육각형 꼭짓점. Z 는 선의 두 끝. */
+  pts: [number, number][]
   text: string
   cx: number
   /** 글자가 들어갈 수 있는 폭 */
   room: number
+  /** 칸의 처음과 끝 x, 윗변·아랫변이 시작하고 끝나는 x, 비스듬한 폭 */
+  x0: number
+  x1: number
+  L: number
+  R: number
+  s: number
 }
 
+/**
+ * 버스 윤곽. 값이 바뀌는 곳은 뾰족하게 접힌 육각형 끝이고, 이웃한 칸의 끝이 X 로 엇갈린다.
+ * X·Z 칸도 같은 모양의 뾰족한 끝을 가진다(X 는 빗금으로 채우고 Z 는 가운데 선만 긋는다).
+ * 문서의 처음과 끝은 평평하게 닫는다.
+ */
 export function busShape(values: readonly Value[], slotW: number, top: number, bottom: number, style: EdgeStyle = 'square'): BusSeg[] {
   const mid = (top + bottom) / 2
   const s = busSlopeOf(slotW, style)
@@ -357,21 +410,30 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
     const hasNext = i < segs.length - 1
     const x0 = edgeX(seg.start, n, slotW, off)
     const x1 = edgeX(seg.end, n, slotW, off)
-    if (seg.value === 'z') {
-      return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, text: '', cx: (x0 + x1) / 2, room: 0 }
-    }
     const L = hasPrev ? x0 + s : x0
     const R = hasNext ? x1 - s : x1
-    const left = hasPrev ? `M${f(x0)} ${f(mid)}L${f(L)} ${f(top)}` : `M${f(x0)} ${f(top)}`
-    const right = hasNext ? `H${f(R)}L${f(x1)} ${f(mid)}L${f(R)} ${f(bottom)}` : `H${f(R)}V${f(bottom)}`
-    const close = hasPrev ? `H${f(L)}Z` : `H${f(x0)}Z`
-    const d = `${left}${right}${close}`
+    if (seg.value === 'z') {
+      return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, pts: [[x0, mid], [x1, mid]], text: '', cx: (x0 + x1) / 2, room: 0, x0, x1, L, R, s }
+    }
+    const pts: [number, number][] = []
+    if (hasPrev) pts.push([x0, mid], [L, top])
+    else pts.push([x0, top])
+    if (hasNext) pts.push([R, top], [x1, mid], [R, bottom])
+    else pts.push([x1, top], [x1, bottom])
+    pts.push([L, bottom])
+    const d = `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
     return {
       kind: seg.value === 'x' ? 'x' : 'data',
       d,
+      pts,
       text: seg.value === 'x' ? '' : seg.value,
       cx: (x0 + x1) / 2,
       room: x1 - x0 - 2 * s - 6,
+      x0,
+      x1,
+      L,
+      R,
+      s,
     }
   })
 }
@@ -397,40 +459,79 @@ export function clockPath(slots: number, slotW: number, top: number, bottom: num
 
 /* ── 화살표 ─────────────────────────────────────────────────────────── */
 
+/** 화살촉: 꼭짓점(tip)에서 방향 u 의 반대쪽으로 hl 만큼 물러난 밑변의 가운데에 선이 들어간다. */
+export interface ArrowHeadSize {
+  len: number
+  half: number
+}
+
+export const ARROW_HEAD: ArrowHeadSize = { len: 8, half: 3.2 }
+export const DIM_HEAD: ArrowHeadSize = { len: 7, half: 2.8 }
+
+/** 꼭짓점 tip, 진행 방향 단위 벡터 u 의 삼각형. 점 문자열("x,y x,y x,y")과 밑변 가운데를 돌려준다. */
+export function arrowHead(tip: { x: number; y: number }, u: { x: number; y: number }, size: ArrowHeadSize = ARROW_HEAD): { points: string; base: { x: number; y: number } } {
+  const bx = tip.x - u.x * size.len
+  const by = tip.y - u.y * size.len
+  const points = `${f(tip.x)},${f(tip.y)} ${f(bx - u.y * size.half)},${f(by + u.x * size.half)} ${f(bx + u.y * size.half)},${f(by - u.x * size.half)}`
+  return { points, base: { x: bx, y: by } }
+}
+
 export interface ArrowGeom {
+  /** 선. 화살촉 밑변에서 끝난다(촉 안으로 살짝 겹침). */
   d: string
   head: string
   mid: { x: number; y: number }
+  /** 화살촉이 향하는 단위 벡터. 곡선이면 끝점의 접선이다. */
+  dir: { x: number; y: number }
+  tip: { x: number; y: number }
+  /** 화살촉 밑변의 가운데 */
+  base: { x: number; y: number }
+  /** 곡선이면 3차 베지어 제어점, 직선이면 null */
+  bezier: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] | null
 }
 
+const CURVE_BEND = (32 * Math.PI) / 180
+
+/**
+ * 두 전이를 잇는 화살표. 직선은 곧게, 곡선은 S 자로 휘되 양 끝 접선이 같아서
+ * 곡선의 마지막 부분이 화살촉 방향과 같게 들어간다. 위쪽 끝은 두 점을 잇는 방향에서
+ * 최대 32도까지만 수평 쪽으로 눕는다 — 더 눕히면 촉이 납작해 보인다.
+ */
 export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: number }, curve: boolean): ArrowGeom {
   const dx = p2.x - p1.x
   const dy = p2.y - p1.y
   const len = Math.hypot(dx, dy)
-  let d: string
-  let ux: number
-  let uy: number
-  let mid: { x: number; y: number }
-  if (curve && Math.abs(dx) > 6) {
-    const k = dx / 2
-    const c1 = { x: p1.x + k, y: p1.y }
-    const c2 = { x: p2.x - k, y: p2.y }
-    d = `M${f(p1.x)} ${f(p1.y)}C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(p2.x)} ${f(p2.y)}`
-    ux = Math.sign(dx)
-    uy = 0
-    mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
+  const hl = Math.max(4.5, Math.min(ARROW_HEAD.len, len * 0.55))
+  const size: ArrowHeadSize = { len: hl, half: (hl * ARROW_HEAD.half) / ARROW_HEAD.len }
+  const lap = Math.min(1.5, hl * 0.4)
+  let u: { x: number; y: number }
+  let bez: ArrowGeom['bezier'] = null
+  if (curve && len > 6) {
+    const sx = dx >= 0 ? 1 : -1
+    const theta = Math.atan2(dy, Math.max(Math.abs(dx), 1e-6))
+    const bend = Math.sign(theta) * Math.min(Math.abs(theta), CURVE_BEND * Math.min(1, len / 70))
+    const ang = theta - bend
+    u = { x: sx * Math.cos(ang), y: Math.sin(ang) }
   } else {
-    d = `M${f(p1.x)} ${f(p1.y)}L${f(p2.x)} ${f(p2.y)}`
-    ux = len > 0 ? dx / len : 1
-    uy = len > 0 ? dy / len : 0
+    u = len > 0 ? { x: dx / len, y: dy / len } : { x: 1, y: 0 }
+  }
+  const head = arrowHead(p2, u, size)
+  const base = head.base
+  const end = { x: p2.x - u.x * (hl - lap), y: p2.y - u.y * (hl - lap) }
+  let d: string
+  let mid: { x: number; y: number }
+  if (curve && len > 6) {
+    const k = Math.hypot(base.x - p1.x, base.y - p1.y) * 0.3
+    const c1 = { x: p1.x + u.x * k, y: p1.y + u.y * k }
+    const c2 = { x: base.x - u.x * k, y: base.y - u.y * k }
+    bez = [p1, c1, c2, base]
+    d = `M${f(p1.x)} ${f(p1.y)}C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(base.x)} ${f(base.y)}L${f(end.x)} ${f(end.y)}`
+    mid = { x: (p1.x + 3 * c1.x + 3 * c2.x + base.x) / 8, y: (p1.y + 3 * c1.y + 3 * c2.y + base.y) / 8 }
+  } else {
+    d = `M${f(p1.x)} ${f(p1.y)}L${f(end.x)} ${f(end.y)}`
     mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
   }
-  const hl = 8
-  const hw = 3.6
-  const bx = p2.x - ux * hl
-  const by = p2.y - uy * hl
-  const head = `${f(p2.x)},${f(p2.y)} ${f(bx - uy * hw)},${f(by + ux * hw)} ${f(bx + uy * hw)},${f(by - ux * hw)}`
-  return { d, head, mid }
+  return { d, head: head.points, mid, dir: u, tip: p2, base, bezier: bez }
 }
 
 /* ── 시간 치수 ─────────────────────────────────────────────────────── */
@@ -462,8 +563,7 @@ export interface DimGeom {
 }
 
 const DIM_OFFSET = 15
-const HEAD_L = 7
-const HEAD_W = 3
+const HEAD_L = DIM_HEAD.len
 
 /** 두 끝점 사이의 치수선. side 는 두 끝점 행의 위(above)나 아래(below)로 띄운다. */
 export function dimGeom(p1: { x: number; y: number }, p2: { x: number; y: number }, side: 'above' | 'below', textW: number): DimGeom {
@@ -474,10 +574,10 @@ export function dimGeom(p1: { x: number; y: number }, p2: { x: number; y: number
   const ext = [p1, p2].map((p) => `M${f(p.x)} ${f(p.y)}V${f(y + over)}`).join('')
   const span = x2 - x1
   const inward = span < HEAD_L * 2 + 4
-  const head = (x: number, dir: 1 | -1) => `${f(x)},${f(y)} ${f(x + dir * HEAD_L)},${f(y - HEAD_W)} ${f(x + dir * HEAD_L)},${f(y + HEAD_W)}`
+  const head = (x: number, dir: 1 | -1) => arrowHead({ x, y }, { x: -dir, y: 0 }, DIM_HEAD).points
   // 좁으면 화살촉을 바깥에서 안쪽으로 향하게 하고 선을 바깥으로 뺀다
   const heads = inward ? [head(x1, -1), head(x2, 1)] : [head(x1, 1), head(x2, -1)]
-  const line = inward ? `M${f(x1 - 12)} ${f(y)}H${f(x2 + 12)}` : `M${f(x1)} ${f(y)}H${f(x2)}`
+  const line = inward ? `M${f(x1 - 12)} ${f(y)}H${f(x2 + 12)}` : `M${f(x1 + HEAD_L - 0.5)} ${f(y)}H${f(x2 - HEAD_L + 0.5)}`
   const boxW = textW + 10
   const inside = span >= boxW + 2 * HEAD_L + 6
   // 좁으면 글자를 치수선 바깥쪽(위 또는 아래)으로 비켜 놓는다

@@ -8,10 +8,10 @@ import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { formatDelta, markerDelta, markerLabel } from '../core/markers'
 import { dimText, dimsOf } from '../core/annotations'
+import { FS, FW, textWidthEst } from '../core/typography'
 import {
   HEADER_H,
   type Layout,
-  WAVE_PAD,
   anchorPoint,
   arrowGeom,
   bitShape,
@@ -20,8 +20,12 @@ import {
   dataOffset,
   dimGeom,
   dimTextWidth,
+  domainGrid,
   fitText,
+  waveBox,
 } from '../core/geometry'
+
+const TABULAR = { fontVariantNumeric: 'tabular-nums' } as const
 
 export interface Pal {
   band: string
@@ -112,30 +116,25 @@ export function WaveBody({
         const cycles = Math.ceil(band.slots / 2)
         const step = labelStep(cyclePx)
         const hy = band.y0 - HEADER_H
+        const grid = domainGrid(band)
         const blocks = band === layout.bands[0] ? markerBlocks(doc, layout) : []
         return (
           <g key={band.domain.id}>
             <rect x={0} y={hy} width={W} height={HEADER_H} fill={pal.band} />
             <line x1={0} x2={W} y1={hy + 0.5} y2={hy + 0.5} stroke={pal.divider} />
             <line x1={0} x2={W} y1={band.y0 - 0.5} y2={band.y0 - 0.5} stroke={pal.divider} />
-            {Array.from({ length: cycles + 1 }, (_, c) => {
-              const x = c * cyclePx
-              return (
-                <g key={c}>
-                  <line x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.grid} strokeWidth={1} />
-                  {c < cycles && c % step === 0 && !blocks.some((b) => x + 2 < b.x1 && x + 6 + String(c).length * 6 > b.x0) && (
-                    <text x={x + 4} y={hy + HEADER_H - 8} fontSize={10} fill={pal.textDim}>
-                      {c}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
+            {grid.cycles.map((x, c) => (
+              <g key={c}>
+                <line x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.grid} strokeWidth={1} />
+                {c < cycles && c % step === 0 && !blocks.some((b) => x + 2 < b.x1 && x + 6 + String(c).length * 6.4 > b.x0) && (
+                  <text x={x + 4} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
+                    {c}
+                  </text>
+                )}
+              </g>
+            ))}
             {showHalf &&
-              Array.from({ length: cycles }, (_, c) => {
-                const x = c * cyclePx + band.slotW
-                return <line key={`h${c}`} x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.gridHalf} strokeDasharray="2 3" />
-              })}
+              grid.halves.map((x, c) => <line key={`h${c}`} x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.gridHalf} strokeDasharray="2 3" />)}
           </g>
         )
       })}
@@ -144,9 +143,8 @@ export function WaveBody({
         if (it.kind === 'header' || it.kind === 'empty') return null
         const band = layout.bands.find((b) => b.domain.id === it.domain.id)
         if (!band) return null
-        const top = it.y + WAVE_PAD
-        const bottom = it.y + it.h - WAVE_PAD
-        if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top + 1} bottom={bottom - 1} pal={pal} />
+        const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
+        if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} pal={pal} />
         const color = screenRowColor(it.row.color) ?? pal.wave
         const values = rowValues(it.row, band.slots)
         if (it.row.kind === 'bit') {
@@ -166,7 +164,7 @@ export function WaveBody({
           <g key={it.id}>
             {segs.map((seg, i) => {
               if (seg.kind === 'z') return <path key={i} d={seg.d} fill="none" stroke={color} strokeWidth={1.4} />
-              const label = fitText(displayBusValue(seg.text, it.row.radix, it.row.width), seg.room)
+              const label = fitText(displayBusValue(seg.text, it.row.radix, it.row.width), seg.room, 7)
               return (
                 <g key={i}>
                   <path
@@ -180,10 +178,11 @@ export function WaveBody({
                   {label && (
                     <text
                       x={seg.cx}
-                      y={(top + bottom) / 2 + 4}
+                      y={(top + bottom) / 2 + 4.2}
                       textAnchor="middle"
-                      fontSize={11.5}
-                      fontFamily="'Cascadia Mono', Consolas, monospace"
+                      fontSize={FS.md}
+                      fontWeight={FW.strong}
+                      style={TABULAR}
                       fill={pal.text}
                     >
                       {label}
@@ -220,13 +219,9 @@ function ClockWave({ slots, slotW, top, bottom, pal }: { slots: number; slotW: n
   )
 }
 
-const MONO = "'Cascadia Mono', Consolas, monospace"
-
-/** 고정폭 글자의 화면 폭 추정: 한글은 두 칸 */
+/** 머리줄 글자의 화면 폭 추정 */
 function textWidth(text: string): number {
-  let w = 0
-  for (const ch of text) w += ch.charCodeAt(0) > 0x2000 ? 11.2 : 6.4
-  return w
+  return textWidthEst(text, FS.sm)
 }
 
 interface Block { x0: number; x1: number; pill?: { cx: number; w: number; text: string } }
@@ -254,7 +249,6 @@ export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; la
   if (doc.markers.length === 0) return null
   const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
   const xOf = (t: number) => t * layout.pxPerNs
-  const font = MONO
   const pills = markerBlocks(doc, layout).filter((b) => b.pill)
   return (
     <g className="markers" pointerEvents="none">
@@ -265,7 +259,7 @@ export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; la
           <g key={m.id}>
             <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={sel ? 1.8 : 1.2} strokeDasharray={sel ? undefined : '5 3'} />
             <rect x={x - 8} y={5} width={16} height={16} rx={4} fill={pal.marker} />
-            <text x={x} y={16.5} textAnchor="middle" fontSize={10.5} fontWeight={700} fontFamily={font} fill={pal.markerInk}>
+            <text x={x} y={16.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
               {markerLabel(doc, m.id)}
             </text>
           </g>
@@ -274,7 +268,7 @@ export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; la
       {pills.map(({ pill }) => (
         <g key={pill!.cx}>
           <rect x={pill!.cx - pill!.w / 2} y={4.5} width={pill!.w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
-          <text x={pill!.cx} y={16.5} textAnchor="middle" fontSize={10.5} fontFamily={font} fill={pal.marker}>
+          <text x={pill!.cx} y={16.3} textAnchor="middle" fontSize={FS.sm} fill={pal.marker}>
             {pill!.text}
           </text>
         </g>
@@ -311,7 +305,7 @@ export function ArrowsBody({
         const g = arrowGeom(p1, p2, a.shape === 'curve')
         const selected = a.id === selectedId
         const color = selected ? pal.arrowSel : pal.arrow
-        const labelW = a.label.length * 6.6 + 10
+        const labelW = Math.ceil(textWidthEst(a.label, FS.sm)) + 12
         return (
           <g key={a.id} className="arrow">
             <path d={g.d} fill="none" stroke={color} strokeWidth={selected ? 2 : 1.4} />
@@ -320,7 +314,7 @@ export function ArrowsBody({
             {a.label && (
               <g>
                 <rect x={g.mid.x - labelW / 2} y={g.mid.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
-                <text x={g.mid.x} y={g.mid.y + 3.5} textAnchor="middle" fontSize={11} fill={color}>
+                <text x={g.mid.x} y={g.mid.y + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color}>
                   {a.label}
                 </text>
               </g>
@@ -395,9 +389,9 @@ export function GroupNameBand({ layout, pal, nameW }: { layout: Layout; pal: Pal
             <line x1={0} x2={nameW} y1={g.y + 0.5} y2={g.y + 0.5} stroke={pal.divider} />
             <line x1={0} x2={nameW} y1={g.y + g.h - 0.5} y2={g.y + g.h - 0.5} stroke={pal.divider} />
             <polygon points={chevron} fill={pal.textDim} />
-            <text x={x + 14} y={cy + 4} fontSize={12} fontWeight={650} fill={pal.text}>
+            <text x={x + 14} y={cy + 4} fontSize={FS.md} fontWeight={FW.strong} fill={pal.text}>
               {g.group.name}
-              <tspan fill={pal.textDim} fontWeight={400}>{`  ${g.count}`}</tspan>
+              <tspan fill={pal.textDim} fontWeight={FW.normal} fontSize={FS.sm}>{`  ${g.count}`}</tspan>
             </text>
           </g>
         )
@@ -446,7 +440,7 @@ export function DimensionsBody({
             {text && (
               <g>
                 <rect x={g.tx - g.boxW / 2} y={g.ty - 8.5} width={g.boxW} height={17} rx={4} fill={pal.labelBg} />
-                <text x={g.tx} y={g.ty + 4} textAnchor="middle" fontSize={11} fill={color}>
+                <text x={g.tx} y={g.ty + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color}>
                   {text}
                 </text>
               </g>

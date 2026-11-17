@@ -14,6 +14,13 @@
   --radius-lg: 10px;
   --row-h: 28px;
 
+  /* Type scale (mirrors src/core/typography.ts, shared with the image export) */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --fs-lg: 14px;
+  --fs-md: 12.5px;
+  --fs-sm: 11px;
+
   /* Surfaces: neutral greys */
   --paper: #ffffff;
   --workspace: #ececec;

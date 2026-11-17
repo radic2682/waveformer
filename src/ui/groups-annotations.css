@@ -26,7 +26,7 @@
   border-top: 1px solid var(--divider);
   border-bottom: 1px solid var(--divider);
   background: var(--band);
-  font-size: 12px;
+  font-size: var(--fs-md);
 }
 .nm-group:hover { background: var(--chrome); }
 .nm-group .nm-handle { opacity: 0; }
@@ -46,7 +46,7 @@
   cursor: pointer;
 }
 .nm-chev:hover { background: var(--chrome-hover); color: var(--text-strong); }
-.nm-gname { flex: 1 1 auto; min-width: 0; font-weight: 650; color: var(--text-strong); }
+.nm-gname { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text-strong); }
 .nm-gcount {
   flex: 0 0 auto;
   min-width: 18px;
@@ -54,7 +54,8 @@
   border-radius: 8px;
   background: var(--chrome-hover);
   color: var(--text-muted);
-  font: 10.5px/16px 'Cascadia Mono', Consolas, monospace;
+  font: var(--fs-sm)/16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 .nm-ungroup { opacity: 0; }

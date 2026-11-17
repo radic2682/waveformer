@@ -47,7 +47,7 @@ Slanted changes just after the edge, like a datasheet. This only affects the dra
 
 ## Buses
 
-Click the `1-bit` badge at the right of a row and choose Bus. Then click or drag cells and type a value.
+Click the `1bit` badge at the right of a row and choose Bus. Then click or drag cells and type a value.
 Enter or Tab moves to the next cell, Esc cancels. With the select tool, double-clicking a cell also opens the value field.
 Leaving it empty gives Z, and `x` gives X.
 

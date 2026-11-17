@@ -605,7 +605,7 @@ export const ko = {
   'row.colorTip': '색을 바꿉니다.',
   'row.namePlaceholder': '이름',
   'row.kindTip': '신호와 버스를 바꿉니다.',
-  'row.oneBit': '1비트',
+  'row.oneBit': '1bit',
   'row.deleteTip': '행을 삭제합니다.',
   'group.dragTip': '끌어서 그룹 순서를 바꿉니다.',
   'group.expandTip': '그룹을 펼칩니다.',

@@ -118,7 +118,8 @@ describe('geometry', () => {
     const s = bitShape(['0', '0', '1', '1'], 24, 10, 30)
     expect(s.d).toBe('M0 30H48M48 30L48 10M48 10H96')
     const bus = busShape(['A', 'A', 'B', 'B'], 24, 10, 30)
-    expect(bus[0]!.d).toBe('M0 10H48L48 20L48 30H0Z')
+    // Buses are pointed hexagons in square style too; the point sits on the clock edge.
+    expect(bus[0]!.d).toBe('M0 10L44 10L48 20L44 30L0 30Z')
     let doc = createDoc()
     const id = doc.domains[0]!.rows[0]!.id
     doc = setRange(doc, id, 4, 6, '1')

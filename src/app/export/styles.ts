@@ -5,8 +5,10 @@
 import type { MessageKey } from '../../i18n'
 import type { ExportStyleId } from './options'
 
-export const SANS = "'Helvetica Neue', Helvetica, Arial, 'Segoe UI', 'Noto Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
-export const MONO = "'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace"
+import { FONT_EXPORT, FONT_MONO } from '../../core/typography'
+
+export const SANS = FONT_EXPORT
+export const MONO = FONT_MONO
 
 export interface ExportPalette {
   bg: string

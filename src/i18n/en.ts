@@ -607,7 +607,7 @@ export const en: Messages = {
   'row.colorTip': 'Change color',
   'row.namePlaceholder': 'Name',
   'row.kindTip': 'Switch between signal and bus',
-  'row.oneBit': '1 bit',
+  'row.oneBit': '1bit',
   'row.deleteTip': 'Delete row',
   'group.dragTip': 'Drag to reorder group',
   'group.expandTip': 'Expand group',
