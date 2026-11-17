@@ -28,6 +28,10 @@ import {
   setRange,
   setDomainClock,
   setRowKind,
+  setClockRow,
+  clockOf,
+  clockChipText,
+  clearInk,
   updateArrow,
   updateDomain,
   updateRow,
@@ -60,6 +64,8 @@ import { type Clip, type Selection, autoIncrement, clampSelection, clearSelectio
 import { deleteCycle, insertCycle } from '../core/cycles'
 import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
+import { InkLayer, InkPalette, useInkTools } from './InkLayer'
+import { ClockSettings } from './edit/ClockSettings'
 import { ArrowsBody, DimensionsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
@@ -102,6 +108,10 @@ interface Props {
   end: () => void
   selectedArrow: string | null
   onSelectArrow: (id: string | null) => void
+  /** 피드백(잉크) 모드. 켜면 파형 편집이 잠기고 잉크 도구 모음이 뜬다. */
+  feedback?: boolean
+  /** 도구 모음의 완료 단추 (선택 도구로 돌아가기) */
+  onFeedbackDone?: () => void
 }
 
 interface Cell {
@@ -119,8 +129,27 @@ export function freqLabel(periodNs: number): string {
   return `${r(mhz)} MHz`
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow, feedback = false, onFeedbackDone }: Props) {
   const tr = useT()
+  const inkTools = useInkTools()
+  // TEMP(remove on merge): 피드백 도구가 툴바에 들어오기 전까지 F 키로 켜고 Esc 로 끈다. 병합 때 이 상태와 효과를 지우고 feedback 속성만 쓴다.
+  const [tempFeedback, setTempFeedback] = useState(false)
+  const feedbackOn = feedback || tempFeedback
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key.toLowerCase() === 'f') setTempFeedback((v) => !v)
+      else if (e.key === 'Escape') setTempFeedback(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const finishFeedback = () => {
+    setTempFeedback(false)
+    onFeedbackDone?.()
+  }
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
   const ROW_H = rowH
@@ -1004,11 +1033,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
 
   return (
     <div
-      className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${feedbackOn ? ' feedback-on' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
+        {feedbackOn && <InkPalette tools={inkTools} hasInk={(doc.ink?.length ?? 0) > 0} onClear={() => apply(clearInk)} onDone={finishFeedback} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
@@ -1133,7 +1163,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                     setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 >
-                  {row.kind === 'bit' ? tr('row.oneBit') : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
+                  {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'clock' ? clockChipText(row.clock) : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
@@ -1245,6 +1275,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           <DimensionsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
+          <InkLayer doc={doc} layout={layout} pal={SCREEN_PAL} feedback={feedbackOn} tools={inkTools} apply={apply} scrollRef={scrollRef} nameW={NAME_W} />
 
           {tool === 'point' &&
             anchors
@@ -1442,7 +1473,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             >
               {tr('bulk.bus')}
             </button>
+            <button
+              type="button"
+              className={popRow.kind === 'clock' ? 'on' : ''}
+              onClick={() => apply((d) => setRowKind(d, popRow.id, 'clock'))}
+            >
+              {tr('rowType.clock')}
+            </button>
           </div>
+          {popRow.kind === 'clock' && (
+            <ClockSettings spec={clockOf(popRow)} cycles={doc.cycles} onChange={(patch) => apply((d) => setClockRow(d, popRow.id, patch))} />
+          )}
           {popRow.kind === 'bus' && (
             <>
               <div className="pop-title pop-title-gap">{tr('rowType.valueDisplay')}</div>

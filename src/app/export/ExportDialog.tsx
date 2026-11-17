@@ -326,6 +326,11 @@ export function ExportDialog({
               <Check checked={o.names} onChange={(v) => set({ names: v })} tip={t('export.namesTip')}>
                 {t('export.names')}
               </Check>
+              {(doc.ink?.length ?? 0) > 0 && (
+                <Check checked={o.ink} onChange={(v) => set({ ink: v })} tip={t('export.inkTip')}>
+                  {t('export.ink')}
+                </Check>
+              )}
               <Check checked={o.selectedOnly && !!pick} disabled={!pick} onChange={(v) => set({ selectedOnly: v })} tip={pick ? t('export.selectedOnlyTip') : t('export.selectedOnlyOff')}>
                 {t('export.selectedOnly')}
               </Check>
