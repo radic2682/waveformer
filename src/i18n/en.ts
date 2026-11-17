@@ -641,6 +641,7 @@ export const en: Messages = {
   'tb.fit': 'Fit',
   'tb.fitTip': 'Fit to width (Ctrl+0)',
   'add.textTip': 'Add text',
+  'fb.modeHint': 'Feedback mode: draw with the pen and erase with the eraser. Editing is locked.',
   'fb.bar': 'Format',
   'fb.lowTip': 'Fill with Low (0)',
   'fb.highTip': 'Fill with High (1)',

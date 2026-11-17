@@ -195,7 +195,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight, vcd !== null, tool !== 'feedback')
+  useWindowFit(contentHeight, vcd !== null, true)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -1064,8 +1064,14 @@ export function App() {
         </button>
       </div>
 
-      {tool !== 'feedback' && (
+      {tool !== 'feedback' ? (
         <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={history.apply} commands={commandsRef.current} />
+      ) : (
+        // 같은 높이의 안내 줄: 피드백 모드에 들어가도 화면이 위로 튀지 않는다
+        <div className="fmtbar fmtbar-feedback" role="status">
+          <PencilSimpleLine size={15} />
+          <span className="fb-label">{t('fb.modeHint')}</span>
+        </div>
       )}
 
       <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>

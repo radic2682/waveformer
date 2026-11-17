@@ -639,6 +639,7 @@ export const ko = {
   'tb.fit': '맞춤',
   'tb.fitTip': '화면에 맞춥니다 (Ctrl+0)',
   'add.textTip': '텍스트를 추가합니다.',
+  'fb.modeHint': '피드백 모드: 펜으로 그리고 지우개로 지웁니다. 편집은 잠겨 있습니다.',
   'fb.bar': '서식',
   'fb.lowTip': 'Low로 채웁니다 (0)',
   'fb.highTip': 'High로 채웁니다 (1)',
