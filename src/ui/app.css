@@ -328,6 +328,11 @@ img { -webkit-user-drag: none; }
 }
 .icon-btn:hover { background: var(--chrome-hover); color: var(--danger); }
 .nm-del { opacity: 0; }
+/* The delete button sits right after the color dot, in the empty space left of the right-aligned name,
+   so the width chips can end flush with the column edge. */
+.nm-row .nm-del { order: 1; }
+.nm-row .nm-name { order: 2; }
+.nm-row .nm-kind { order: 3; }
 .nm-row:hover .nm-del, .nm-head:hover .nm-del { opacity: 1; }
 
 .inline-text {
