@@ -1,6 +1,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { type WaveDoc, trimDoc } from '../src/core/model'
+import { MAX_CYCLES, type WaveDoc, trimDoc } from '../src/core/model'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../src/core/wavedrom'
 import pkg from '../package.json'
 import { describeDoc, diffDocs, viewDoc } from './describe'
@@ -81,7 +81,7 @@ export function createServer(): ServerHandle {
         'Create a new timing diagram file. Optionally define clock domains and their signals with wave strings (see waveformer://guide). Fails if the file exists unless overwrite is true. Returns the diagram summary.',
       inputSchema: {
         path: pathArg,
-        cycles: z.number().int().min(1).max(512).optional().describe('Length in cycles of the first domain (default 16).'),
+        cycles: z.number().int().min(1).max(MAX_CYCLES).optional().describe('Length in cycles of the first domain (default 16).'),
         domains: domainsSchema,
         overwrite: z.boolean().optional().describe('Replace an existing file (default false).'),
       },
@@ -116,12 +116,18 @@ export function createServer(): ServerHandle {
       title: 'Describe diagram',
       description:
         'Compact summary of a diagram: per-row wave strings (same syntax as set_wave), values, groups, arrows, dimensions, markers. Use format "json" for structured data.',
-      inputSchema: { path: pathArg, format: z.enum(['text', 'json']).optional().describe('Default "text".') },
+      inputSchema: {
+        path: pathArg,
+        format: z.enum(['text', 'json']).optional().describe('Default "text".'),
+        from_cycle: z.number().int().min(0).optional().describe('Only describe cycles from here (long diagrams).'),
+        to_cycle: z.number().int().min(1).optional().describe('Only describe cycles before this one.'),
+      },
       annotations: { readOnlyHint: true },
     },
     guard(async (a) => {
       const doc = trimDoc(await loadDoc(a.path))
-      return text(a.format === 'json' ? JSON.stringify(viewDoc(doc), null, 2) : describeDoc(doc, a.path))
+      const win = { from: a.from_cycle, to: a.to_cycle }
+      return text(a.format === 'json' ? JSON.stringify(viewDoc(doc, win), null, 2) : describeDoc(doc, a.path, win))
     }),
   )
 

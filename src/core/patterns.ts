@@ -7,6 +7,11 @@ import { formatBusValue, parseBusValue } from './busvalue'
 import { t } from '../i18n'
 import { type Radix, type SignalRow, type Value, type WaveDoc, mapDomain, rowValues } from './model'
 import { type Selection, clampSelection } from './selection'
+import { type RepeatError, expandRepeats, hasRepeat } from './repeat'
+import { repeatErrorMessage } from './repeatMsg'
+
+/** 펼친 패턴의 최대 길이 */
+const PATTERN_MAX = 200_000
 
 export type PatternSpec =
   | { kind: 'repeat'; text: string }
@@ -26,20 +31,46 @@ export const DEFAULT_PATTERN: Record<PatternSpec['kind'], PatternSpec> = {
 /** 패턴 글자 하나의 뜻. bit 행은 0 1 x z 만 받는다. */
 const BIT_CHARS = /^[01xz]$/i
 
+/** 반복 패턴 글자 안의 `*N` 반복(0*3 1, (A B)*2)을 펼친 토큰 목록. 문법이 틀리면 오류. */
+function patternTokens(text: string, kind: SignalRow['kind']): { tokens: string[] } | { error: RepeatError } {
+  if (kind === 'bit') {
+    // 공백은 반복 횟수의 끝을 나타내므로 남겨 둔다(0*3 1 은 000 다음에 1)
+    const r = expandRepeats(text.replace(/,/g, ' '), { maxLength: PATTERN_MAX })
+    return r.ok ? { tokens: [...r.text.replace(/\s+/g, '')] } : { error: r.error }
+  }
+  // bus: 값 하나가 토큰 하나. 토큰마다 글자 하나를 대신 세워 펼친 뒤 되돌린다.
+  const parts = text.match(/[()]|\*\s*\d*|[^\s,()*]+/g) ?? []
+  const names: string[] = []
+  let proxy = ''
+  for (const p of parts) {
+    if (p === '(' || p === ')' || p.startsWith('*')) proxy += p.replace(/\s+/g, '')
+    else {
+      proxy += String.fromCodePoint(0xe000 + names.length)
+      names.push(p)
+    }
+  }
+  const r = expandRepeats(proxy, { maxLength: PATTERN_MAX })
+  if (!r.ok) return { error: r.error }
+  return { tokens: [...r.text].map((c) => names[c.codePointAt(0)! - 0xe000]!) }
+}
+
 /**
- * 반복 패턴을 값 목록으로 읽는다.
+ * 반복 패턴을 값 목록으로 읽는다. `*N` 으로 반복할 수 있다(0*3 1 → 0001).
  * bit 행: 공백과 쉼표를 빼고 글자 하나가 한 단위(0110).
  * bus 행: 공백이나 쉼표로 나눈 토큰 하나가 한 단위(A B x). 읽을 수 없으면 null.
  */
 export function parseRepeat(text: string, kind: SignalRow['kind']): Value[] | null {
-  if (kind === 'bit') {
-    const chars = [...text.replace(/[\s,]+/g, '')]
-    if (chars.length === 0 || !chars.every((c) => BIT_CHARS.test(c))) return null
-    return chars.map((c) => c.toLowerCase())
-  }
-  const tokens = text.split(/[\s,]+/).filter(Boolean)
-  if (tokens.length === 0) return null
-  return tokens.map((t) => (t.toLowerCase() === 'x' || t.toLowerCase() === 'z' ? t.toLowerCase() : t))
+  const r = patternTokens(text, kind)
+  if ('error' in r || r.tokens.length === 0) return null
+  if (kind === 'bit') return r.tokens.every((c) => BIT_CHARS.test(c)) ? r.tokens.map((c) => c.toLowerCase()) : null
+  return r.tokens.map((t) => (t.toLowerCase() === 'x' || t.toLowerCase() === 'z' ? t.toLowerCase() : t))
+}
+
+/** `*N` 문법이 틀렸으면 그 이유(없으면 null) */
+export function patternRepeatError(text: string): string | null {
+  if (!hasRepeat(text)) return null
+  const r = patternTokens(text, 'bus')
+  return 'error' in r ? repeatErrorMessage(r.error) : null
 }
 
 function positive(n: number): number {
@@ -50,7 +81,7 @@ function positive(n: number): number {
 export function patternError(spec: PatternSpec): string | null {
   switch (spec.kind) {
     case 'repeat':
-      return parseRepeat(spec.text, 'bit') || parseRepeat(spec.text, 'bus') ? null : t('pattern.err.empty')
+      return patternRepeatError(spec.text) ?? (parseRepeat(spec.text, 'bit') || parseRepeat(spec.text, 'bus') ? null : t('pattern.err.empty'))
     case 'toggle':
     case 'pulse':
       return null

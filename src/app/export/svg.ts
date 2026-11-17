@@ -144,7 +144,8 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
       : cropDoc(doc0, range, pick)
   const doc = crop.doc
 
-  const cyclePx = snapCycleWidth(o.cycleW ?? ctx.zoom, snap)
+  // 아주 긴 문서를 멀리서 보다가 내보내도 글자가 읽히도록 한 사이클은 10px 아래로 내려가지 않는다
+  const cyclePx = snapCycleWidth(o.cycleW ?? Math.max(10, ctx.zoom), snap)
   const layout = layoutDoc(doc, cyclePx * crop.periodRatio, edge)
   // 도메인 주기가 기준과 나누어떨어지지 않으면 칸이 문서 끝을 조금 넘는다. 그림 폭은 그 끝까지 잡는다.
   const W = Math.ceil(Math.max(layout.width, ...layout.bands.map((b) => b.slots * b.slotW)))

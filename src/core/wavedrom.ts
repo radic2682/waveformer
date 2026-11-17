@@ -21,7 +21,9 @@ import {
   coerceDoc,
   hasClock,
   isClockRowId,
+  MAX_CYCLES,
   newId,
+  packDoc,
   type RowGroup,
   rowValues,
   slotCount,
@@ -32,6 +34,8 @@ import { t } from '../i18n'
 import { MAX_GROUP_DEPTH, nestByGroups, repairGroups } from './groups'
 import { dimText, dimsOf } from './annotations'
 import { domainGapBoundaries, rowGapBoundaries } from './gaps'
+import { compressRepeats, expandWaveData, hasRepeat } from './repeat'
+import { repeatDataMessage } from './repeatMsg'
 
 type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number }
 type WaveItem = WaveSignal | Record<string, never> | WaveGroup
@@ -79,7 +83,15 @@ function compress(chars: string[]): string {
   return chars.map((c, i) => (i > 0 && c === chars[i - 1] && c !== '=' ? '.' : c)).join('')
 }
 
-export function toWaveJson(doc: WaveDoc): WaveJson {
+export interface ToWaveJsonOptions {
+  /** Write long wave strings with `*N` repeats (the source pane). Files always get the plain WaveDrom form. */
+  compact?: boolean
+}
+
+const COMPACT_MIN = 96
+
+export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson {
+  const shorten = (wave: string) => (opts.compact && wave.length > COMPACT_MIN ? compressRepeats(wave) : wave)
   const trimmed = trimDoc(doc)
   const half = needsHalf(trimmed)
   const factors = unitFactors(trimmed, half)
@@ -128,7 +140,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
       }
       return chars.join('')
     }
-    clock.wave = withGaps(clock.wave, domainGapBoundaries(d), true)
+    clock.wave = shorten(withGaps(clock.wave, domainGapBoundaries(d), true))
 
     const rows = d.rows.map((r) => {
       const all = rowValues(r, slots)
@@ -151,7 +163,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
         sig.wave = chars.join('')
         if (data.length) sig.data = data
       }
-      sig.wave = withGaps(sig.wave, rowGapBoundaries(d, r.id), false)
+      sig.wave = shorten(withGaps(sig.wave, rowGapBoundaries(d, r.id), false))
       if (factor !== 1) sig.period = factor
       const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)))
       if (node) sig.node = node
@@ -179,7 +191,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
   const out: WaveJson = { signal }
   if (edge.length) out.edge = edge
   out.config = { hscale: 1 }
-  out.waveformer = { version: DOC_VERSION, doc: trimmed }
+  out.waveformer = { version: DOC_VERSION, doc: packDoc(trimmed) }
   return out
 }
 
@@ -231,7 +243,7 @@ export function parseWaveFile(text: string): WaveDoc {
     // WaveDrom 쪽에서 고치지 않았으면 원본을 쓴다
     const regenerated = toWaveJson(embedded)
     const same =
-      JSON.stringify(regenerated.signal) === JSON.stringify(obj.signal) &&
+      JSON.stringify(regenerated.signal) === JSON.stringify(expandSignalTree(obj.signal as unknown[])) &&
       JSON.stringify(regenerated.edge ?? []) === JSON.stringify(obj.edge ?? [])
     if (same) return embedded
   }
@@ -247,6 +259,20 @@ export function parseWaveFile(text: string): WaveDoc {
     imported.markers = embedded.markers
   }
   return imported
+}
+
+/** `*N` 반복을 펼친 signal 배열(원본은 건드리지 않는다). 읽을 수 없는 글자는 그대로 둔다. */
+function expandSignalTree(items: unknown[]): unknown[] {
+  return items.map((it) => {
+    if (Array.isArray(it)) return expandSignalTree(it)
+    if (!it || typeof it !== 'object') return it
+    const o = it as Record<string, unknown>
+    if (typeof o.wave !== 'string' || !hasRepeat(o.wave)) return it
+    const data = Array.isArray(o.data) ? o.data.map(String) : []
+    const rep = expandWaveData(o.wave, data, (ch) => /[=2-9]/.test(ch), { maxLength: MAX_CYCLES * 2 })
+    if (!rep.ok) return it
+    return { ...o, wave: rep.wave, ...(Array.isArray(o.data) ? { data: rep.data } : {}) }
+  })
 }
 
 /** WaveDrom 쪽에서 고친 파일이라도 같은 이름의 행 색과 폭은 살린다. */
@@ -293,10 +319,15 @@ function asSig(item: unknown, group: string | null = null): RawSig | null {
   const o = item as Record<string, unknown>
   if (typeof o.wave !== 'string') return null
   const data = Array.isArray(o.data) ? o.data.map(String) : typeof o.data === 'string' ? o.data.split(/\s+/).filter(Boolean) : []
+  const name = typeof o.name === 'string' ? o.name : ''
+  // `*N` repeats (p*4156, (01)*8) are expanded here, so everything below sees plain WaveDrom characters
+  const rep = expandWaveData(o.wave, data, (ch) => /[=2-9]/.test(ch), { maxLength: MAX_CYCLES * 2 })
+  if (!rep.ok) throw new Error(t('wave.err.repeat', { name: name || '?', detail: repeatDataMessage(rep) }))
+  if (rep.wave.length > MAX_CYCLES * 2) throw new Error(t('wave.err.repeat', { name: name || '?', detail: t('repeat.err.tooLong', { max: MAX_CYCLES }) }))
   return {
-    name: typeof o.name === 'string' ? o.name : '',
-    wave: o.wave,
-    data,
+    name,
+    wave: rep.wave,
+    data: rep.data,
     node: typeof o.node === 'string' ? o.node : '',
     period: typeof o.period === 'number' && o.period > 0 ? o.period : 1,
     phase: typeof o.phase === 'number' ? o.phase : 0,
@@ -492,7 +523,8 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   }
 
   const base = domains[0]!
-  const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
+  if (Math.ceil(maxTime / base.period - 1e-9) > MAX_CYCLES) throw new Error(t('repeat.err.tooLong', { max: MAX_CYCLES }))
+  const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(1, Math.min(MAX_CYCLES, Math.ceil(maxTime / base.period - 1e-9))), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
   // 문서 끝을 넘는 끊김은 버린다
   out.domains = out.domains.map((d) => {
     if (!d.gaps) return d

@@ -4,12 +4,13 @@ import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
 
-export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | null
+export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | 'overview' | null
 
 /** 마우스가 올라가 있는 요소로 상태 표시줄 도움말의 종류를 정한다 */
 export function hoverKindOf(target: EventTarget | null): HoverKind {
   const el = target instanceof Element ? target : null
   if (!el) return null
+  if (el.closest('.overview')) return 'overview'
   if (el.closest('.nm-handle')) return 'handle'
   if (el.closest('.nm-color')) return 'color'
   if (el.closest('.nm-kind')) return 'kind'
@@ -41,6 +42,8 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
       return t('hint.insert')
     case 'addDomain':
       return t('hint.addDomain')
+    case 'overview':
+      return t('hint.overview')
     case 'arrow':
       return t('hint.arrow')
     default:

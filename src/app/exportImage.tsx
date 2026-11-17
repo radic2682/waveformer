@@ -8,7 +8,7 @@ import { type ExportOptions, loadExportOptions } from './export/options'
 import { type ExportPalette } from './export/styles'
 import { buildExportSvg } from './export/svg'
 import { rasterize } from './export/raster'
-import { getExportPick } from './export/selectionBridge'
+import { getExportPick, getExportView } from './export/selectionBridge'
 import { t } from '../i18n'
 
 export interface BuildExtra {
@@ -21,14 +21,20 @@ export interface BuildExtra {
   rowH?: number
 }
 
+/** A very long diagram would make an unusable picture, so the quick export takes what the editor shows. */
+function quickRange(doc: WaveDoc, zoom: number): { from: number | null; to: number | null } {
+  const v = getExportView()
+  return doc.cycles * Math.max(10, zoom) > 16000 && v ? { from: v.from, to: v.to } : { from: null, to: null }
+}
+
 export function buildSvg(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, extra: BuildExtra = {}): string {
-  const o: ExportOptions = { ...loadExportOptions(), ...extra.options, format: 'svg', selectedOnly: false, from: null, to: null, title: '', caption: '' }
+  const o: ExportOptions = { ...loadExportOptions(), ...extra.options, format: 'svg', selectedOnly: false, ...quickRange(doc, zoom), title: '', caption: '' }
   return `<?xml version="1.0" encoding="UTF-8"?>\n${buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH, pick: getExportPick() }).svg}`
 }
 
 export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle, scale?: 1 | 2 | 3, extra: BuildExtra = {}): Promise<Blob> {
   const base = loadExportOptions()
-  const o: ExportOptions = { ...base, ...extra.options, format: 'png', scale: scale ?? base.scale, selectedOnly: false, from: null, to: null, title: '', caption: '' }
+  const o: ExportOptions = { ...base, ...extra.options, format: 'png', scale: scale ?? base.scale, selectedOnly: false, ...quickRange(doc, zoom), title: '', caption: '' }
   const built = buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH })
   const r = await rasterize(built.svg, built.width, built.height, o.scale)
   if (!r) throw new Error(t('export.err.create'))

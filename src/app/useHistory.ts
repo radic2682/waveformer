@@ -1,6 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
 
 const LIMIT = 300
+/** Total cells (slots of the longest row) the undo stack may hold; long documents keep fewer steps. */
+const BUDGET = 12_000_000
+const MIN_STEPS = 20
+
+/** How many undo steps to keep for a document of the given weight (longest row, in slots). */
+export function stepLimit(weight: number): number {
+  return Math.max(MIN_STEPS, Math.min(LIMIT, Math.floor(BUDGET / Math.max(1, weight))))
+}
 
 export interface HistoryState<T> {
   past: T[]
@@ -14,7 +22,8 @@ export interface HistoryState<T> {
  * 드래그처럼 여러 번 고치는 동작은 begin() … end() 로 묶어 한 단계로 만든다.
  * 묶음 안의 apply 는 기록을 남기지 않고 현재 값만 바꾼다.
  */
-export function useHistory<T>(initial: T) {
+export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
+  const limitOf = (doc: T) => (weigh ? stepLimit(weigh(doc)) : LIMIT)
   const [state, setState] = useState<HistoryState<T>>({ past: [], present: initial, future: [] })
   const inTxn = useRef(false)
   // 탭을 바꿀 때 지금 기록을 통째로 꺼내 가기 위한 최신 값
@@ -27,13 +36,13 @@ export function useHistory<T>(initial: T) {
       const next = fn(s.present)
       if (Object.is(next, s.present)) return s
       if (txn) return { ...s, present: next }
-      return { past: [...s.past, s.present].slice(-LIMIT), present: next, future: [] }
+      return { past: [...s.past, s.present].slice(-limitOf(s.present)), present: next, future: [] }
     })
   }, [])
 
   const begin = useCallback(() => {
     inTxn.current = true
-    setState((s) => ({ past: [...s.past, s.present].slice(-LIMIT), present: s.present, future: [] }))
+    setState((s) => ({ past: [...s.past, s.present].slice(-limitOf(s.present)), present: s.present, future: [] }))
   }, [])
 
   const end = useCallback(() => {

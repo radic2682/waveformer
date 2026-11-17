@@ -10,6 +10,7 @@ import './ui/edit-tools.css'
 import './ui/export.css'
 import './ui/groups-annotations.css'
 import './ui/mcp.css'
+import './ui/overview.css'
 
 installContextBlocker()
 const root = document.getElementById('root')

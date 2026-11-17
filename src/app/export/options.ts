@@ -258,6 +258,18 @@ export function rasterSize(width: number, height: number, scale: number): Raster
   return { width: Math.max(1, Math.ceil(w * s)), height: Math.max(1, Math.ceil(h * s)), scale: s, clamped: s < scale }
 }
 
+/** 이미지 한 변이 이 값(px)을 넘으면 너무 크다고 알린다 */
+export const HUGE_IMAGE_PX = 16000
+
+/** 내보낼 그림의 대략의 크기(px): 이름 열 + 사이클 수 × 사이클 폭 + 여백. 높이는 미리보기에서 얻은 값을 쓴다. */
+export function estimateExportSize(rangeCycles: number, cycleW: number, nameW: number, padding: number, height: number): { width: number; height: number } {
+  return { width: Math.round(nameW + rangeCycles * Math.max(10, cycleW) + padding * 2), height }
+}
+
+export function isHugeImage(width: number, height: number, scale: number): boolean {
+  return Math.max(width, height) * scale > HUGE_IMAGE_PX * 2 || rasterSize(width, height, scale).clamped
+}
+
 /** 한 사이클 px 를 기기 픽셀 격자에 맞춘다. 반 사이클도 격자에 앉도록 2/snap 의 배수로 한다. */
 export function snapCycleWidth(px: number, snap: number): number {
   const unit = 2 / snap

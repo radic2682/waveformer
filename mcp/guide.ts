@@ -26,7 +26,25 @@ Examples
 - Text rows (add_text, or set_row_kind text) are label lanes: \`"z=.=z"\` with \`values ["IDLE","ADDR"]\`; z (or x) is an empty span that draws no box.
 - Time breaks (the double wavy line for skipped time) are not in the wave string: use add_gap with a cycle boundary, on one row or on the whole domain.
 
-describe_diagram prints rows in exactly this syntax, so you can read a row and write it back.`
+### Repeats (long waves)
+\`*N\` repeats the symbol or group before it, so long waves stay short:
+
+| text | meaning |
+|---|---|
+| \`p*4156\` | 4156 clock pulses |
+| \`0*100\` | 100 low cycles |
+| \`(01)*8\` | "01" eight times |
+| \`(=..)*3\` | "=.." three times |
+| \`((01)*2 1)*3\` | groups nest (up to 8 deep) |
+
+- A space ends a count: \`0*3 1\` is three 0s then a 1. The count must follow the \`*\` directly (a space is allowed before it).
+- Repeats work wherever a wave string is typed: set_wave, add_signal, add_bus, new_doc / create_diagram, WaveJSON ("wave" fields) and pattern fill.
+- Bus values: with \`(=..)*3\` give either one value per "=" as written (every repetition shows that value) or one per "=" after expanding (each repetition takes the next).
+- A repeated wave may be longer than the diagram: new documents and set_wave grow the diagram to fit it (up to 100,000 cycles). A wave without repeats that is too long is still an error, so a typo does not silently change the length.
+- Bad syntax is an error that names the position: "*" with nothing before it, no count, a count of 0, unmatched parentheses, an empty "()".
+- WaveJSON export writes the plain WaveDrom form (no repeats), because WaveDrom has none.
+
+describe_diagram prints rows in exactly this syntax, so you can read a row and write it back. Rows longer than 96 characters are printed with repeats ("p.*4155"); pass from_cycle and to_cycle to read just a part. Very long diagrams: set_zoom with fit, then from_cycle and to_cycle to look at a part.`
 
 export const GUIDE = `# Waveformer MCP guide
 

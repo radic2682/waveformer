@@ -11,6 +11,12 @@ export interface EditorControl {
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }
   closeFind(): void
+  /** Zoom so that base-domain cycles [c0, c1] fill the wave area. */
+  zoomToCycles(c0: number, c1: number): void
+  /** Show the whole diagram. */
+  fit(): void
+  /** The zoom and the cycles that are on screen. */
+  view(): { zoom: number; first: number; last: number; cycles: number }
 }
 
 let current: EditorControl | null = null

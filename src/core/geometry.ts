@@ -19,6 +19,7 @@ import {
 import { type FlatEntry, flattenDomain } from './groups'
 import type { RowGroup, RowKind, RowStyle } from './model'
 import { STYLE_DEFAULTS } from './rowstyle'
+import { lowerBound, transitionList } from './lod'
 
 export const NAME_W = 232
 export const HEADER_H = 26
@@ -233,19 +234,30 @@ export interface AnchorPoint extends Anchor {
   y: number
 }
 
-/** 모든 행의 전이 지점. 클럭 행은 모든 반주기 경계(0 포함)가 전이다. */
-export function allAnchors(layout: Layout): AnchorPoint[] {
+/**
+ * 모든 행의 전이 지점. 클럭 행은 모든 반주기 경계(0 포함)가 전이다.
+ * range 를 주면 그 가로 구간(content x) 안의 지점만 모은다 — 긴 문서에서 화면 밖 지점까지 만들지 않으려는 것이다.
+ */
+export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): AnchorPoint[] {
   const out: AnchorPoint[] = []
   for (const it of layout.items) {
     if (it.kind === 'header' || it.kind === 'empty') continue
     const band = bandOf(layout, it.domain.id)
     if (!band) continue
     const cy = it.y + it.h / 2
+    // 칸 번호 범위(여유 두 칸)
+    const lo = range ? Math.max(0, Math.floor(range.x0 / band.slotW) - 2) : 0
+    const hi = range ? Math.min(band.slots, Math.ceil(range.x1 / band.slotW) + 2) : band.slots
     if (it.kind === 'clock') {
-      for (let b = 0; b < band.slots; b += 1) out.push({ rowId: it.id, b, x: b * band.slotW, y: cy })
+      for (let b = lo; b < hi; b += 1) out.push({ rowId: it.id, b, x: b * band.slotW, y: cy })
     } else {
       const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
-      for (const b of transitions(rowValues(it.row, band.slots))) out.push({ rowId: it.id, b, x: b * band.slotW + off, y: cy })
+      if (range) {
+        const tl = transitionList(it.row.values, band.slots)
+        for (let i = lowerBound(tl, Math.max(1, lo)); i < tl.length && tl[i]! < hi; i += 1) out.push({ rowId: it.id, b: tl[i]!, x: tl[i]! * band.slotW + off, y: cy })
+      } else {
+        for (const b of transitions(rowValues(it.row, band.slots))) out.push({ rowId: it.id, b, x: b * band.slotW + off, y: cy })
+      }
     }
   }
   return out

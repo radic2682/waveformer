@@ -145,7 +145,7 @@ describe('cycles', () => {
     expect(doc.arrows).toHaveLength(0)
     expect(doc.markers).toHaveLength(0)
     expect(r.notes.join(' ')).toMatch(/no longer fit/)
-    expect(() => run(doc, { op: 'set_cycles', cycles: 9999 })).toThrow(/invalid arguments/)
+    expect(() => run(doc, { op: 'set_cycles', cycles: 999999 })).toThrow(/invalid arguments/)
   })
 })
 

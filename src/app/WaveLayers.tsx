@@ -9,6 +9,7 @@ import { displayBusValue } from '../core/busvalue'
 import { rowStyleOf } from '../core/rowstyle'
 import { formatDelta, markerDelta, markerLabel } from '../core/markers'
 import { dimText, dimsOf } from '../core/annotations'
+import { lowerBound, transitionList } from '../core/lod'
 import { FS, FW, textWidthEst } from '../core/typography'
 import {
   HEADER_H,
@@ -211,8 +212,9 @@ export function WaveBody({
  * 끊김 표시(물결표). 파형 위에 얹어 두 물결선 사이를 바탕색으로 지운다. 도메인 전체 끊김은 눈금(머리줄)까지 가른다.
  * 행 순회와 무관한 따로 그리는 층이다.
  */
-export function GapsBody({ layout, pal }: { layout: Layout; pal: Pal }) {
-  const spans = layoutGaps(layout)
+export function GapsBody({ layout, pal, win }: { layout: Layout; pal: Pal; win?: { x0: number; x1: number; y0?: number; y1?: number } }) {
+  // with a window (the editor) only the marks inside it are drawn; the image export draws all of them
+  const spans = layoutGaps(layout).filter((s) => !win || (s.x >= win.x0 - 20 && s.x <= win.x1 + 20 && (win.y0 === undefined || win.y1 === undefined || (s.body.y1 >= win.y0 && s.body.y0 <= win.y1) || (s.head !== null && s.head.y1 >= win.y0 && s.head.y0 <= win.y1))))
   if (spans.length === 0) return null
   const piece = (key: string, x: number, y0: number, y1: number, knock: string) => {
     const g = gapGeom(x, y0, y1)
@@ -259,10 +261,10 @@ function textWidth(text: string): number {
   return textWidthEst(text, FS.sm)
 }
 
-interface Block { x0: number; x1: number; pill?: { cx: number; w: number; text: string } }
+export interface Block { x0: number; x1: number; pill?: { cx: number; w: number; text: string } }
 
 /** 머리줄에서 표지 이름표와 간격 표시가 차지하는 가로 구간. 눈금 숫자는 이 구간을 피한다. */
-function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
+export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
   const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
   const xOf = (t: number) => t * layout.pxPerNs
   const out: Block[] = sorted.map((m) => ({ x0: xOf(m.t) - 10, x1: xOf(m.t) + 10 }))
@@ -374,9 +376,11 @@ export function ArrowsBody({
 }
 
 /** 그룹 머리줄 띠. 접힌 그룹은 안쪽 행의 전이를 눈금으로 모아 보이는 요약 레인이 된다. */
-export function GroupsBody({ layout, pal }: { layout: Layout; pal: Pal }) {
+export function GroupsBody({ layout, pal, win }: { layout: Layout; pal: Pal; win?: { x0: number; x1: number } }) {
   if (layout.groups.length === 0) return null
-  const W = layout.width
+  // with a window (the editor) only that stretch is drawn; the image export draws all of it
+  const X0 = win ? win.x0 : 0
+  const W = win ? win.x1 : layout.width
   return (
     <g className="groups-body" pointerEvents="none">
       {layout.groups.map((g) => {
@@ -385,21 +389,33 @@ export function GroupsBody({ layout, pal }: { layout: Layout; pal: Pal }) {
         const ticks: string[] = []
         if (g.collapsed && band) {
           const set = new Set<number>()
-          for (const row of g.domain.rows.slice(g.first, g.last + 1)) for (const b of transitions(rowValues(row, band.slots))) set.add(b)
           const off = dataOffset(band.slotW, 'bit', layout.edgeStyle)
-          for (const b of [...set].sort((a, c) => a - c)) {
-            const x = Math.round((b * band.slotW + off) * 100) / 100
-            ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
+          if (win) {
+            // only the transitions inside the window, merged to half-pixels so a dense stretch stays a few hundred marks
+            const bLo = Math.max(0, Math.floor((win.x0 - off) / band.slotW) - 1)
+            const bHi = Math.ceil((win.x1 - off) / band.slotW) + 1
+            for (const row of g.domain.rows.slice(g.first, g.last + 1)) {
+              const tl = transitionList(row.values, band.slots)
+              for (let i = lowerBound(tl, bLo); i < tl.length && tl[i]! <= bHi; i += 1) set.add(Math.round((tl[i]! * band.slotW + off) * 2) / 2)
+            }
+            for (const x of [...set].sort((a, c) => a - c)) ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
+          } else {
+            const bs = new Set<number>()
+            for (const row of g.domain.rows.slice(g.first, g.last + 1)) for (const b of transitions(rowValues(row, band.slots))) bs.add(b)
+            for (const b of [...bs].sort((a, c) => a - c)) {
+              const x = Math.round((b * band.slotW + off) * 100) / 100
+              ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
+            }
           }
         }
         return (
           <g key={g.id}>
-            <rect x={0} y={g.y} width={W} height={g.h} fill={pal.band} />
-            <line x1={0} x2={W} y1={g.y + 0.5} y2={g.y + 0.5} stroke={pal.divider} />
-            <line x1={0} x2={W} y1={g.y + g.h - 0.5} y2={g.y + g.h - 0.5} stroke={pal.divider} />
+            <rect x={X0} y={g.y} width={W - X0} height={g.h} fill={pal.band} />
+            <line x1={X0} x2={W} y1={g.y + 0.5} y2={g.y + 0.5} stroke={pal.divider} />
+            <line x1={X0} x2={W} y1={g.y + g.h - 0.5} y2={g.y + g.h - 0.5} stroke={pal.divider} />
             {g.collapsed && (
               <>
-                <line x1={0} x2={W} y1={cy} y2={cy} stroke={pal.grid} strokeWidth={1} />
+                <line x1={X0} x2={W} y1={cy} y2={cy} stroke={pal.grid} strokeWidth={1} />
                 <path d={ticks.join('')} fill="none" stroke={pal.wave} strokeWidth={1.4} strokeLinecap="round" opacity={0.75} />
               </>
             )}

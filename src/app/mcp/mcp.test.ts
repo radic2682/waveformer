@@ -297,7 +297,7 @@ describe('argument errors', () => {
     await open()
     const msg = await fail('add_signal', { name: 5 })
     expect(msg).toContain('name')
-    const msg2 = await fail('set_cycles', { cycles: 99999 })
+    const msg2 = await fail('set_cycles', { cycles: 999999 })
     expect(msg2).toContain('cycles')
   })
 

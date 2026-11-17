@@ -1,0 +1,122 @@
+/* 개요 띠, 보이는 구간 표시, 이동과 확대 상자 */
+
+:root { --ov-h: 44px; }
+@media (max-height: 560px) { :root { --ov-h: 38px; } }
+
+/* 개요 띠가 있을 때 파형 영역은 그만큼 짧아진다 */
+.editor.has-overview > .wave-scroll { bottom: var(--ov-h); }
+.editor.has-overview:has(> .src-pane) > .overview { right: var(--src-w, 420px); }
+
+.overview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--ov-h);
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--divider);
+  background: var(--chrome);
+  z-index: 5;
+  user-select: none;
+}
+.ov-name {
+  flex: 0 0 var(--ov-name-w, 232px);
+  width: var(--ov-name-w, 232px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 10px;
+  border-right: 1px solid var(--divider);
+  min-width: 0;
+}
+.ov-title { font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); line-height: 1.25; }
+.ov-range {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.ov-track {
+  position: relative;
+  flex: 1 1 auto;
+  margin: 5px 12px 5px 8px;
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+.ov-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.ov-rect {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent-soft);
+  /* everything outside the rectangle is dimmed a little */
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 7%);
+  cursor: grab;
+}
+:root[data-theme='dark'] .ov-rect { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 28%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .ov-rect { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 28%); }
+}
+.ov-track.dragging-pan .ov-rect { cursor: grabbing; }
+.ov-track.on-edge, .ov-track.dragging-edge { cursor: ew-resize; }
+.ov-track.on-edge .ov-rect, .ov-track.dragging-edge .ov-rect { cursor: ew-resize; }
+.ov-grip {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity .12s;
+}
+.ov-grip.l { left: 2px; }
+.ov-grip.r { right: 2px; }
+.ov-track:hover .ov-grip, .ov-track.dragging-edge .ov-grip { opacity: .9; }
+
+/* 개요가 없을 때의 보이는 구간 표시 */
+.range-chip {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  z-index: 4;
+  padding: 3px 9px;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--control-surface-expanded, var(--paper));
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: .92;
+}
+.editor.has-overview > .range-chip { display: none; }
+
+/* 파형 영역: 가로로는 화면 폭만 그리는 svg 가 스크롤 상자 안에 붙어 있다 */
+.wave-svg { position: sticky; }
+.wave-scroll.pan-ready .wave-svg { cursor: grab !important; }
+.wave-scroll.panning, .wave-scroll.panning .wave-svg { cursor: grabbing !important; }
+.wave-scroll.zooming .wave-svg { cursor: zoom-in !important; }
+.zoom-band {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+/* 내보내기: 이미지가 너무 클 때의 알림 */
+.ex-info.warn { color: var(--danger); }

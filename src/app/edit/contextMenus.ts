@@ -56,6 +56,10 @@ export interface ZoomMenuCtx {
   onActual?: () => void
   onIn?: () => void
   onOut?: () => void
+  /** zoom to the selected range; omitted when nothing is selected */
+  onSelection?: () => void
+  onOverview?: () => void
+  overviewShown?: boolean
 }
 
 export function zoomMenuItems(z: ZoomMenuCtx): MenuEntry[] {
@@ -64,6 +68,8 @@ export function zoomMenuItems(z: ZoomMenuCtx): MenuEntry[] {
   if (z.onActual) items.push({ label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: z.onActual })
   if (z.onIn) items.push({ label: t('sc.zoomIn'), hint: 'Ctrl+=', onSelect: z.onIn })
   if (z.onOut) items.push({ label: t('sc.zoomOut'), hint: 'Ctrl+-', onSelect: z.onOut })
+  if (z.onSelection) items.push({ label: t('sc.zoomSelection'), onSelect: z.onSelection })
+  if (z.onOverview) items.push({ label: t('sc.overview'), hint: 'Ctrl+Shift+M', checked: z.overviewShown, onSelect: z.onOverview })
   return items
 }
 
