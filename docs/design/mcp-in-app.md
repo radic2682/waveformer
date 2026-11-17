@@ -1,0 +1,87 @@
+# Built-in MCP server (design contract)
+
+Waveformer runs an MCP server inside the desktop app, so an AI assistant can do everything a user can
+do in the app on the live documents, with no Node install and no extra process. The standalone Node
+server in `mcp/` stays for file-only use without the app.
+
+This follows the design IWAE ships (see `C:\Workspace\iwae\src-tauri\src\mcp\` and `src\app\mcp\`).
+
+## Shape
+
+- **Rust (`src-tauri/src/mcp/`)** owns the transport and protocol: Streamable HTTP, simple form
+  (JSON-RPC 2.0 over `POST /mcp`, JSON responses, no SSE), bound to `127.0.0.1` only.
+  It handles `initialize`, `ping`, `notifications/*`, `tools/list`, `tools/call`, `resources/list`,
+  `resources/read`, `prompts/list`, `prompts/get`. Protocol versions: 2025-06-18, 2025-03-26, 2024-11-05.
+- **Webview (`src/app/mcp/`)** owns every tool, resource and prompt. Rust has no tool table of its own:
+  the main window registers its catalogue at startup, and Rust serves `tools/list` from it.
+  This keeps one source of truth (TypeScript, reusing `src/core` and the logic in `mcp/ops.ts`).
+
+## Rust ⇄ webview bridge
+
+Commands (Rust, `#[tauri::command]`, main window only):
+
+| command | args | meaning |
+|---|---|---|
+| `mcp_register` | `{ catalogue: { tools: ToolDef[], resources: ResourceDef[], prompts: PromptDef[], instructions: string } }` | The webview announces what it serves. Called on startup and after HMR. Replaces the previous catalogue. |
+| `mcp_reply` | `{ requestId: string, ok: boolean, result?: unknown, error?: string }` | Answer to one request. |
+| `mcp_status` | — | `{ enabled, running, port, token, error?: string, clients: number }` |
+| `mcp_set_enabled` | `{ enabled: boolean }` | Start or stop the server; persisted. |
+| `mcp_set_port` | `{ port: number }` | 1024–65535; restarts if running; persisted. |
+| `mcp_regenerate_token` | — | New token, restarts so the old token dies at once; persisted. |
+| `mcp_allow_path` | `{ path: string }` | Adds one file to the fs scope (used before the webview opens/saves a path an AI named). |
+
+Event (Rust → main window): `mcp-request` with payload
+`{ requestId: string, kind: 'tool' | 'resource' | 'prompt', name: string, args: object }`.
+Rust waits for `mcp_reply` with a timeout (30 s default; the catalogue may give a per-tool
+`timeoutMs`, e.g. 120 s for VCD import). Unknown names fail fast with a clear error. Writes
+(tool `class: 'W'` or `'D'`) are serialized; reads (`'R'`) may run in parallel.
+
+Event (Rust → main window): `mcp-activity` `{ phase: 'begin' | 'end', name: string, class: string }`
+for the activity pill.
+
+`ToolDef = { name, title?, description, inputSchema (JSON Schema object), class: 'R'|'W'|'D'|'Ui', timeoutMs? }`.
+Tool results use MCP content: `{ content: [{type:'text',text}|{type:'image',data,mimeType}], isError?, structuredContent? }`.
+The webview returns this object as `result`; Rust passes it through.
+
+## Security (same as IWAE)
+
+- Off by default. Settings toggle "외부 AI 연결" / "Connect external AI".
+- Default port **47831** (IWAE uses 47821; both apps can run together). No auto-fallback; a busy
+  port is reported in settings.
+- Token: 32 random bytes as 64 hex, in the app config dir (`mcp.json`: `{enabled, port, token}`),
+  never in documents. Short or missing tokens are regenerated on load.
+- Request checks in this order: path `/mcp` (404) → `Host` is `127.0.0.1:<port>` or
+  `localhost:<port>` (403) → any `Origin` header other than absent is 403 → `Authorization: Bearer`
+  compared in constant time (401) → `POST` only (405) → body ≤ 1 MiB (413). Socket read timeout
+  15 s; never allocate from `Content-Length` before checking it; at most 32 requests in flight (503).
+- Bodies that are not valid UTF-8 are decoded as CP949 (PowerShell 5.1).
+- No CSP or capability widening: the server is native and the webview never fetches the port.
+- Limits: response ≤ 200 KB (truncate with a hint), 120 writes/min (rate limited with
+  `retry_after_s`), batch ≤ 500 ops.
+
+## Live documents
+
+- Tools act on the app's open tabs, not on files. Every tab has a stable `doc_id`; omitting it means
+  the active tab. File paths are only for `open_file`, `save`/`save_as`, export and VCD.
+- Every write tool is one undo step in that tab's history, labelled "AI: <tool>". `ai_changes` lists
+  recent AI changes; `ai_undo` reverts the latest AI changes the user has not edited since.
+- Deleting a whole tab with unsaved changes or overwriting a file needs `confirm: true`.
+- Visible: an activity pill ("AI is reading…" / "AI is editing <doc> (n changes)") that lingers 3 s
+  and opens the AI change list; `show` tools can select rows/cycles and scroll them into view.
+
+## Teaching
+
+`SERVER_INSTRUCTIONS` (< 2,500 chars), a `waveformer_guide` tool with topics, resources
+(`waveformer://guide/overview`, `…/wave-strings`, `…/workflow`, `waveformer://state`,
+`waveformer://doc/{doc_id}`), and prompts (draw from a protocol description, explain a diagram,
+VCD to diagram). Reuse and extend `mcp/guide.ts`.
+
+## Registering
+
+Settings shows, with copy buttons:
+- Claude Code: `claude mcp add --transport http waveformer http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <token>"`
+- A JSON snippet for clients configured by file (Claude Desktop via `mcp-remote`, Cursor `url`+`headers`).
+- `waveformer.exe --mcp` (stdio relay): reads JSON-RPC lines on stdin, forwards each to the running
+  app's endpoint with the stored token, writes responses to stdout; exits with a clear stderr message
+  if the server is off or the app is not running. For stdio-only clients. Must not start the GUI or
+  print anything else to stdout.
