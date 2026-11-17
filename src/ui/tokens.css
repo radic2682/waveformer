@@ -1,164 +1,251 @@
+/* Design tokens: the single source of color. Palette follows Ratatosk (IWAE "whale" lineage):
+   neutral grey surfaces, one blue accent, color reserved for meaning.
+   The dark values appear twice (explicit data-theme and system preference) and a test keeps the copies equal.
+   Lane colors in dark are lighter tints, never the light hexes. */
 :root {
   --grid: 8px;
-
-  --paper: #ffffff;
-  --ink: #1a1a1a;
-  --hairline: #eaeae7;
-  --divider: #dcdcd8;
-  --divider-strong: #c8c8c3;
-  --shadow-soft: rgba(26, 26, 26, 0.12);
-
-  --chrome: #f7f7f6;
-  --chrome-active: var(--paper);
-  --chrome-hover: #ececeb;
-  --workspace: #f1f2f3;
-
-  --text: var(--ink);
-  --text-dim: #646970;
-  --text-strong: #171a1f;
-  --text-muted: #58616b;
-  --accent: #2f6fb0;
-  --accent-fill: #2f6fb0;
-  --on-accent: #ffffff;
-  --selection: #79aee366;
-  --danger: #e81123;
-  --danger-text: #c50f1f;
-
-  --control-border-floating: rgb(177 186 197 / 88%);
-  --control-border-floating-hover: #8d99a8;
-  --control-surface-floating: rgb(252 252 251 / 91%);
-  --control-surface-expanded: rgb(252 252 251 / 96%);
-  --shadow-floating: rgb(18 24 33 / 10%);
   --control-size-floating: 34px;
-
-  --surface-app: var(--workspace);
-  --surface-pane: var(--paper);
-  --surface-elevated: var(--control-surface-expanded);
-  --text-primary: var(--text-strong);
-  --border-subtle: var(--divider);
-  --source-edge: #357fbd;
-  --highlight-yellow: rgb(255 226 94 / 46%);
-  --highlight-green: rgb(111 220 146 / 42%);
-  --highlight-blue: rgb(93 177 255 / 40%);
-  --highlight-pink: rgb(255 126 181 / 40%);
   --toolbar-height: 38px;
-  --radius-control: 6px;
-  --shadow-page: 0 1px 3px rgb(18 24 33 / 18%);
-
   --topbar-h: var(--toolbar-height);
   --tabbar-h: 36px;
   --bottom-bar-height: 42px;
+  --radius-control: 6px;
   --radius: 6px;
   --radius-lg: 10px;
   --row-h: 28px;
-}
 
-:root[data-theme='dark'] {
-  --paper: #1d2024;
-  --ink: #e7e9ec;
-  --hairline: #2d3238;
-  --divider: #3b424a;
-  --divider-strong: #525b66;
-  --shadow-soft: rgb(0 0 0 / 42%);
+  /* Surfaces: neutral greys */
+  --paper: #ffffff;
+  --workspace: #ececec;
+  --chrome: #f6f6f6;
+  --chrome-active: #ececec;
+  --chrome-hover: #e6e6e6;
+  --field: #ececed;
+  --field-hover: #e2e2e3;
+  --row-alt: #fafafa;
+  --row-hover: #f2f5f9;
 
-  --chrome: #24282d;
-  --chrome-active: #30353b;
-  --chrome-hover: #343a41;
-  --workspace: #171a1e;
+  /* Text */
+  --ink: #1f1f1f;
+  --text: var(--ink);
+  --text-strong: #111111;
+  --text-dim: #3f3f3f;
+  --text-muted: #5f5f5a;
+  --text-faint: #6f6f6f;
 
-  --text: #e7e9ec;
-  --text-dim: #9ca4ad;
-  --text-strong: #f5f6f7;
-  --text-muted: #b0b6bd;
-  --accent: #79addd;
-  --accent-fill: #3573b8;
+  /* Lines */
+  --hairline: #e1e1e1;
+  --divider: #d4d4d4;
+  --divider-strong: #b8b8b8;
+
+  /* Accent */
+  --accent: #1f7ae0;
+  --accent-hover: #1a69c2;
+  --accent-fill: #1a69c2;
   --on-accent: #ffffff;
-  --selection: #4a85bd66;
-  --danger: #ff6b76;
-  --danger-text: #ff6b76;
+  --accent-soft: rgb(31 122 224 / 12%);
+  --selection: rgb(111 189 255 / 25%);
 
-  --control-border-floating: rgb(102 113 125 / 90%);
-  --control-border-floating-hover: #8793a0;
-  --control-surface-floating: rgb(38 43 49 / 92%);
-  --control-surface-expanded: rgb(42 47 54 / 97%);
-  --shadow-floating: rgb(0 0 0 / 36%);
-  --source-edge: #78b6e8;
-  --shadow-page: 0 1px 4px rgb(0 0 0 / 58%);
-}
+  /* Status */
+  --success: #1f8a4c;
+  --danger: #d92d20;
+  --danger-hover: #bd2318;
+  --danger-soft: #fdecea;
+  --danger-text: var(--danger);
+  --warn: #b25400;
+  --warn-soft: #fff1e3;
+  --wc-close: #e81123;
+  --on-solid: #ffffff;
 
-/* ── Waveformer: 파형 색 ─────────────────────────────────────────── */
-:root {
-  --wave: #1f2328;
-  --clock: #1f7a6e;
-  --band: #f4f4f2;
-  --grid-line: #e9e9e5;
-  --grid-half: #efefec;
-  --hatch: #a3a9b1;
-  --arrow: #2f6fb0;
-  --arrow-sel: #d9480f;
-  --cell-hover: rgb(47 111 176 / 8%);
-  --cell-select: rgb(47 111 176 / 16%);
+  /* Floating surfaces */
+  --control-border-floating: rgb(190 190 190 / 92%);
+  --control-border-floating-hover: #9a9a9a;
+  --control-surface-floating: rgb(255 255 255 / 94%);
+  --control-surface-expanded: rgb(255 255 255 / 94%);
+  --shadow-floating: rgb(0 0 0 / 12%);
+  --shadow-soft: rgb(0 0 0 / 12%);
+  --shadow-page: 0 1px 3px rgb(18 24 33 / 6%);
+  --scrim: rgb(20 22 26 / 28%);
+
+  /* Lane palette */
+  --lane-blue: #2f7be6;
+  --lane-violet: #7a5cd6;
+  --lane-green: #1e9e69;
+  --lane-orange: #e07a24;
+  --lane-pink: #d6487f;
+  --lane-teal: #1293a8;
+  --lane-olive: #5f9a1e;
+  --lane-red: #cf4a3c;
+  --ochre: #9a6700;
+
+  /* Waveform */
+  --wave: #1f1f1f;
+  --clock: var(--lane-green);
+  --band: #f6f6f6;
+  --grid-line: #e8e8e8;
+  --grid-half: #efefef;
+  --hatch: #a8a8a8;
+  --arrow: var(--accent);
+  --arrow-sel: var(--lane-orange);
+  --cell-hover: rgb(31 122 224 / 8%);
+  --cell-select: rgb(31 122 224 / 16%);
+  --range-fill: rgb(31 122 224 / 14%);
+  --pick-row: rgb(31 122 224 / 14%);
+  --marker: var(--lane-violet);
+  --marker-ink: #ffffff;
+  --find-hit: rgb(242 204 96 / 45%);
+  --find-cur: rgb(242 180 40 / 70%);
+
+  /* VCD viewer: region and swatch colors (the canvas applies its own alpha) */
+  --vcd-hl-yellow: var(--ochre);
+  --vcd-hl-green: var(--lane-green);
+  --vcd-hl-blue: var(--lane-blue);
+  --vcd-hl-pink: var(--lane-pink);
+  --vcd-hl-orange: var(--lane-orange);
+  --vcd-hl-violet: var(--lane-violet);
+  --vcd-x: var(--lane-red);
+  --vcd-z: var(--warn);
+  --vcd-marker: var(--lane-orange);
 }
 
 :root[data-theme='dark'] {
-  --wave: #dfe3e8;
-  --clock: #5cc2b0;
-  --band: #24282d;
-  --grid-line: #2a2f35;
-  --grid-half: #252a2f;
-  --hatch: #5d6670;
-  --arrow: #79addd;
-  --arrow-sel: #ff9a5c;
-  --cell-hover: rgb(121 173 221 / 9%);
-  --cell-select: rgb(121 173 221 / 18%);
+
+  --paper: #393939;
+  --workspace: #232324;
+  --chrome: #2e2e2f;
+  --chrome-active: #454545;
+  --chrome-hover: #4a4a4a;
+  --field: #282829;
+  --field-hover: #303031;
+  --row-alt: #3d3d3d;
+  --row-hover: #424548;
+
+  --ink: #e1e1e1;
+  --text-strong: #f4f4f4;
+  --text-dim: #c8c8c8;
+  --text-muted: #b0b0b0;
+  --text-faint: #9c9c9c;
+
+  --hairline: #4c4c4c;
+  --divider: #4c4c4c;
+  --divider-strong: #626262;
+
+  --accent: #6fbdff;
+  --accent-hover: #8dcaff;
+  --accent-fill: #6fbdff;
+  --on-accent: #0c1118;
+  --accent-soft: rgb(111 189 255 / 16%);
+  --selection: rgb(76 143 208 / 34%);
+
+  --success: #5fc98b;
+  --danger: #ff6b76;
+  --danger-hover: #ff8790;
+  --danger-soft: rgb(255 107 118 / 14%);
+  --warn: #f29b52;
+  --warn-soft: rgb(242 155 82 / 14%);
+
+  --control-border-floating: rgb(98 98 98 / 92%);
+  --control-border-floating-hover: #7a7a7a;
+  --control-surface-floating: rgb(57 57 57 / 95%);
+  --control-surface-expanded: rgb(57 57 57 / 95%);
+  --shadow-floating: rgb(0 0 0 / 45%);
+  --shadow-soft: rgb(0 0 0 / 42%);
+  --shadow-page: 0 1px 3px rgb(0 0 0 / 30%);
+  --scrim: rgb(0 0 0 / 45%);
+
+  --lane-blue: #6aa6ff;
+  --lane-violet: #b48cff;
+  --lane-green: #4cc89a;
+  --lane-orange: #ffa95c;
+  --lane-pink: #ff7aa8;
+  --lane-teal: #56cfe1;
+  --lane-olive: #9bcf5a;
+  --lane-red: #f2776b;
+  --ochre: #f2cc60;
+
+  --wave: #e1e1e1;
+  --band: #3d3d3d;
+  --grid-line: #444444;
+  --grid-half: #404040;
+  --hatch: #7a7a7a;
+  --cell-hover: rgb(111 189 255 / 10%);
+  --cell-select: rgb(111 189 255 / 20%);
+  --range-fill: rgb(111 189 255 / 20%);
+  --pick-row: rgb(111 189 255 / 20%);
+  --marker-ink: #141414;
+  --find-hit: rgb(242 204 96 / 22%);
+  --find-cur: rgb(242 180 40 / 42%);
 }
 
-/* 시스템 설정을 따를 때(data-theme 없음) 어두운 값 */
+/* System preference (no data-theme attribute): same values as the block above */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --paper: #1d2024;
-    --ink: #e7e9ec;
-    --hairline: #2d3238;
-    --divider: #3b424a;
-    --divider-strong: #525b66;
-    --shadow-soft: rgb(0 0 0 / 42%);
-  
-    --chrome: #24282d;
-    --chrome-active: #30353b;
-    --chrome-hover: #343a41;
-    --workspace: #171a1e;
-  
-    --text: #e7e9ec;
-    --text-dim: #9ca4ad;
-    --text-strong: #f5f6f7;
-    --text-muted: #b0b6bd;
-    --accent: #79addd;
-    --accent-fill: #3573b8;
-    --on-accent: #ffffff;
-    --selection: #4a85bd66;
-    --danger: #ff6b76;
-    --danger-text: #ff6b76;
-  
-    --control-border-floating: rgb(102 113 125 / 90%);
-    --control-border-floating-hover: #8793a0;
-    --control-surface-floating: rgb(38 43 49 / 92%);
-    --control-surface-expanded: rgb(42 47 54 / 97%);
-    --shadow-floating: rgb(0 0 0 / 36%);
-    --source-edge: #78b6e8;
-    --shadow-page: 0 1px 4px rgb(0 0 0 / 58%);
-  }
 
-  :root:not([data-theme]) {
-    --wave: #dfe3e8;
-    --clock: #5cc2b0;
-    --band: #24282d;
-    --grid-line: #2a2f35;
-    --grid-half: #252a2f;
-    --hatch: #5d6670;
-    --arrow: #79addd;
-    --arrow-sel: #ff9a5c;
-    --cell-hover: rgb(121 173 221 / 9%);
-    --cell-select: rgb(121 173 221 / 18%);
+    --paper: #393939;
+    --workspace: #232324;
+    --chrome: #2e2e2f;
+    --chrome-active: #454545;
+    --chrome-hover: #4a4a4a;
+    --field: #282829;
+    --field-hover: #303031;
+    --row-alt: #3d3d3d;
+    --row-hover: #424548;
+
+    --ink: #e1e1e1;
+    --text-strong: #f4f4f4;
+    --text-dim: #c8c8c8;
+    --text-muted: #b0b0b0;
+    --text-faint: #9c9c9c;
+
+    --hairline: #4c4c4c;
+    --divider: #4c4c4c;
+    --divider-strong: #626262;
+
+    --accent: #6fbdff;
+    --accent-hover: #8dcaff;
+    --accent-fill: #6fbdff;
+    --on-accent: #0c1118;
+    --accent-soft: rgb(111 189 255 / 16%);
+    --selection: rgb(76 143 208 / 34%);
+
+    --success: #5fc98b;
+    --danger: #ff6b76;
+    --danger-hover: #ff8790;
+    --danger-soft: rgb(255 107 118 / 14%);
+    --warn: #f29b52;
+    --warn-soft: rgb(242 155 82 / 14%);
+
+    --control-border-floating: rgb(98 98 98 / 92%);
+    --control-border-floating-hover: #7a7a7a;
+    --control-surface-floating: rgb(57 57 57 / 95%);
+    --control-surface-expanded: rgb(57 57 57 / 95%);
+    --shadow-floating: rgb(0 0 0 / 45%);
+    --shadow-soft: rgb(0 0 0 / 42%);
+    --shadow-page: 0 1px 3px rgb(0 0 0 / 30%);
+    --scrim: rgb(0 0 0 / 45%);
+
+    --lane-blue: #6aa6ff;
+    --lane-violet: #b48cff;
+    --lane-green: #4cc89a;
+    --lane-orange: #ffa95c;
+    --lane-pink: #ff7aa8;
+    --lane-teal: #56cfe1;
+    --lane-olive: #9bcf5a;
+    --lane-red: #f2776b;
+    --ochre: #f2cc60;
+
+    --wave: #e1e1e1;
+    --band: #3d3d3d;
+    --grid-line: #444444;
+    --grid-half: #404040;
+    --hatch: #7a7a7a;
+    --cell-hover: rgb(111 189 255 / 10%);
+    --cell-select: rgb(111 189 255 / 20%);
+    --range-fill: rgb(111 189 255 / 20%);
+    --pick-row: rgb(111 189 255 / 20%);
+    --marker-ink: #141414;
+    --find-hit: rgb(242 204 96 / 22%);
+    --find-cur: rgb(242 180 40 / 42%);
   }
 }
 

@@ -3,6 +3,7 @@
  * 색은 Pal 로 받는다 — 화면은 CSS 변수, 내보내기는 실제 색값.
  */
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
+import { screenRowColor } from '../core/laneColor'
 import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { formatDelta, markerDelta, markerLabel } from '../core/markers'
@@ -57,19 +58,19 @@ export const SCREEN_PAL: Pal = {
 }
 
 export const EXPORT_PAL: Pal = {
-  band: '#f4f4f2',
-  grid: '#e4e4e0',
-  gridHalf: '#efefec',
-  text: '#1a1a1a',
-  textDim: '#84847e',
-  wave: '#1f2328',
-  clock: '#1f7a6e',
-  hatch: '#9aa0a8',
-  arrow: '#2f6fb0',
-  arrowSel: '#2f6fb0',
+  band: '#f6f6f6',
+  grid: '#e8e8e8',
+  gridHalf: '#efefef',
+  text: '#1f1f1f',
+  textDim: '#6f6f6f',
+  wave: '#1f1f1f',
+  clock: '#1e9e69',
+  hatch: '#a8a8a8',
+  arrow: '#1f7ae0',
+  arrowSel: '#e07a24',
   labelBg: '#ffffff',
-  divider: '#dcdcd8',
-  marker: '#6d4fcf',
+  divider: '#d4d4d4',
+  marker: '#7a5cd6',
   markerInk: '#ffffff',
 }
 
@@ -146,7 +147,7 @@ export function WaveBody({
         const top = it.y + WAVE_PAD
         const bottom = it.y + it.h - WAVE_PAD
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top + 1} bottom={bottom - 1} pal={pal} />
-        const color = it.row.color ?? pal.wave
+        const color = screenRowColor(it.row.color) ?? pal.wave
         const values = rowValues(it.row, band.slots)
         if (it.row.kind === 'bit') {
           const shape = bitShape(values, band.slotW, top, bottom, layout.edgeStyle)

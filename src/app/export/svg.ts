@@ -9,6 +9,7 @@
  *  - 문서·어둡게 스타일: 이름 열을 글자 폭에 맞춰 줄이고 행 높이 36 으로 촘촘하게 둔다. 문서에 넣거나
  *    슬라이드에 얹을 때 빈 공간이 없는 쪽이 낫기 때문이다.
  */
+import { exportRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { displayBusValue } from '../../core/busvalue'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
@@ -332,12 +333,13 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         waves.push(`<g>${g}</g>`)
       } else {
         const row = d.rows[r.idx]!
-        const color = row.color ?? pal.wave
+        const rowColor = exportRowColor(row.color, o.style === 'dark')
+        const color = rowColor ?? pal.wave
         if (o.names) {
           const suffixW = row.kind === 'bus' ? measure(` [${row.width - 1}:0]`, fDim) : 0
           const suffix = row.kind === 'bus' ? `<tspan font-size="10.5" fill="${pal.inkDim}">${esc(` [${row.width - 1}:0]`)}</tspan>` : ''
           texts.push(
-            `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${row.color ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
+            `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="12.5" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
           )
         }
         const values = rowValues(row, band.slots)

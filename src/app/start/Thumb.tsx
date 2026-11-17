@@ -1,3 +1,4 @@
+import { screenRowColor } from '../../core/laneColor'
 import { type WaveDoc, hasClock, rowValues, slotCount } from '../../core/model'
 
 const W = 200
@@ -34,7 +35,7 @@ export function Thumb({ doc }: { doc: WaveDoc }) {
         const top = ri * rowH + pad
         const bot = (ri + 1) * rowH - pad
         const mid = (top + bot) / 2
-        const stroke = lane.clock ? 'var(--clock)' : (lane.color ?? 'var(--wave)')
+        const stroke = lane.clock ? 'var(--clock)' : (screenRowColor(lane.color) ?? 'var(--wave)')
         if (lane.kind === 'bit') {
           let d = ''
           let prev: string | null = null

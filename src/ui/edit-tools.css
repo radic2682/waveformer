@@ -1,22 +1,7 @@
 /* 편집 도구: 패턴 채우기, 여러 행 선택, 이름 열 너비, 찾기, WaveJSON 소스 창 */
 
 :root {
-  --find-hit: rgb(255 226 94 / 38%);
-  --find-cur: rgb(255 200 40 / 62%);
-  --pick-row: rgb(47 111 176 / 14%);
   --src-mono: 'Cascadia Mono', Consolas, monospace;
-}
-:root[data-theme='dark'] {
-  --find-hit: rgb(255 214 70 / 20%);
-  --find-cur: rgb(255 200 40 / 40%);
-  --pick-row: rgb(121 173 221 / 20%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --find-hit: rgb(255 214 70 / 20%);
-    --find-cur: rgb(255 200 40 / 40%);
-    --pick-row: rgb(121 173 221 / 20%);
-  }
 }
 
 /* ── 파형 영역 위에 뜨는 줄(찾기는 위, 여러 행 도구는 아래) ───────── */

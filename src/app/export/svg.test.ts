@@ -131,7 +131,7 @@ describe('buildExportSvg', () => {
       const svg = buildExportSvg(withDim, { ...DEFAULT_OPTIONS, format: 'svg', style: 'dark' }, ctx).svg
       const label = svg.indexOf('tSU')
       expect(svg.lastIndexOf('<rect ', label)).toBeGreaterThan(svg.lastIndexOf('<polygon '))
-      expect(svg.slice(svg.lastIndexOf('<rect ', label), label)).toContain('fill="#14181d"')
+      expect(svg.slice(svg.lastIndexOf('<rect ', label), label)).toContain('fill="#393939"')
     })
     it('breaks a marker line where it would cross bus value text', () => {
       const doc = demo()

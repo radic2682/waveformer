@@ -52,6 +52,7 @@ import {
   rowIndexAtY,
   rowSpanY,
 } from '../core/geometry'
+import { screenRowColor } from '../core/laneColor'
 import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick } from './export/selectionBridge'
@@ -80,7 +81,7 @@ export const ZOOM_MIN = 10
 export const ZOOM_MAX = 240
 
 /** 두 테마 모두에서 읽히는 중간 밝기 색 */
-export const ROW_COLORS = ['#3b82c4', '#14949a', '#3a9a5f', '#c27a12', '#d0507f', '#7c62d6', '#d14b3c', '#7a8794']
+export const ROW_COLORS = ['#2f7be6', '#1293a8', '#1e9e69', '#e07a24', '#d6487f', '#7a5cd6', '#cf4a3c', '#757575']
 
 export const RIGHT_PAD = 12
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
@@ -1079,7 +1080,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                   type="button"
                   className="nm-color"
                   title={tr('row.colorTip')}
-                  style={{ background: row.color ?? 'var(--wave)' }}
+                  style={{ background: screenRowColor(row.color) ?? 'var(--wave)' }}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setPop({ kind: 'color', rowId: row.id, x: r.left, y: r.bottom + 4 })
@@ -1386,7 +1387,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             <span>{tr('color.custom')}</span>
             <input
               type="color"
-              value={popRow.color ?? '#3b82c4'}
+              value={popRow.color ?? '#2f7be6'}
               onChange={(e) => apply((d) => updateRow(d, popRow.id, { color: e.target.value }))}
             />
           </label>

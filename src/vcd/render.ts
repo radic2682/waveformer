@@ -37,20 +37,20 @@ export function readPalette(el: Element): Palette {
   const cs = getComputedStyle(el)
   const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback
   const highlight = {} as Record<HighlightKey, string>
-  for (const k of HIGHLIGHT_KEYS) highlight[k] = v(`--vcd-hl-${k}`, '#ffe25e')
+  for (const k of HIGHLIGHT_KEYS) highlight[k] = v(`--vcd-hl-${k}`, '#9a6700')
   return {
     paper: v('--paper', '#fff'),
-    wave: v('--wave', '#1f2328'),
-    grid: v('--grid-line', '#e9e9e5'),
-    gridMajor: v('--divider', '#dcdcd8'),
-    hairline: v('--hairline', '#eaeae7'),
-    text: v('--text-strong', '#171a1f'),
-    textDim: v('--text-dim', '#6b6f76'),
-    accent: v('--accent', '#2f6fb0'),
-    x: v('--vcd-x', '#d64545'),
-    z: v('--vcd-z', '#c78a1b'),
-    chrome: v('--chrome', '#f7f7f6'),
-    marker: v('--vcd-marker', '#d9480f'),
+    wave: v('--wave', '#1f1f1f'),
+    grid: v('--grid-line', '#e8e8e8'),
+    gridMajor: v('--divider', '#d4d4d4'),
+    hairline: v('--hairline', '#e1e1e1'),
+    text: v('--text-strong', '#111111'),
+    textDim: v('--text-dim', '#3f3f3f'),
+    accent: v('--accent', '#1f7ae0'),
+    x: v('--vcd-x', '#cf4a3c'),
+    z: v('--vcd-z', '#b25400'),
+    chrome: v('--chrome', '#f6f6f6'),
+    marker: v('--vcd-marker', '#e07a24'),
     highlight,
   }
 }
