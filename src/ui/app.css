@@ -149,6 +149,7 @@ img { -webkit-user-drag: none; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
   height: 26px;
   padding: 0 10px;
   border: 0;
