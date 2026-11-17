@@ -21,12 +21,21 @@ tauri = { version = "2.11.3", features = [] }
 # Open/save dialogs. A chosen path is added to the fs scope automatically.
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+# Built-in MCP server: plain HTTP on 127.0.0.1 only (vendored with hardening, see vendor/tiny_http/PATCHES.md).
+tiny_http = "0.12"
+# 32 random bytes for the MCP bearer token.
+getrandom = "0.4"
+# PowerShell 5.1 sends request bodies in CP949; decode them when they are not UTF-8.
+encoding_rs = "0.8"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
+
+[patch.crates-io]
+tiny_http = { path = "vendor/tiny_http" }
 
 [profile.release]
 lto = "fat"
