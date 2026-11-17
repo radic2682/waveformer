@@ -9,6 +9,7 @@ export function InlineText({
   placeholder = '',
   editing: editingProp,
   onEditingChange,
+  onEnter,
   title,
 }: {
   value: string
@@ -18,6 +19,8 @@ export function InlineText({
   /** 밖에서 편집을 시작시킬 때(새 행을 만든 직후 등) */
   editing?: boolean
   onEditingChange?: (editing: boolean) => void
+  /** Called after Enter committed the text (not after Esc or a click elsewhere). */
+  onEnter?: () => void
   title?: string
 }) {
   const t = useT()
@@ -25,6 +28,7 @@ export function InlineText({
   const [draft, setDraft] = useState(value)
   const input = useRef<HTMLInputElement>(null)
   const cancelled = useRef(false)
+  const entered = useRef(false)
 
   useEffect(() => {
     if (editingProp) start()
@@ -50,7 +54,9 @@ export function InlineText({
     if (!cancelled.current) {
       const v = draft.trim()
       if (v !== value) onCommit(v)
+      if (entered.current) onEnter?.()
     }
+    entered.current = false
   }
 
   if (editing) {
@@ -65,7 +71,10 @@ export function InlineText({
         onBlur={finish}
         onKeyDown={(e) => {
           e.stopPropagation()
-          if (e.key === 'Enter') input.current?.blur()
+          if (e.key === 'Enter') {
+            entered.current = true
+            input.current?.blur()
+          }
           if (e.key === 'Escape') {
             cancelled.current = true
             input.current?.blur()

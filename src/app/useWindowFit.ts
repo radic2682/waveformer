@@ -14,7 +14,7 @@ const SETTLE_MS = 700
 /** VCD 보기 화면이 열려 있을 때 창이 키울 만한 높이 */
 const VIEWER_HEIGHT = 720
 
-export function useWindowFit(contentHeight: number, viewerOpen = false) {
+export function useWindowFit(contentHeight: number, viewerOpen = false, formatBarShown = true) {
   const beforeViewer = useRef<number | null>(null)
   const userHeight = useRef<number | null>(null)
   const quietUntil = useRef(Date.now() + 1500) // 창이 처음 뜰 때의 resize 는 사용자 조작이 아니다
@@ -70,5 +70,6 @@ export function useWindowFit(contentHeight: number, viewerOpen = false) {
       void setWindowInnerHeight(target)
     })
     return () => cancelAnimationFrame(raf)
-  }, [contentHeight, viewerOpen])
+    // The format bar's height is part of the chrome that is measured above, so refit when it shows or hides.
+  }, [contentHeight, viewerOpen, formatBarShown])
 }

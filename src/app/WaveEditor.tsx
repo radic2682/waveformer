@@ -74,6 +74,9 @@ import { useViewNav } from './useViewNav'
 import { Overview, RangeChip } from './Overview'
 import { ZOOM_CEIL, ZOOM_FLOOR, visibleCycleLabels } from '../core/viewport'
 import { InlineText } from './InlineText'
+import type { EditorCommands } from './edit/editorCommands'
+import { deriveSelectionInfo } from './edit/selectionAdapter'
+import type { SelectionInfo } from './edit/selectionInfo'
 import { Floating, Menu, type MenuItem } from './Floating'
 import { isEditableTarget } from './contextBlock'
 import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
@@ -101,7 +104,7 @@ export const ROW_COLORS = ['#2f7be6', '#1293a8', '#1e9e69', '#e07a24', '#d6487f'
 
 export const RIGHT_PAD = 12
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
-export const CONTENT_PAD = 48
+export const CONTENT_PAD = 68
 const SNAP = 12
 const EMPTY_PICK: RowPick = { ids: [], anchor: null }
 
@@ -123,6 +126,10 @@ interface Props {
   /** show the overview strip under the waves */
   overview?: boolean
   onToggleOverview?: () => void
+  /** Reports the selection (SelectionInfo contract) whenever it changes. */
+  onSelectionInfo?: (info: SelectionInfo) => void
+  /** Filled with the commands the format bar can call. */
+  commandsRef?: { current: EditorCommands | null }
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -147,7 +154,7 @@ interface Cell {
 
 export { freqLabel }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef }: Props) {
   const tr = useT()
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
@@ -216,6 +223,36 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const svgW = layout.width + RIGHT_PAD
   /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
   const bulkPad = rowPick.ids.length > 1 ? 56 : 0
+  /** 마지막 행 아래: 행 추가 칩과 도메인 추가 단추 자리. 이름 열이 좁으면 칩이 두 줄이 된다. */
+  const endPad = NAME_W < 200 ? CONTENT_PAD + 26 : CONTENT_PAD
+
+  // 선택이 바뀔 때마다 서식 막대에 알린다. (편집 담당이 진짜 SelectionInfo 를 보내면 이 어댑터는 없어진다)
+  const infoRef = useRef(onSelectionInfo)
+  infoRef.current = onSelectionInfo
+  useEffect(() => {
+    infoRef.current?.(deriveSelectionInfo(doc, { sel, rowIds: rowPick.ids, arrowId: selectedArrow, dimId: selDim }))
+  }, [doc, sel, rowPick, selectedArrow, selDim])
+  const selRef = useRef(sel)
+  selRef.current = sel
+  useEffect(() => {
+    if (!commandsRef) return
+    const cmds: EditorCommands = { openPattern: (at) => selRef.current && setPattern({ sel: selRef.current, x: at.x, y: at.y }) }
+    commandsRef.current = cmds
+    return () => {
+      if (commandsRef.current === cmds) commandsRef.current = null
+    }
+  }, [commandsRef])
+
+  /** 이름 열의 "+ 신호/버스/텍스트/클럭" 칩: 고른 행 바로 아래에, 고른 행이 없으면 도메인 맨 끝에 넣는다. */
+  function addRowAfterSelection(preset: RowPreset) {
+    const lastPick = rowPick.ids[rowPick.ids.length - 1]
+    const found = lastPick ? findRow(doc, lastPick) : null
+    if (found) return insertAt(found.domain.id, found.index + 1, preset)
+    const selDomain = sel ? doc.domains.find((d) => d.id === sel.domainId) : undefined
+    if (selDomain && sel) return insertAt(selDomain.id, Math.min(sel.r1 + 1, selDomain.rows.length), preset)
+    const last = doc.domains[doc.domains.length - 1]
+    if (last) insertAt(last.id, last.rows.length, preset)
+  }
 
   const setClip = (c: Clip) => {
     sharedClip = c
@@ -1336,12 +1373,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
       </div>
-      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + CONTENT_PAD + bulkPad }}>
+      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
         <div
           className={`name-col${find.open && find.filter ? ' find-filter' : ''}`}
           ref={nameColRef}
-          style={{ height: layout.height + CONTENT_PAD + bulkPad, width: NAME_W, flexBasis: NAME_W }}
+          style={{ height: layout.height + endPad + bulkPad, width: NAME_W, flexBasis: NAME_W }}
         >
           {layout.items.map((it) => {
             if (it.kind === 'header') {
@@ -1450,6 +1487,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   editing={editName === row.id}
                   onEditingChange={(v) => !v && setEditName(null)}
                   onCommit={(v) => apply((d) => updateRow(d, row.id, { name: v }))}
+                  onEnter={() => {
+                    // 마지막 행에서 Enter 를 치면 같은 종류의 행을 이어서 추가한다
+                    if (it.index === it.domain.rows.length - 1) insertAt(it.domain.id, it.index + 1, row.kind, row.group ?? null)
+                  }}
                 />
                 <button
                   type="button"
@@ -1537,7 +1578,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {insertHover && <div className="ins-line-name" style={{ top: insertHover.y - 1 }} />}
           {drag && <div className="ins-line-name" style={{ top: drag.y - 1 }} />}
 
-          <button type="button" className="add-domain" style={{ top: layout.height + 11 }} onClick={() => apply(addDomain)}>
+          <div className="add-chips" role="group" style={{ top: layout.height + 8 }}>
+            {(
+              [
+                ['bit', 'domain.addSignalTip', 'bulk.signal'],
+                ['bus', 'domain.addBusTip', 'bulk.bus'],
+                ['text', 'add.textTip', 'bulk.text'],
+                ['clock', 'domain.addClockTip', 'domain.clockBtn'],
+              ] as const
+            ).map(([preset, tip, label]) => (
+              <button key={preset} type="button" className="add-chip" title={tr(tip)} onClick={() => addRowAfterSelection(preset)}>
+                <Plus size={10} weight="bold" /> {tr(label)}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="add-domain" style={{ top: layout.height + endPad - 27 }} onClick={() => apply(addDomain)}>
             <Plus size={12} weight="bold" /> {tr('domain.add')}
           </button>
           <NameSplitter

@@ -1,12 +1,11 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Pulse } from '@phosphor-icons/react'
+import { ArrowsHorizontal, PaintBrush, PencilSimpleLine } from '@phosphor-icons/react'
 import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
   CaretDown,
-  ClockCounterClockwise,
   Copy,
   DotsThree,
   FilePlus,
@@ -19,12 +18,10 @@ import {
   LineSegment,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
-  Minus,
   PictureInPicture,
-  Plus,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, docWeight, nameWidthOf, MAX_CYCLES, MIN_CYCLES, addDomain, deleteArrow, setCycles } from '../core/model'
+import { type Grain, type WaveDoc, docWeight, nameWidthOf, deleteArrow } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -60,6 +57,9 @@ import type { UpdateCheckState } from './shell/UpdateSettings'
 import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
+import { FormatBar } from './edit/FormatBar'
+import type { EditorCommands } from './edit/editorCommands'
+import type { EditorTool, SelectionInfo } from './edit/selectionInfo'
 import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
@@ -78,6 +78,14 @@ import { AiActivityPill } from './mcp/AiActivityPill'
 
 
 const DEFAULT_ZOOM = 48
+
+const TOOL_BUTTONS: { tool: EditorTool; label: 'tool.select' | 'tool.draw' | 'tool.link' | 'tool.painter' | 'tool.feedback'; tip: 'tb.selectTip' | 'tb.drawTip' | 'tb.linkTip' | 'tb.painterTip' | 'tb.feedbackTip'; icon: React.ReactNode }[] = [
+  { tool: 'select', label: 'tool.select', tip: 'tb.selectTip', icon: <SelectionIcon size={16} /> },
+  { tool: 'draw', label: 'tool.draw', tip: 'tb.drawTip', icon: <Hand size={16} /> },
+  { tool: 'link', label: 'tool.link', tip: 'tb.linkTip', icon: <LineSegment size={16} /> },
+  { tool: 'painter', label: 'tool.painter', tip: 'tb.painterTip', icon: <PaintBrush size={16} /> },
+  { tool: 'feedback', label: 'tool.feedback', tip: 'tb.feedbackTip', icon: <PencilSimpleLine size={16} /> },
+]
 
 /** 예제나 가져온 문서를 처음 열 때의 zoom. 창 폭에 맞추되 너무 작거나 커지지 않게 한다. */
 function autoFitZoom(doc: WaveDoc): number {
@@ -122,7 +130,20 @@ export function App() {
   const tabsRef = useRef(tabsState)
   const [startOpen, setStartOpen] = useState(false)
   const [draftAt, setDraftAt] = useState<number | null>(null)
-  const [tool, setTool] = useState<Tool>('hand')
+  const [editorTool, setEditorTool] = useState<EditorTool>('draw')
+  // WaveEditor still knows three tools until the editor work takes EditorTool directly
+  const tool: Tool = editorTool === 'draw' ? 'hand' : editorTool === 'link' ? 'point' : 'select'
+  const commandsRef = useRef<EditorCommands | null>(null)
+  const [selInfo, setSelInfo] = useState<SelectionInfo>({ kind: 'none', domainId: null })
+  const [pinNone, setPinNone] = useState(false)
+  const onSelectionInfo = useCallback((info: SelectionInfo) => {
+    setPinNone(false)
+    setSelInfo(info)
+  }, [])
+  const pickTool = useCallback((next: EditorTool, opts?: { sticky?: boolean }) => {
+    setEditorTool(next)
+    commandsRef.current?.setTool?.(next, opts)
+  }, [])
   const [grain, setGrain] = useState<Grain>('full')
   const [edgeStyle, setEdgeStyleState] = useState<EdgeStyle>(loadEdgeStyle)
   const setEdgeStyle = (s: EdgeStyle) => {
@@ -137,6 +158,7 @@ export function App() {
   const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null)
   const [recentMenu, setRecentMenu] = useState<{ x: number; y: number } | null>(null)
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  const [saveMenu, setSaveMenu] = useState<{ x: number; y: number } | null>(null)
   const [recent, setRecent] = useState<RecentFile[]>(loadRecent)
   const [dlg, setDlg] = useState<Dlg>(null)
   const dlgRef = useRef<Dlg>(null)
@@ -179,7 +201,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight, vcd !== null)
+  useWindowFit(contentHeight, vcd !== null, editorTool !== 'feedback')
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -746,9 +768,11 @@ export function App() {
         e.preventDefault()
         return
       }
-      if (k === 'h' || k === 'v') setTool('hand')
-      else if (k === 'p' || k === 'a') setTool('point')
-      else if (k === 's') setTool('select')
+      if (k === 'v') pickTool('select')
+      else if (k === 'b') pickTool('draw')
+      else if (k === 'l') pickTool('link')
+      else if (k === 'p') pickTool('painter')
+      else if (k === 'f') pickTool('feedback')
       else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow) {
@@ -761,7 +785,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, selectedArrow])
+  }, [history, selectedArrow, pickTool])
 
   // Shift·Alt 를 누르고 있는지 — 상태 표시줄 도움말이 따라 바뀐다
   useEffect(() => {
@@ -879,26 +903,35 @@ export function App() {
         <>
       <div className="toolbar" ref={toolbarRef}>
         <div className="tb-group">
-          <button type="button" className="tb-btn" title={t('tb.newTip')} aria-label={t('tb.new')}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              setNewMenu({ x: r.left, y: r.bottom + 4 })
-            }}
-          >
+          <button type="button" className="tb-btn" title={t('tb.newTip')} aria-label={t('tb.new')} onClick={() => void newDoc()}>
             <FilePlus size={17} />
           </button>
-          <button type="button" className="tb-btn" title={t('tb.openTip')} aria-label={t('tb.open')} onClick={() => void openDoc()}>
-            <FolderOpen size={17} />
-          </button>
-          <button type="button" className="tb-btn" title={t('tb.vcdTip')} aria-label={t('tb.vcd')} onClick={() => void pickVcd().then((s) => s && setVcd(s))}>
-            <Pulse size={17} />
-          </button>
-          <button type="button" className="tb-btn" title={t('tb.recent')} aria-label={t('tb.recent')} onClick={openRecentMenu}>
-            <ClockCounterClockwise size={17} />
-          </button>
-          <button type="button" className="tb-btn" title={t('tb.saveTip')} aria-label={t('tb.save')} onClick={() => void saveDoc(false)}>
-            <FloppyDisk size={17} />
-          </button>
+          <span className="tb-split">
+            <button type="button" className="tb-btn" title={t('tb.openTip')} aria-label={t('tb.open')} onClick={() => void openDoc()}>
+              <FolderOpen size={17} />
+            </button>
+            <button type="button" className="tb-btn caret" title={t('tb.openMore')} aria-label={t('tb.openMore')} aria-haspopup="menu" onClick={openRecentMenu}>
+              <CaretDown size={10} weight="bold" />
+            </button>
+          </span>
+          <span className="tb-split">
+            <button type="button" className="tb-btn" title={t('tb.saveTip')} aria-label={t('tb.save')} onClick={() => void saveDoc(false)}>
+              <FloppyDisk size={17} />
+            </button>
+            <button
+              type="button"
+              className="tb-btn caret"
+              title={t('tb.saveMore')}
+              aria-label={t('tb.saveMore')}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setSaveMenu({ x: r.left, y: r.bottom + 4 })
+              }}
+            >
+              <CaretDown size={10} weight="bold" />
+            </button>
+          </span>
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
@@ -910,17 +943,23 @@ export function App() {
           </button>
         </div>
         <div className="tb-sep" />
-        <div className="seg" role="group" aria-label={t('tb.tools')}>
-          <button type="button" className={tool === 'hand' ? 'on' : ''} aria-pressed={tool === 'hand'} title={t('tb.drawTip')} onClick={() => setTool('hand')}>
-            <Hand size={16} /> {t('tool.draw')}
-          </button>
-          <button type="button" className={tool === 'point' ? 'on' : ''} aria-pressed={tool === 'point'} title={t('tb.linkTip')} onClick={() => setTool('point')}>
-            <LineSegment size={16} /> {t('tool.link')}
-          </button>
-          <button type="button" className={tool === 'select' ? 'on' : ''} aria-pressed={tool === 'select'} title={t('tb.selectTip')} onClick={() => setTool('select')}>
-            <SelectionIcon size={16} /> {t('tool.select')}
-          </button>
+        <div className={`seg tools${huge ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
+          {TOOL_BUTTONS.map((b) => (
+            <button
+              key={b.tool}
+              type="button"
+              className={editorTool === b.tool ? 'on' : ''}
+              aria-pressed={editorTool === b.tool}
+              aria-label={t(b.label)}
+              title={t(b.tip)}
+              onClick={() => pickTool(b.tool)}
+              onDoubleClick={b.tool === 'painter' ? () => pickTool('painter', { sticky: true }) : undefined}
+            >
+              {b.icon} {!huge && t(b.label)}
+            </button>
+          ))}
         </div>
+        <div className="tb-sep" />
         <div className="seg" role="group" aria-label={t('tb.step')}>
           <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title={t('tb.stepFullTip')} onClick={() => setGrain('full')}>
             1T
@@ -951,17 +990,6 @@ export function App() {
             </button>
           </div>
         )}
-        {!huge && <div className="tb-sep" />}
-        {!huge && <div className="tb-group stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
-          <span className="tb-label">{t('tb.cycles')}</span>
-          <button type="button" className="tb-btn sm" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={doc.cycles <= MIN_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles - 1))}>
-            <Minus size={13} />
-          </button>
-          <CycleInput value={doc.cycles} onCommit={(n) => history.apply((d) => setCycles(d, n))} />
-          <button type="button" className="tb-btn sm" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={doc.cycles >= MAX_CYCLES} onClick={() => history.apply((d) => setCycles(d, d.cycles + 1))}>
-            <Plus size={13} />
-          </button>
-        </div>}
         {!tiny && (
           <>
             <div className="tb-sep" />
@@ -969,29 +997,29 @@ export function App() {
               <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => zoomBy(1 / 1.2)}>
                 <MagnifyingGlassMinus size={17} />
               </button>
-              <button type="button" className="tb-zoom" title={t('tb.zoomResetTip')} onClick={fitZoom}>
+              <button type="button" className="tb-zoom" title={t('tb.zoomActualTip')} onClick={zoomActual}>
                 {zoomPct}
               </button>
               <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => zoomBy(1.2)}>
                 <MagnifyingGlassPlus size={17} />
               </button>
+              <button type="button" className="tb-btn" title={t('tb.fitTip')} aria-label={t('tb.fit')} onClick={fitZoom}>
+                <ArrowsHorizontal size={17} />
+              </button>
               <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
                 <PictureInPicture size={17} />
               </button>
             </div>
-            <div className="tb-sep" />
-            <button type="button" className="tb-text" title={t('tb.addDomainTip')} onClick={() => history.apply(addDomain)}>
-              <Plus size={14} weight="bold" /> {t('tb.addDomain')}
-            </button>
           </>
         )}
         <div className="tb-fill" />
-        {narrow && (
+        {compact && (
           <button
             type="button"
             className="tb-btn"
             title={t('tb.more')}
             aria-label={t('tb.more')}
+            aria-haspopup="menu"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect()
               setMoreMenu({ x: r.right - 200, y: r.bottom + 4 })
@@ -1042,6 +1070,10 @@ export function App() {
         </button>
       </div>
 
+      {editorTool !== 'feedback' && (
+        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={history.apply} commands={commandsRef.current} />
+      )}
+
       <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         <WaveEditor
           key={tabsState.activeId ?? 'none'}
@@ -1060,13 +1092,15 @@ export function App() {
           onSelectArrow={setSelectedArrow}
           overview={ovShown}
           onToggleOverview={toggleOverview}
+          onSelectionInfo={onSelectionInfo}
+          commandsRef={commandsRef}
         />
         {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
 
       <StatusBar
         tool={tool}
-        onToggleTool={() => setTool((t) => (t === 'hand' ? 'point' : 'hand'))}
+        onToggleTool={() => pickTool(editorTool === 'draw' ? 'link' : 'draw')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
@@ -1074,13 +1108,17 @@ export function App() {
         onToggleGrain={() => setGrain((g) => (g === 'full' ? 'half' : 'full'))}
         cycles={doc.cycles}
         onCycles={() => {
-          const input = document.querySelector<HTMLInputElement>('.tb-num')
-          input?.focus()
-          input?.select()
+          // The cycles field lives in the format bar's "nothing selected" mode
+          setPinNone(true)
+          requestAnimationFrame(() => {
+            const input = document.querySelector<HTMLInputElement>('.fb-cycles')
+            input?.focus()
+            input?.select()
+          })
         }}
         domains={doc.domains.length}
         arrows={doc.arrows.length}
-        onArrows={() => setTool('point')}
+        onArrows={() => pickTool('link')}
         markers={markerSummary(doc)}
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}
@@ -1121,8 +1159,11 @@ export function App() {
           x={recentMenu.x}
           y={recentMenu.y}
           onClose={() => setRecentMenu(null)}
-          items={
-            recent.length
+          items={[
+            { label: t('tb.vcd'), onSelect: () => void pickVcd().then((x) => x && setVcd(x)) },
+            'sep' as const,
+            { label: t('tb.recentHead'), disabled: true, onSelect: () => undefined },
+            ...(recent.length
               ? [
                   ...recent.map((r) => ({
                     label: r.name,
@@ -1132,8 +1173,19 @@ export function App() {
                   'sep' as const,
                   { label: t('start.clear'), onSelect: () => setRecent(clearRecent()) },
                 ]
-            : [{ label: t('menu.noRecent'), disabled: true, onSelect: () => undefined }]
-          }
+              : [{ label: t('menu.noRecent'), disabled: true, onSelect: () => undefined }]),
+          ]}
+        />
+      )}
+      {saveMenu && (
+        <Menu
+          x={saveMenu.x}
+          y={saveMenu.y}
+          onClose={() => setSaveMenu(null)}
+          items={[
+            { label: t('tb.save'), hint: 'Ctrl+S', onSelect: () => void saveDoc(false) },
+            { label: t('tb.saveAs'), hint: 'Ctrl+Shift+S', onSelect: () => void saveDoc(true) },
+          ]}
         />
       )}
       {moreMenu && (
@@ -1157,8 +1209,6 @@ export function App() {
                   { label: t('sc.actualSize'), hint: 'Ctrl+1', onSelect: zoomActual },
                   { label: t('sc.zoomSelection'), hint: 'Ctrl+Shift+0', onSelect: zoomSelection },
                   { label: t('sc.overview'), hint: 'Ctrl+Shift+M', checked: ovShown, onSelect: toggleOverview },
-                  'sep' as const,
-                  { label: t('menu.addDomain'), onSelect: () => history.apply(addDomain) },
                 ]
               : []),
             ...(compact ? [{ label: t('sc.copyImage'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() }] : []),
@@ -1232,30 +1282,4 @@ export function App() {
 function parentName(path: string): string {
   const parts = path.split(/[\\/]/)
   return parts.length > 1 ? (parts[parts.length - 2] ?? '') : ''
-}
-
-function CycleInput({ value, onCommit }: { value: number; onCommit: (n: number) => void }) {
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
-  const commit = () => {
-    const n = Math.round(Number(draft))
-    if (Number.isFinite(n) && n >= MIN_CYCLES && n <= MAX_CYCLES) onCommit(n)
-    else setDraft(String(value))
-  }
-  return (
-    <input
-      className="tb-num"
-      value={draft}
-      inputMode="numeric"
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          setDraft(String(value))
-          ;(e.target as HTMLInputElement).blur()
-        }
-      }}
-    />
-  )
 }
