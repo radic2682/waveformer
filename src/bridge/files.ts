@@ -122,3 +122,25 @@ export async function readWaveFile(path: string): Promise<FileRef & { text: stri
 export async function readDroppedFile(file: File): Promise<FileRef & { text: string }> {
   return { path: null, name: file.name, text: await file.text() }
 }
+
+/* ── used by the built-in MCP server: plain path access, no dialogs ── */
+
+export async function pathExists(path: string): Promise<boolean> {
+  const { exists } = await import('@tauri-apps/plugin-fs')
+  return exists(path)
+}
+
+export async function writeTextAt(path: string, text: string): Promise<void> {
+  const { writeTextFile } = await import('@tauri-apps/plugin-fs')
+  await writeTextFile(path, text)
+}
+
+export async function writeBytesAt(path: string, bytes: Uint8Array): Promise<void> {
+  const { writeFile } = await import('@tauri-apps/plugin-fs')
+  await writeFile(path, bytes)
+}
+
+export async function readTextAt(path: string): Promise<string> {
+  const { readTextFile } = await import('@tauri-apps/plugin-fs')
+  return readTextFile(path)
+}

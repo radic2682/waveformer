@@ -68,6 +68,8 @@ import { loadExportOptions } from './export/options'
 import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
+import { type AppApi, createAppHost, useMcpBridge } from './mcp/useMcpBridge'
+import { AiActivityPill } from './mcp/AiActivityPill'
 
 
 const DEFAULT_ZOOM = 48
@@ -135,7 +137,13 @@ export function App() {
   const dlgRef = useRef<Dlg>(null)
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
-  const [vcd, setVcd] = useState<VcdSource | null>(null)
+  const [vcd, setVcdState] = useState<VcdSource | null>(null)
+  // 같은 화면에서 다른 VCD 를 열면 보기 화면을 새로 띄운다(헤더와 신호 목록이 섞이지 않게)
+  const [vcdKey, setVcdKey] = useState(0)
+  const setVcd = useCallback((s: VcdSource | null) => {
+    setVcdKey((k) => k + 1)
+    setVcdState(s)
+  }, [])
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -353,11 +361,11 @@ export function App() {
 
   /** 탭 하나를 닫는다. 저장 안 한 변경이 있으면 그 탭으로 가서 저장 여부를 묻는다. */
   const closeTab = useCallback(
-    async (id: string) => {
+    async (id: string, force = false) => {
       stashActive()
       const tab = tabsRef.current.tabs.find((t) => t.id === id)
       if (!tab) return
-      if (isDirty(tab)) {
+      if (!force && isDirty(tab)) {
         if (id !== tabsRef.current.activeId) switchTo(id, true)
         if (!(await okToDiscard())) return
         stashActive()
@@ -727,6 +735,43 @@ export function App() {
     const r = e.currentTarget.getBoundingClientRect()
     setRecentMenu({ x: r.left, y: r.bottom + 4 })
   }
+  /* ── 외부 AI 연결(MCP): 살아 있는 탭 상태를 도구가 다루게 손잡이를 내준다 ── */
+  const apiRef = useRef<AppApi>(null as unknown as AppApi)
+  apiRef.current = {
+    history: () => historyRef.current,
+    tabs: () => tabsRef.current,
+    live: () => liveRef.current,
+    commitTabs,
+    stashActive,
+    switchTo,
+    openInTab,
+    closeTab,
+    setSaved,
+    setFile,
+    setZoom: changeZoom,
+    fitZoom,
+    remember: (f, text) => setRecent(rememberRecent(f, text)),
+    startOpen: () => startOpen,
+    vcdOpen: () => vcdOpenRef.current,
+    showVcd: async (path) => setVcd(await vcdSourceOf({ path })),
+    closeVcd: () => setVcd(null),
+    dialog: (name) => {
+      if (name === 'start') setStartOpen(true)
+      else if (name === 'close') setDlg(null)
+      else setDlg({ k: name })
+    },
+    theme: () => themePref,
+    setTheme,
+    edgeStyle: () => edgeStyle,
+    setEdgeStyle,
+    defaults: () => defaults,
+    setDefaults,
+    rowH: () => rowH,
+  }
+  const vcdOpenRef = useRef(false)
+  vcdOpenRef.current = vcd !== null
+  const mcpHost = useMemo(() => createAppHost(() => apiRef.current), [])
+  useMcpBridge(mcpHost)
   const tabItems: TabItem[] = tabsState.tabs.map((t) =>
     t.id === tabsState.activeId
       ? { id: t.id, name: file.name, path: file.path, dirty }
@@ -1081,6 +1126,7 @@ export function App() {
       {vcd && (
         <Suspense fallback={null}>
           <VcdScreenLazy
+            key={vcdKey}
             source={vcd}
             onBack={() => setVcd(null)}
             onImport={(next, name) => {
@@ -1090,6 +1136,7 @@ export function App() {
           />
         </Suspense>
       )}
+      <AiActivityPill host={mcpHost} />
       {toast && <div className="toast">{toast}</div>}
     </div>
   )

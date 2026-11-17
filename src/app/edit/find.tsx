@@ -34,6 +34,8 @@ export interface FindState {
   next: () => void
   prev: () => void
   close: () => void
+  /** 포커스를 가져가지 않고 열어 검색어를 넣는다(외부 AI 연결이 쓴다). */
+  show: (query: string, filter?: boolean) => void
   /** 열고 입력 칸에 포커스. Ctrl+F 가 부른다. */
   focusToken: number
 }
@@ -76,6 +78,12 @@ export function useFind(doc: WaveDoc): FindState {
     next: () => setIndex(stepIndex(safeIndex, matches.length, 1)),
     prev: () => setIndex(stepIndex(safeIndex, matches.length, -1)),
     close: () => setOpen(false),
+    show: (q: string, flt?: boolean) => {
+      setOpen(true)
+      setQueryState(q)
+      setIndex(0)
+      if (flt !== undefined) setFilter(flt)
+    },
     focusToken,
   }
 }

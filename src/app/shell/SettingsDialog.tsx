@@ -6,6 +6,8 @@ import type { EdgeStyle, RowDensity } from '../../core/geometry'
 import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth } from '../../core/model'
 import { isDesktop } from '../../bridge/window'
 import { UpdateSettings, type UpdateSettingsProps } from './UpdateSettings'
+import { AiSettings } from './AiSettings'
+import { mcpAvailable } from '../../bridge/mcp'
 import pkg from '../../../package.json'
 import { useLangSetting, useT } from '../../i18n/react'
 import { type LangSetting, setLangSetting } from '../../i18n'
@@ -208,6 +210,7 @@ export function SettingsDialog({
         </Row>
       </section>
       {updates && <UpdateSettings {...updates} />}
+      {mcpAvailable() && <AiSettings onNotify={onNotify} />}
       <section className="set-section">
         <h3>{t('set.about')}</h3>
         <div className="about">

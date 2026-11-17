@@ -66,7 +66,8 @@ import { Floating, Menu, type MenuItem } from './Floating'
 import { useRowHeight } from './shell/settings'
 import { type RowPick, canMoveRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
 import { type PatternSpec, applyPattern } from '../core/patterns'
-import { FindBar, revealRow, useFind } from './edit/find'
+import { FindBar, findRows, revealRow, useFind } from './edit/find'
+import { registerEditorControl } from './mcp/editorControl'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
 import { NameSplitter } from './edit/NameSplitter'
 import { PatternPopover } from './edit/PatternPopover'
@@ -762,6 +763,35 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (it && el) revealRow(el, it.y, it.h)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [find.current])
+
+  // 외부 AI 연결이 선택·스크롤·찾기를 대신 하게 하는 손잡이. 이 편집기가 떠 있는 동안만 등록한다.
+  const mcpRef = useRef({ doc, layout, sel, find })
+  mcpRef.current = { doc, layout, sel, find }
+  useEffect(() => {
+    registerEditorControl({
+      getSelection: () => mcpRef.current.sel,
+      select: (s) => changeSel(s),
+      scrollTo: ({ rowId, slot }) => {
+        const el = scrollRef.current
+        const { layout: lay, doc: d } = mcpRef.current
+        if (!el) return
+        const it = rowId ? itemById(lay, rowId) : undefined
+        if (it) revealRow(el, it.y, it.h)
+        if (slot !== undefined) {
+          const dom = (rowId ? findRow(d, rowId)?.domain.id : undefined) ?? d.domains[0]?.id
+          const band = dom ? bandOf(lay, dom) : undefined
+          if (band) el.scrollLeft = Math.max(0, slot * band.slotW - (el.clientWidth - nameWRef.current) / 2)
+        }
+      },
+      find: (q, opts) => {
+        mcpRef.current.find.show(q, opts?.filter)
+        return { matches: findRows(mcpRef.current.doc, q).map((id) => findRow(mcpRef.current.doc, id)?.row.name ?? id) }
+      },
+      closeFind: () => mcpRef.current.find.close(),
+    })
+    return () => registerEditorControl(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const actionsRef = useRef({ doCopy, doCut, doClear, doPaste, doFill, doInvert, doDuplicate, doGroup, selectAll, hasSel: false, canPaste: false, selMarker: null as string | null, selDim: null as string | null })
   actionsRef.current = { doCopy, doCut, doClear, doPaste, doFill, doInvert, doDuplicate, doGroup, selectAll, hasSel: sel !== null, canPaste: clip !== null, selMarker, selDim }
