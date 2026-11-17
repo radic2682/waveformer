@@ -24,6 +24,7 @@ import {
   findRow,
   newId,
   normalizeBusInput,
+  normalizeCellInput,
   type RowPreset,
   setRange,
   setDomainClock,
@@ -53,14 +54,18 @@ import {
   rowSpanY,
 } from '../core/geometry'
 import { screenRowColor } from '../core/laneColor'
+import { freqLabel } from '../core/clocklabel'
 import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick } from './export/selectionBridge'
 import { type Clip, type Selection, autoIncrement, clampSelection, clearSelection, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip } from '../core/selection'
 import { deleteCycle, insertCycle } from '../core/cycles'
+import { nearestGapBoundary } from '../core/gaps'
+import { gapMenuItems } from './edit/gapMenu'
+import { RowStylePanel } from './edit/RowStylePanel'
 import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
-import { ArrowsBody, DimensionsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
+import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
 import { useRowHeight } from './shell/settings'
@@ -111,13 +116,7 @@ interface Cell {
   end: number
 }
 
-export function freqLabel(periodNs: number): string {
-  const mhz = 1000 / periodNs
-  const r = (n: number) => (Math.round(n * 10) / 10).toString()
-  if (mhz >= 1000) return `${r(mhz / 1000)} GHz`
-  if (mhz < 1) return `${r(mhz * 1000)} kHz`
-  return `${r(mhz)} MHz`
-}
+export { freqLabel }
 
 export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
   const tr = useT()
@@ -467,7 +466,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (tool !== 'select') return
     const p = local(e)
     const it = itemAtY(layout, p.y)
-    if (!it || it.kind !== 'row' || it.row.kind !== 'bus') return
+    if (!it || it.kind !== 'row' || it.row.kind === 'bit') return
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (cell) setBusEdit(cell)
   }
@@ -486,6 +485,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     const cycle = Math.floor(slotAt / 2)
     const domainId = it.domain.id
     const cycles = Math.ceil(band.slots / 2)
+    // 물결표: 클릭한 자리에서 가장 가까운 경계(1T 편집이면 사이클 경계)
+    const gapList = gapMenuItems({ doc, domainId, rowId: it.kind === 'row' ? it.id : null, b: nearestGapBoundary(p.x / band.slotW, band.slots, grain), apply })
+    const gapItems: (MenuItem | 'sep')[] = gapList.length ? ['sep', ...gapList] : []
     const cycleItems: (MenuItem | 'sep')[] = [
       { label: tr('cycle.insert'), onSelect: () => { changeSel(null); apply((d) => insertCycle(d, domainId, cycle)) } },
       { label: tr('cycle.delete'), danger: true, disabled: cycles <= 1, onSelect: () => { changeSel(null); apply((d) => deleteCycle(d, domainId, cycle)) } },
@@ -498,12 +500,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         ? [{ label: tr('marker.delete'), hint: 'Del', danger: true, onSelect: () => apply((d) => deleteMarker(d, hit.id)) }]
         : [{ label: tr('marker.add'), onSelect: () => apply((d) => addMarker(d, t, mid)) }]
       if (doc.markers.length > 1) items.push({ label: tr('marker.clearAll'), danger: true, onSelect: () => apply(clearMarkers) })
-      items.push('sep', ...cycleItems)
+      items.push(...gapItems, 'sep', ...cycleItems)
       setMenu({ x: e.clientX, y: e.clientY, items })
       return
     }
     if (it.kind !== 'row') {
-      setMenu({ x: e.clientX, y: e.clientY, items: cycleItems })
+      setMenu({ x: e.clientX, y: e.clientY, items: [...gapList, ...(gapList.length ? (['sep'] as const) : []), ...cycleItems] })
       return
     }
     const cell = cellAt(it.id, it.domain.id, p.x)
@@ -534,12 +536,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             { label: 'X', hint: `Shift+${tr('sc.click')}`, onSelect: set('x') },
             { label: 'Z', hint: `Alt+${tr('sc.click')}`, onSelect: set('z') },
           ]
-        : [
-            { label: tr('cell.enterValue'), onSelect: () => setBusEdit(cell) },
-            { label: 'X', onSelect: set('x') },
-            { label: 'Z', onSelect: set('z') },
-          ]
-    items.push('sep', ...cycleItems, 'sep', { label: tr('rowMenu.delete'), danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
+        : it.row.kind === 'text'
+          ? [
+              { label: tr('cell.enterValue'), onSelect: () => setBusEdit(cell) },
+              { label: tr('edit.clear'), onSelect: set('') },
+            ]
+          : [
+              { label: tr('cell.enterValue'), onSelect: () => setBusEdit(cell) },
+              { label: 'X', onSelect: set('x') },
+              { label: 'Z', onSelect: set('z') },
+            ]
+    items.push(...gapItems, 'sep', ...cycleItems, 'sep', { label: tr('rowMenu.delete'), danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
     setMenu({ x: e.clientX, y: e.clientY, items })
   }
 
@@ -1062,7 +1069,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               return (
                 <div key={it.id} className="nm-row nm-clock" style={{ top: it.y, height: it.h }}>
                   <ClockGlyph />
-                  <span className="nm-clkname">{it.domain.name}</span>
                   <span className="nm-clkfreq">{freqLabel(it.domain.period)}</span>
                   <button
                     type="button"
@@ -1133,7 +1139,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
                     setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 >
-                  {row.kind === 'bit' ? tr('row.oneBit') : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
+                  {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
@@ -1237,6 +1243,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
           <WaveBody doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} />
+          <GapsBody layout={shownLayout} pal={SCREEN_PAL} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
           {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
@@ -1269,11 +1276,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             h={busEditRect.h - 12}
             initial={(() => {
               const v = valueAt(busEditRow.row, busEdit.start)
-              return v === 'x' || v === 'z' ? '' : v
+              return busEditRow.row.kind !== 'text' && (v === 'x' || v === 'z') ? '' : v
             })()}
             onCommit={(text, advance) => {
               const cell = busEdit
-              const value = normalizeForRow(normalizeBusInput(text), busEditRow.row)
+              const value = normalizeForRow(normalizeCellInput(busEditRow.row, text), busEditRow.row)
               apply((d) => setRange(d, cell.rowId, cell.start, cell.end, value))
               const band = bandOf(layout, cell.domainId)
               if (advance && band && cell.end < band.slots) {
@@ -1425,7 +1432,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       )}
 
       {pop && popRow && pop.kind === 'type' && (
-        <Floating x={pop.x} y={pop.y} onClose={() => setPop(null)} className="pop">
+        <Floating x={pop.x} y={pop.y} onClose={() => setPop(null)} className={popRow.kind === 'bit' ? 'pop' : 'pop pop-wide'}>
           <div className="pop-title">{tr('rowType.title')}</div>
           <div className="seg seg-wide">
             <button
@@ -1441,6 +1448,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               onClick={() => apply((d) => setRowKind(d, popRow.id, 'bus'))}
             >
               {tr('bulk.bus')}
+            </button>
+            <button
+              type="button"
+              className={popRow.kind === 'text' ? 'on' : ''}
+              onClick={() => apply((d) => setRowKind(d, popRow.id, 'text'))}
+            >
+              {tr('rowType.text')}
             </button>
           </div>
           {popRow.kind === 'bus' && (
@@ -1479,6 +1493,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               />
             </label>
           )}
+          {popRow.kind !== 'bit' && <RowStylePanel row={popRow} apply={apply} />}
         </Floating>
       )}
     </div>

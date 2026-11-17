@@ -2,7 +2,9 @@
  * Model-friendly text view of a diagram, and a diff between two versions of it.
  * The wave strings are exactly what set_wave accepts, so a model can read a row and write it back.
  */
-import { type Domain, type SignalRow, type WaveDoc, baseDomain, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { gapsOf } from '../src/core/gaps'
+import { defaultStyleFor, rowStyleOf } from '../src/core/rowstyle'
 import { markerDelta, markerLabel } from '../src/core/markers'
 import { dimText } from '../src/core/annotations'
 import { groupChain, groupsOf } from '../src/core/groups'
@@ -11,8 +13,10 @@ import { formatCycle, rowLabel } from './refs'
 
 export interface RowView {
   name: string
-  kind: 'bit' | 'bus'
+  kind: RowKind
   width: number
+  /** bus/text rows: the segment style, only the parts that differ from the default for the kind. */
+  style: Record<string, string | number | boolean> | null
   radix: string | null
   color: string | null
   /** Group path like "Bus/Inner" (outermost first), or null. */
@@ -29,6 +33,8 @@ export interface DomainView {
   clocked: boolean
   cycles: number
   groups: { name: string; collapsed: boolean; parent: string | null; rows: number }[]
+  /** Time-break marks. row is null for a whole-domain gap. */
+  gaps: { id: string; cycle: number; row: string | null }[]
   rows: RowView[]
 }
 
@@ -47,7 +53,15 @@ export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow): RowView {
   const { wave, values } = formatWave(slots, row.kind, unit)
   const chain = groupChain(domain, row.group ?? null)
   const names = chain.map((id) => groupsOf(domain).find((g) => g.id === id)?.name ?? id)
-  return { name: row.name, kind: row.kind, width: row.width, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values }
+  let style: RowView['style'] = null
+  if (row.kind !== 'bit' && row.style) {
+    const full = rowStyleOf(row)
+    const base = defaultStyleFor(row.kind)
+    style = {}
+    for (const k of Object.keys(full) as (keyof typeof full)[]) if (full[k] !== base[k]) style[k] = full[k]
+    if (!Object.keys(style).length) style = null
+  }
+  return { name: row.name, kind: row.kind, width: row.width, style, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values }
 }
 
 export function viewDoc(doc: WaveDoc): DocView {
@@ -60,6 +74,7 @@ export function viewDoc(doc: WaveDoc): DocView {
       clocked: hasClock(d),
       cycles: Math.ceil(slotCount(doc, d) / 2),
       groups: groupsOf(d).map((g) => ({ name: g.name, collapsed: g.collapsed, parent: g.parent ? (groupsOf(d).find((x) => x.id === g.parent)?.name ?? null) : null, rows: d.rows.filter((r) => groupChain(d, r.group ?? null).includes(g.id)).length })),
+      gaps: gapsOf(d).map((g) => ({ id: g.id, cycle: g.b / 2, row: g.row === null ? null : (d.rows.find((r) => r.id === g.row)?.name ?? g.row) })),
       rows: d.rows.map((r) => rowView(doc, d, r)),
     })),
     arrows: doc.arrows.map((a, i) => ({
@@ -83,7 +98,8 @@ export function viewDoc(doc: WaveDoc): DocView {
 }
 
 function rowDetail(r: RowView): string {
-  const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : 'bit']
+  const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : r.kind === 'text' ? 'text' : 'bit']
+  if (r.style) bits.push(`style ${Object.entries(r.style).map(([k, v]) => `${k}=${v}`).join(',')}`)
   if (r.color) bits.push(`color ${r.color}`)
   if (r.group) bits.push(`in group ${r.group}`)
   return bits.join(' ')
@@ -117,6 +133,7 @@ export function describeDoc(doc: WaveDoc, path?: string): string {
     if (d.clocked) out.push(`  ${pad(`clock:${d.name}`, nameW)}  ${pad('clock', kindW)}  ${'p'.repeat(d.cycles)}`)
     for (const r of d.rows) out.push(`  ${pad(r.name, nameW)}  ${pad(rowDetail(r), kindW)}  ${waveText(r)}`)
     if (d.rows.length === 0) out.push('  (no rows yet)')
+    if (d.gaps.length) out.push(`  gaps (time breaks, cycle): ${d.gaps.map((g) => `${g.cycle}${g.row ? ` on ${g.row}` : ' (whole domain)'}`).join(', ')}`)
     if (d.groups.length) out.push(`  groups: ${d.groups.map((g) => `"${g.name}" (${g.rows} row${g.rows === 1 ? '' : 's'}${g.collapsed ? ', collapsed' : ''}${g.parent ? `, inside "${g.parent}"` : ''})`).join(', ')}`)
   }
   out.push('')
@@ -183,6 +200,7 @@ function keyed(doc: WaveDoc): Keyed {
   })
   doc.domains.forEach((d, di) => {
     for (const g of v.domains[di]!.groups) header.set(`group:${d.id}:${g.name}`, `group "${g.name}" in ${d.name}: ${g.rows} row(s)${g.collapsed ? ', collapsed' : ''}`)
+    for (const g of v.domains[di]!.gaps) header.set(`gap:${g.id}`, `gap at cycle ${g.cycle} in ${d.name}${g.row ? ` on ${g.row}` : ' (whole domain)'}`)
   })
   return { header, rows, arrows, markers, dims }
 }

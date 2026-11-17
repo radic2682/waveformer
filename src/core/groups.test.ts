@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coerceDoc, createDoc, deleteRow, insertRow, moveRow, setRange, type WaveDoc } from './model'
+import { DOC_VERSION, coerceDoc, createDoc, deleteRow, insertRow, moveRow, setRange, type WaveDoc } from './model'
 import {
   flattenDomain,
   groupRows,
@@ -197,7 +197,7 @@ describe('repair and load', () => {
     const back = coerceDoc(old)!
     expect(back.domains[0]!.groups).toBeUndefined()
     expect(back.dims).toBeUndefined()
-    expect(back.version).toBe(3)
+    expect(back.version).toBe(DOC_VERSION)
   })
 })
 

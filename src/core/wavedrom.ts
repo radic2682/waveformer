@@ -12,6 +12,7 @@ import {
   type Arrow,
   type Dimension,
   type Domain,
+  type Gap,
   type SignalRow,
   type Value,
   DOC_VERSION,
@@ -30,6 +31,7 @@ import {
 import { t } from '../i18n'
 import { MAX_GROUP_DEPTH, nestByGroups, repairGroups } from './groups'
 import { dimText, dimsOf } from './annotations'
+import { domainGapBoundaries, rowGapBoundaries } from './gaps'
 
 type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number }
 type WaveItem = WaveSignal | Record<string, never> | WaveGroup
@@ -116,6 +118,17 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
     if (clockPeriod !== 1) clock.period = clockPeriod
     const clockNode = nodeString(clockRowId(d.id), cycles, (b) => Math.floor(b / 2))
     if (clockNode) clock.node = clockNode
+    // 끊김은 WaveDrom 의 '|' 로 내보낸다. 이어 가는 글자('.') 자리에만 놓을 수 있다.
+    const withGaps = (wave: string, bounds: number[], perCycle: boolean): string => {
+      if (!bounds.length) return wave
+      const chars = [...wave]
+      for (const b of bounds) {
+        const i = perCycle ? Math.floor(b / 2) : half ? b : Math.floor(b / 2)
+        if (i >= 1 && i < chars.length && chars[i] === '.') chars[i] = '|'
+      }
+      return chars.join('')
+    }
+    clock.wave = withGaps(clock.wave, domainGapBoundaries(d), true)
 
     const rows = d.rows.map((r) => {
       const all = rowValues(r, slots)
@@ -126,9 +139,10 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
       } else {
         const chars: string[] = []
         const data: string[] = []
+        const isText = r.kind === 'text'
         values.forEach((v, i) => {
           if (i > 0 && v === values[i - 1]) chars.push('.')
-          else if (v === 'x' || v === 'z') chars.push(v)
+          else if (isText ? v === '' : v === 'x' || v === 'z') chars.push(isText ? 'z' : v)
           else {
             chars.push('=')
             data.push(v)
@@ -137,6 +151,7 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
         sig.wave = chars.join('')
         if (data.length) sig.data = data
       }
+      sig.wave = withGaps(sig.wave, rowGapBoundaries(d, r.id), false)
       if (factor !== 1) sig.period = factor
       const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)))
       if (node) sig.node = node
@@ -250,7 +265,13 @@ function carryColors(from: WaveDoc, to: WaveDoc): void {
       const o = byName.get(r.name)
       if (o) {
         r.color = o.color
-        if (r.kind === o.kind) r.width = o.width
+        if (o.kind === 'text' && (r.kind === 'bus' || r.values.every((v) => v === 'x' || v === 'z'))) {
+          // WaveJSON 에는 text 행이 없다. 같은 이름의 text 행이었으면 글자 행으로 되돌린다.
+          r.kind = 'text'
+          r.width = 1
+          r.values = r.values.map((v) => (v === 'x' || v === 'z' ? '' : v))
+        } else if (r.kind === o.kind) r.width = o.width
+        if (o.style && r.kind === o.kind) r.style = o.style
       }
     }
   }
@@ -394,11 +415,20 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
     }
     const slotNs = periodNs / 2
 
+    const domainGaps = new Set<number>()
+    const rowGaps: { b: number; row: string }[] = []
     g.sigs.forEach((s, si) => {
       const charNs = s.period * NS_PER_UNIT
       const offset = -s.phase * NS_PER_UNIT
       maxTime = Math.max(maxTime, s.wave.length * charNs + offset)
       const rowId = si === clockIdx ? clockRowId(domain.id) : newId('r')
+      // '|' 는 끊김: 클럭의 것은 도메인 전체, 그 밖의 신호는 그 행
+      ;[...s.wave].forEach((ch, i) => {
+        if (ch !== '|') return
+        const b = Math.max(1, Math.round((i * charNs + offset) / slotNs))
+        if (si === clockIdx) domainGaps.add(b)
+        else rowGaps.push({ b, row: rowId })
+      })
       ;[...s.node].forEach((ch, i) => {
         if (ch !== '.' && ch !== ' ') nodeAt.set(ch, { rowId, b: Math.max(0, Math.round((i * charNs + offset) / slotNs)) })
       })
@@ -425,6 +455,21 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
         ...(s.group ? { group: s.group } : {}),
       })
     })
+    // 클럭이 없는 도메인에서 모든 행이 같은 곳에 '|' 를 가졌으면 도메인 전체 끊김으로 읽는다
+    if (domain.rows.length >= 2) {
+      const count = new Map<number, number>()
+      for (const x of rowGaps) count.set(x.b, (count.get(x.b) ?? 0) + 1)
+      for (const [b, c] of count) if (c === domain.rows.length) domainGaps.add(b)
+    }
+    const gaps: Gap[] = [...domainGaps].map((b) => ({ id: newId('p'), b, row: null }))
+    const seen = new Set<string>()
+    for (const x of rowGaps) {
+      const key = `${x.row}@${x.b}`
+      if (domainGaps.has(x.b) || seen.has(key)) continue
+      seen.add(key)
+      gaps.push({ id: newId('p'), b: x.b, row: x.row })
+    }
+    if (gaps.length) domain.gaps = gaps.sort((p, q) => p.b - q.b)
     domains.push(repairGroups(domain))
   })
 
@@ -447,5 +492,15 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   }
 
   const base = domains[0]!
-  return { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
+  const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(1, Math.ceil(maxTime / base.period - 1e-9)), domains, arrows, markers: [], ...(dims.length ? { dims } : {}) }
+  // 문서 끝을 넘는 끊김은 버린다
+  out.domains = out.domains.map((d) => {
+    if (!d.gaps) return d
+    const n = slotCount(out, d)
+    const gaps = d.gaps.filter((x) => x.b < n)
+    if (gaps.length === d.gaps.length) return d
+    const { gaps: _drop, ...rest } = d
+    return gaps.length ? { ...rest, gaps } : rest
+  })
+  return out
 }

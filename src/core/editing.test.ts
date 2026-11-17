@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type WaveDoc, addArrow, createDoc, rowValues, setRange, setRowKind, slotCount } from './model'
+import { DOC_VERSION, type WaveDoc, addArrow, createDoc, rowValues, setRange, setRowKind, slotCount } from './model'
 import { deleteCycle, insertCycle } from './cycles'
 import {
   autoIncrement,
@@ -235,7 +235,7 @@ describe('markers', () => {
     doc = addMarker(doc, 40, 'b')
     const json = toWaveJson(doc)
     expect(JSON.stringify(json.signal)).not.toContain('"t"')
-    expect(json.waveformer?.version).toBe(3)
+    expect(json.waveformer?.version).toBe(DOC_VERSION)
     expect(parseWaveFile(serializeDoc(doc)).markers.map((m) => m.t)).toEqual([20, 40])
   })
 

@@ -68,7 +68,7 @@ const TOOLS = `# Tool map
 
 State: get_state, list_tabs, switch_tab, close_tab, new_doc, open_file, open_example, save, save_as, undo, redo.
 Read: describe_diagram, export_wavedrom, render_png, render_svg.
-Edit rows: add_signal, add_bus, add_clock, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind, set_bus_radix, set_bus_width.
+Edit rows: add_signal, add_bus, add_text, add_clock, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind (bit, bus, text), set_row_style, set_bus_radix, set_bus_width. Time breaks: add_gap, remove_gap.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.
 Annotations: add_arrow, update_arrow, remove_arrow, add_dimension, update_dimension, remove_dimension, add_marker, move_marker, remove_marker, clear_markers.
 Structure: add_group, ungroup, collapse_group, rename_group, move_group, add_domain, remove_domain, rename_domain, set_domain_period, set_domain_async, set_name_width.

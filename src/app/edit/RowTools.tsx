@@ -134,6 +134,7 @@ export function rowMenuItems({
     { label: t('rowMenu.color'), onSelect: onColor },
     { label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
     { label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
+    { label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
     'sep',
     { label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
     { label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },

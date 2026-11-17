@@ -120,13 +120,25 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
       if (o.id !== r.id) idMap.set(r.id, o.id)
       // 값이 전부 X/Z 인 버스는 WaveJSON 에서 신호와 구별되지 않는다(= 글자가 없다). 원래 버스였으면 버스로 둔다.
       const stillBus = o.kind === 'bus' && r.kind === 'bit' && r.values.every((v) => v === 'x' || v === 'z')
-      const kind = stillBus ? 'bus' : r.kind
-      const next: SignalRow = { ...o, ...r, kind, id: o.id, color: r.color ?? o.color, width: kind === o.kind ? o.width : r.width }
+      // text 행은 WaveJSON 에서 '=' 글자가 있는 버스(또는 전부 빈 신호)로 보인다
+      const stillText = o.kind === 'text' && (r.kind === 'bus' || r.values.every((v) => v === 'x' || v === 'z' || v === ''))
+      const kind = stillText ? 'text' : stillBus ? 'bus' : r.kind
+      const values = stillText ? r.values.map((v) => (v === 'x' || v === 'z' ? '' : v)) : r.values
+      const next: SignalRow = { ...o, ...r, kind, values, id: o.id, color: r.color ?? o.color, width: kind === 'text' ? 1 : kind === o.kind ? o.width : r.width }
       if (kind === 'bus' && o.radix) next.radix = o.radix
       else delete next.radix
+      if (kind === 'bit') delete next.style
       return next
     })
-    return { ...(old ?? {}), ...d, id: domainId, rows }
+    const merged: Domain = { ...(old ?? {}), ...d, id: domainId, rows }
+    // 끊김은 소스에 적힌 '|' 가 기준이다
+    if (!d.gaps) delete merged.gaps
+    return merged
+  })
+  // 끊김이 가리키는 행 id 도 짝지은 id 로 되돌린다
+  const mapGapRow = (row: string | null) => (row === null ? null : (idMap.get(row) ?? row))
+  domains.forEach((d, i) => {
+    if (d.gaps) domains[i] = { ...d, gaps: d.gaps.map((g) => ({ ...g, row: mapGapRow(g.row) })) }
   })
 
   const arrows: Arrow[] = parsed.arrows.map((a) => {

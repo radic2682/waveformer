@@ -263,7 +263,6 @@ img { -webkit-user-drag: none; }
 
 .nm-clock { padding-left: 26px; gap: 7px; }
 .clk-glyph { width: 16px; height: 10px; flex: 0 0 auto; fill: none; stroke: var(--clock); stroke-width: 1.6; stroke-linejoin: round; }
-.nm-clkname { color: var(--clock); font-weight: 600; }
 .nm-clkfreq { color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .nm-clock .nm-del { margin-left: auto; }
 .nm-clock:hover .nm-del { opacity: 1; }

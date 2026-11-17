@@ -6,6 +6,7 @@ import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent }
 import { screenRowColor } from '../core/laneColor'
 import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
+import { rowStyleOf } from '../core/rowstyle'
 import { formatDelta, markerDelta, markerLabel } from '../core/markers'
 import { dimText, dimsOf } from '../core/annotations'
 import { FS, FW, textWidthEst } from '../core/typography'
@@ -22,6 +23,8 @@ import {
   dimTextWidth,
   domainGrid,
   fitText,
+  gapGeom,
+  layoutGaps,
   waveBox,
 } from '../core/geometry'
 
@@ -159,27 +162,33 @@ export function WaveBody({
             </g>
           )
         }
-        const segs = busShape(values, band.slotW, top, bottom, layout.edgeStyle)
+        const rs = rowStyleOf(it.row)
+        const isText = it.row.kind === 'text'
+        const segs = busShape(values, band.slotW, top, bottom, layout.edgeStyle, { style: rs, text: isText })
+        const edgeStroke = rs.border ? color : 'none'
+        const tint = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? 0.2 : 0.09
         return (
           <g key={it.id}>
             {segs.map((seg, i) => {
+              if (seg.kind === 'empty') return null
               if (seg.kind === 'z') return <path key={i} d={seg.d} fill="none" stroke={color} strokeWidth={1.4} />
-              const label = fitText(displayBusValue(seg.text, it.row.radix, it.row.width), seg.room, 7)
+              const label = fitText(isText ? seg.text : displayBusValue(seg.text, it.row.radix, it.row.width), seg.room, 7)
               return (
                 <g key={i}>
+                  {seg.kind === 'data' && rs.fill === 'solid' && <path d={seg.d} fill={pal.labelBg} stroke="none" />}
                   <path
                     d={seg.d}
-                    fill={seg.kind === 'x' ? hatch : color}
-                    fillOpacity={seg.kind === 'x' ? 1 : 0.09}
-                    stroke={color}
+                    fill={seg.kind === 'x' ? hatch : tint > 0 ? color : 'none'}
+                    fillOpacity={seg.kind === 'x' ? 1 : tint}
+                    stroke={edgeStroke}
                     strokeWidth={1.4}
                     strokeLinejoin="round"
                   />
                   {label && (
                     <text
-                      x={seg.cx}
+                      x={seg.tx}
                       y={(top + bottom) / 2 + 4.2}
-                      textAnchor="middle"
+                      textAnchor={seg.anchor}
                       fontSize={FS.md}
                       fontWeight={FW.strong}
                       style={TABULAR}
@@ -194,6 +203,32 @@ export function WaveBody({
           </g>
         )
       })}
+    </g>
+  )
+}
+
+/**
+ * 끊김 표시(물결표). 파형 위에 얹어 두 물결선 사이를 바탕색으로 지운다. 도메인 전체 끊김은 눈금(머리줄)까지 가른다.
+ * 행 순회와 무관한 따로 그리는 층이다.
+ */
+export function GapsBody({ layout, pal }: { layout: Layout; pal: Pal }) {
+  const spans = layoutGaps(layout)
+  if (spans.length === 0) return null
+  const piece = (key: string, x: number, y0: number, y1: number, knock: string) => {
+    const g = gapGeom(x, y0, y1)
+    return (
+      <g key={key}>
+        <path d={g.knock} fill={knock} stroke="none" />
+        <path d={g.strokes.join('')} fill="none" stroke={pal.wave} strokeWidth={1.4} strokeLinecap="butt" />
+      </g>
+    )
+  }
+  return (
+    <g className="gaps-body" pointerEvents="none">
+      {spans.flatMap((s) => [
+        piece(`${s.id}-b`, s.x, s.body.y0, s.body.y1, pal.labelBg),
+        ...(s.head ? [piece(`${s.id}-h`, s.x, s.head.y0, s.head.y1, pal.band)] : []),
+      ])}
     </g>
   )
 }

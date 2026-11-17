@@ -8,7 +8,8 @@
 import { t } from '../i18n'
 import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 
-export type RowKind = 'bit' | 'bus'
+/** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸(구간 이름 등) */
+export type RowKind = 'bit' | 'bus' | 'text'
 export type Grain = 'full' | 'half'
 export type ArrowShape = 'curve' | 'straight'
 
@@ -17,6 +18,21 @@ export type Value = string
 
 /** bus 값을 보여 주는 진법. 없으면 입력한 그대로 보인다. */
 export type Radix = 'hex' | 'dec' | 'bin'
+
+/** 칸 모양. hex 는 끝이 뾰족한 육각형, rect 는 세로 모서리, round 는 둥근 상자 */
+export type SegShape = 'hex' | 'rect' | 'round'
+export type SegFill = 'none' | 'tint' | 'solid'
+export type SegAlign = 'center' | 'left'
+
+/** bus 와 text 행의 칸 꾸밈 */
+export interface RowStyle {
+  shape: SegShape
+  /** round 의 모서리 반지름(px) */
+  radius: number
+  fill: SegFill
+  border: boolean
+  align: SegAlign
+}
 
 export interface SignalRow {
   id: string
@@ -32,6 +48,18 @@ export interface SignalRow {
   radix?: Radix
   /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
   group?: string | null
+  /** bus·text 행의 칸 꾸밈. 빠진 항목은 행 종류의 기본값을 쓴다. */
+  style?: Partial<RowStyle>
+}
+
+/**
+ * 시간 끊김 표시(물결표). b 는 도메인의 반주기 경계 번호(1..칸 수-1).
+ * row 가 있으면 그 행만, null 이면 클럭 행과 눈금까지 도메인 전체를 가른다.
+ */
+export interface Gap {
+  id: string
+  b: number
+  row: string | null
 }
 
 /** 한 도메인 안에서 행을 묶는 그룹. 묶인 행은 서로 이웃해 있다. parent 가 있으면 안쪽 그룹이다. */
@@ -52,6 +80,8 @@ export interface Domain {
   rows: SignalRow[]
   /** 행 그룹. 없으면 묶인 행이 없다. */
   groups?: RowGroup[]
+  /** 시간 끊김 표시. 없으면 없다. */
+  gaps?: Gap[]
 }
 
 /** 행의 b 번째 반주기 경계(b × 반주기 시각)에 있는 전이 */
@@ -88,8 +118,8 @@ export interface Marker {
   t: number
 }
 
-/** 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가. 이전 버전 파일도 그대로 열린다. */
-export const DOC_VERSION = 3
+/** 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가. 4: text 행, 칸 꾸밈, 끊김 표시 추가. 이전 버전 파일도 그대로 열린다. */
+export const DOC_VERSION = 4
 
 export interface WaveDoc {
   version: number
@@ -140,7 +170,7 @@ export function isClockRowId(rowId: string): boolean {
 }
 
 export function defaultValue(kind: RowKind): Value {
-  return kind === 'bit' ? '0' : 'x'
+  return kind === 'bit' ? '0' : kind === 'text' ? '' : 'x'
 }
 
 export function baseDomain(doc: WaveDoc): Domain {
@@ -182,7 +212,7 @@ export function newRow(kind: RowKind, name: string, slots: number): SignalRow {
     id: newId('r'),
     name,
     kind,
-    width: kind === 'bit' ? 1 : 8,
+    width: kind === 'bus' ? 8 : 1,
     color: null,
     values: new Array(slots).fill(defaultValue(kind)),
   }
@@ -272,6 +302,17 @@ export function updateRow(doc: WaveDoc, rowId: string, patch: Partial<Pick<Signa
 export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc {
   return mapRow(doc, rowId, (row) => {
     if (row.kind === kind) return row
+    if (kind === 'text') {
+      // 글자 행: x/z 와 0 은 빈 칸, 그 밖의 값은 글자로 남는다. radix 는 버린다.
+      const { radix: _radix, ...rest } = row
+      const values = row.values.map((v) => (v === 'x' || v === 'z' || (row.kind === 'bit' && v === '0') ? '' : v))
+      return { ...rest, kind, width: 1, values }
+    }
+    if (row.kind === 'text') {
+      // 글자 행 → bit: 글자가 있으면 High. → bus: 빈 칸은 X
+      const values = row.values.map((v) => (kind === 'bit' ? (v === '' ? '0' : '1') : v === '' ? 'x' : v))
+      return { ...row, kind, width: kind === 'bit' ? 1 : 8, values }
+    }
     // 아무것도 그리지 않은 bit 행(전부 0)을 bus 로 바꾸면 "0" 값 대신 빈(X) 버스로 시작한다
     if (kind === 'bus' && row.values.every((v) => v === '0')) {
       return { ...row, kind, width: Math.max(2, row.width === 1 ? 8 : row.width), values: row.values.map(() => 'x') }
@@ -286,7 +327,7 @@ export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc 
 }
 
 /** 새 행의 종류. clock 은 도메인 주기로 토글하는 1-bit 행(이후 손으로 고칠 수 있다 — gated clock 등). */
-export type RowPreset = 'bit' | 'bus' | 'clock'
+export type RowPreset = 'bit' | 'bus' | 'text' | 'clock'
 
 export function insertRow(
   doc: WaveDoc,
@@ -299,8 +340,8 @@ export function insertRow(
   const domain = doc.domains.find((d) => d.id === domainId)
   if (!domain) return { doc, rowId: '' }
   const slots = slotCount(doc, domain)
-  const prefix = preset === 'clock' ? 'clk' : preset === 'bus' ? 'data' : 'sig'
-  const base = newRow(preset === 'bus' ? 'bus' : 'bit', uniqueName(doc, prefix), slots)
+  const prefix = preset === 'clock' ? 'clk' : preset === 'bus' ? 'data' : preset === 'text' ? 'phase' : 'sig'
+  const base = newRow(preset === 'bus' ? 'bus' : preset === 'text' ? 'text' : 'bit', uniqueName(doc, prefix), slots)
   const row: SignalRow =
     preset === 'clock' ? { ...base, id, values: Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? '1' : '0')) } : { ...base, id }
   const next = mapDomain(doc, domainId, (d) => {
@@ -329,7 +370,12 @@ function dropDimsOf(doc: WaveDoc, rowIds: Set<string>): WaveDoc {
 export function deleteRow(doc: WaveDoc, rowId: string): WaveDoc {
   const found = findRow(doc, rowId)
   if (!found) return doc
-  const next = mapDomain(doc, found.domain.id, (d) => pruneGroups({ ...d, rows: d.rows.filter((r) => r.id !== rowId) }))
+  const next = mapDomain(doc, found.domain.id, (d) => {
+    const pruned = pruneGroups({ ...d, rows: d.rows.filter((r) => r.id !== rowId) })
+    if (!pruned.gaps) return pruned
+    const gaps = pruned.gaps.filter((g) => g.row !== rowId)
+    return gaps.length === pruned.gaps.length ? pruned : gaps.length ? { ...pruned, gaps } : omitGaps(pruned)
+  })
   return dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([rowId])) }, new Set([rowId]))
 }
 
@@ -437,9 +483,23 @@ export function trimDoc(doc: WaveDoc): WaveDoc {
     ...doc,
     domains: doc.domains.map((d) => {
       const n = slotCount(doc, d)
-      return { ...d, rows: d.rows.map((r) => ({ ...r, values: rowValues(r, n) })) }
+      const gaps = d.gaps?.filter((g) => g.b >= 1 && g.b < n)
+      const out: Domain = { ...d, rows: d.rows.map((r) => ({ ...r, values: rowValues(r, n) })) }
+      if (gaps && gaps.length) out.gaps = gaps
+      else delete out.gaps
+      return out
     }),
   }
+}
+
+function omitGaps(d: Domain): Domain {
+  const { gaps: _gaps, ...rest } = d
+  return rest
+}
+
+/** 칸에 입력한 글자를 행 종류에 맞게 정리한다. text 행은 글자 그대로이고 빈 값은 빈 칸이다. */
+export function normalizeCellInput(row: Pick<SignalRow, 'kind'>, text: string): Value {
+  return row.kind === 'text' ? text.trim() : normalizeBusInput(text)
 }
 
 /** 입력한 bus 값을 정리한다. 빈 값은 Z, x 는 X. */
@@ -448,6 +508,36 @@ export function normalizeBusInput(text: string): Value {
   if (t === '' || t.toLowerCase() === 'z') return 'z'
   if (t.toLowerCase() === 'x') return 'x'
   return t
+}
+
+function coerceStyle(raw: unknown): Partial<RowStyle> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const out: Partial<RowStyle> = {}
+  if (o.shape === 'hex' || o.shape === 'rect' || o.shape === 'round') out.shape = o.shape
+  if (typeof o.radius === 'number' && Number.isFinite(o.radius)) out.radius = Math.max(0, Math.min(20, Math.round(o.radius)))
+  if (o.fill === 'none' || o.fill === 'tint' || o.fill === 'solid') out.fill = o.fill
+  if (typeof o.border === 'boolean') out.border = o.border
+  if (o.align === 'center' || o.align === 'left') out.align = o.align
+  return Object.keys(out).length ? out : null
+}
+
+function coerceGaps(raw: unknown, rows: SignalRow[]): Gap[] {
+  if (!Array.isArray(raw)) return []
+  const ids = new Set(rows.map((r) => r.id))
+  const out: Gap[] = []
+  const seen = new Set<string>()
+  for (const gRaw of raw) {
+    const g = gRaw as Record<string, unknown> | null
+    if (!g || typeof g.b !== 'number' || !Number.isInteger(g.b) || g.b < 1) continue
+    const row = typeof g.row === 'string' ? g.row : null
+    if (row !== null && !ids.has(row)) continue
+    const key = `${row ?? ''}@${g.b}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ id: typeof g.id === 'string' ? g.id : newId('p'), b: g.b, row })
+  }
+  return out
 }
 
 /** 외부에서 읽은 객체가 문서 모양인지 확인하고, 빠진 값을 채운다. 아니면 null. */
@@ -464,16 +554,17 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     for (const rRaw of d.rows) {
       if (!rRaw || typeof rRaw !== 'object') return null
       const r = rRaw as Record<string, unknown>
-      const kind: RowKind = r.kind === 'bus' ? 'bus' : 'bit'
+      const kind: RowKind = r.kind === 'bus' ? 'bus' : r.kind === 'text' ? 'text' : 'bit'
       rows.push({
         id: typeof r.id === 'string' ? r.id : newId('r'),
         name: typeof r.name === 'string' ? r.name : '',
         kind,
-        width: typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
+        width: kind === 'text' ? 1 : typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
         values: Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
+        ...(kind !== 'bit' && coerceStyle(r.style) ? { style: coerceStyle(r.style)! } : {}),
       })
     }
     const groups: RowGroup[] = []
@@ -498,6 +589,8 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
       rows,
       ...(groups.length ? { groups } : {}),
     }
+    const gaps = coerceGaps(d.gaps, rows)
+    if (gaps.length) domain.gaps = gaps
     // 깨진 그룹(없는 부모, 이웃하지 않은 행 등)은 읽을 때 바로잡는다
     domains.push(repairGroups(domain))
   }
@@ -527,6 +620,13 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
   }
   const cycles = typeof o.cycles === 'number' ? o.cycles : 24
   const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
+  // 끊김 표시는 도메인 칸 수 안의 경계에만 둘 수 있다
+  out.domains = out.domains.map((d) => {
+    if (!d.gaps) return d
+    const n = slotCount(out, d)
+    const gaps = d.gaps.filter((g) => g.b >= 1 && g.b < n)
+    return gaps.length === d.gaps.length ? d : gaps.length ? { ...d, gaps } : omitGaps(d)
+  })
   if (typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth)) out.nameWidth = clampNameWidth(o.nameWidth)
   if (Array.isArray(o.dims)) {
     const dims: Dimension[] = []

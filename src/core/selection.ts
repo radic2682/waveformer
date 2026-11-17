@@ -123,7 +123,12 @@ export function clearSelection(doc: WaveDoc, sel: Selection): WaveDoc {
 
 /** High / Low / X / Z 로 채운다. bus 행에는 X 와 Z 만 들어간다. */
 export function fillSelection(doc: WaveDoc, sel: Selection, value: '0' | '1' | 'x' | 'z'): WaveDoc {
-  return editSelection(doc, sel, (row, from) => (row.kind === 'bus' && (value === '0' || value === '1') ? null : from.map(() => value)))
+  return editSelection(doc, sel, (row, from) => {
+    if (row.kind === 'bit') return from.map(() => value)
+    if (value === '0' || value === '1') return null
+    // 글자 행의 X/Z 는 빈 칸이다
+    return from.map(() => (row.kind === 'text' ? '' : value))
+  })
 }
 
 /** bit 행의 High 와 Low 를 뒤집는다(X, Z, bus 는 그대로). */
@@ -165,7 +170,11 @@ export function copySelection(doc: WaveDoc, sel: Selection): Clip | null {
 }
 
 function asKind(v: Value, from: RowKind, to: RowKind): Value {
-  if (from === to || v === 'x' || v === 'z') return v
+  if (from === to) return v
+  // 글자 행과 오가는 값: x/z 와 빈 칸은 서로 대응한다
+  if (to === 'text') return v === 'x' || v === 'z' || from === 'bit' ? '' : v
+  if (from === 'text') return to === 'bus' ? (v === '' ? 'x' : v) : v === '' ? '0' : '1'
+  if (v === 'x' || v === 'z') return v
   if (to === 'bus') return v
   // bus → bit: 0 이면 Low, 아니면 High
   return parseBusValue(v) === 0n ? '0' : '1'

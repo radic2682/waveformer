@@ -9,6 +9,8 @@ import { addMarker, deleteMarker, markerLabel, moveMarker } from '../src/core/ma
 import { addDim, deleteDim, updateDim } from '../src/core/annotations'
 import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
 import { duplicateRows } from '../src/core/rowops'
+import { addGap, findGap, removeGap, validGapBoundary } from '../src/core/gaps'
+import { RADIUS_MAX, applyStyleToKind, rowStyleOf, setRowStyle } from '../src/core/rowstyle'
 import {
   type Domain,
   type Value,
@@ -152,6 +154,17 @@ function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], e
   })
 }
 
+/** Which domain and row (null = whole domain) a gap op addresses. A clock row means the whole domain. */
+function gapTarget(doc: WaveDoc, rowRef: string | undefined, domainRef: string | undefined): { domain: Domain; rowId: string | null; label: string } {
+  if (rowRef === undefined) {
+    const domain = resolveDomain(doc, domainRef)
+    return { domain, rowId: null, label: `domain "${domain.name}"` }
+  }
+  const ref = resolveRow(doc, rowRef, { allowClock: true })
+  if (ref.type === 'clock') return { domain: ref.domain, rowId: null, label: `domain "${ref.domain.name}"` }
+  return { domain: ref.domain, rowId: ref.id, label: `row "${ref.row.name}"` }
+}
+
 /** Cycle range [from, to) in half-cycle slots, checked against the row's domain. */
 function slotRange(doc: WaveDoc, domain: Domain, from: number, to: number | undefined): [number, number] {
   const n = slotsOf(doc, domain)
@@ -172,7 +185,7 @@ function checkBitValue(v: string): void {
 
 export interface RowSpec {
   name?: string
-  kind?: 'bit' | 'bus' | 'clock'
+  kind?: 'bit' | 'bus' | 'text' | 'clock'
   width?: number
   radix?: 'hex' | 'dec' | 'bin'
   color?: string
@@ -191,6 +204,7 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
     }
   }
   if (spec.width !== undefined && kind !== 'bus') throw new ToolError('width only applies to buses. Use add_bus.')
+  if (spec.values?.length && kind === 'bit') throw new ToolError('values only apply to bus and text rows.')
   if (spec.radix !== undefined && kind !== 'bus') throw new ToolError('radix only applies to buses. Use add_bus.')
   const index = spec.index ?? domain.rows.length
   if (index < 0 || index > domain.rows.length) {
@@ -208,7 +222,7 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
   }
   if (spec.color !== undefined) next = updateRow(next, rowId, { color: checkColor(spec.color) })
   if (spec.wave !== undefined) {
-    const rowKind = kind === 'bus' ? 'bus' : 'bit'
+    const rowKind = kind === 'bus' ? 'bus' : kind === 'text' ? 'text' : 'bit'
     const parsed = parseWave(spec.wave, { kind: rowKind, values: spec.values, unit: spec.unit })
     next = writeWave(next, rowId, 0, parsed.slots, true)
   } else if (spec.values?.length) {
@@ -227,7 +241,7 @@ export const domainsSchema = z
         .array(
           z.object({
             name: z.string().describe('Row name, e.g. "req".'),
-            kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values.'),
+            kind: z.enum(['bit', 'bus', 'text', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values, "text" for a label lane (free text per span, no bit width).'),
             wave: z.string().optional().describe('Wave string, e.g. "0011100" or "x==.x" for a bus.'),
             values: z.array(z.string()).optional().describe('Bus values for each "=" in wave.'),
             unit: z.enum(['cycle', 'half']).optional(),
@@ -343,6 +357,16 @@ export const OPS: OpDef[] = [
     },
   ),
   defineOp(
+    'add_text',
+    'Add a text row (label lane): spans carry free text such as "IDLE" or "ADDR", with no bit width. Wave "=" with values gives text, z or x gives an empty span that draws no box.',
+    { domain: domainArg, name: z.string().min(1).describe('Row name, e.g. "phase".'), wave: waveArg, values: valuesArg, unit: unitArg, color: colorArg, index: z.number().int().min(0).optional() },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const r = addRowSpec(doc, domain, { ...a, kind: 'text' })
+      return { doc: r.doc, note: `Added text row "${a.name}" to domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
     'add_clock',
     'Add an extra clock-like 1-bit row (toggles every cycle; edit it afterwards for gated or divided clocks). Every clocked domain already has its own automatic clock row; you do not need this for that.',
     { domain: domainArg, name: z.string().min(1).describe('Name, e.g. "gclk".'), color: colorArg, index: z.number().int().min(0).optional() },
@@ -398,7 +422,7 @@ export const OPS: OpDef[] = [
     { row: rowArg, radix: z.enum(['hex', 'dec', 'bin', 'none']) },
     (doc, a) => {
       const ref = resolveSignalRow(doc, a.row)
-      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a bit row. set_bus_radix only works on buses; use set_row_kind first.`)
+      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. set_bus_radix only works on buses; use set_row_kind first.`)
       return { doc: setBusRadix(doc, ref.id, a.radix === 'none' ? null : a.radix) }
     },
   ),
@@ -408,17 +432,70 @@ export const OPS: OpDef[] = [
     { row: rowArg, width: z.number().int().min(1).max(256) },
     (doc, a) => {
       const ref = resolveSignalRow(doc, a.row)
-      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a bit row; only buses have a width.`)
+      if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row; only buses have a width.`)
       return { doc: updateRow(doc, ref.id, { width: a.width }) }
     },
   ),
   defineOp(
     'set_row_kind',
-    'Convert a row between "bit" and "bus". Bus to bit maps non-zero values to 1.',
-    { row: rowArg, kind: z.enum(['bit', 'bus']) },
+    'Convert a row between "bit", "bus" and "text". Bus to bit maps non-zero values to 1; to text, x and z become empty spans.',
+    { row: rowArg, kind: z.enum(['bit', 'bus', 'text']) },
     (doc, a) => {
       const ref = resolveSignalRow(doc, a.row)
       return { doc: setRowKind(doc, ref.id, a.kind) }
+    },
+  ),
+  defineOp(
+    'set_row_style',
+    'Style the spans of a bus or text row. shape: "hex" (pointed hexagon, bus default), "rect" (vertical edges) or "round" (rounded box, text default; radius 0..12 px). fill: "none", "tint" (a wash of the row color) or "solid" (stronger, opaque). border on/off. align: "center" or "left". Only the given fields change; apply_to_kind copies the whole resulting style to every row of the same kind.',
+    {
+      row: rowArg,
+      shape: z.enum(['hex', 'rect', 'round']).optional(),
+      radius: z.number().min(0).max(RADIUS_MAX).optional().describe('Corner radius in px for shape "round".'),
+      fill: z.enum(['none', 'tint', 'solid']).optional(),
+      border: z.boolean().optional(),
+      align: z.enum(['center', 'left']).optional(),
+      apply_to_kind: z.boolean().optional().describe('Also apply the resulting style to all other rows of the same kind.'),
+    },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (ref.row.kind === 'bit') throw new ToolError(`"${ref.row.name}" is a bit row; styles only apply to bus and text rows. Use set_row_kind first.`)
+      const patch: Record<string, unknown> = {}
+      for (const k of ['shape', 'radius', 'fill', 'border', 'align'] as const) if (a[k] !== undefined) patch[k] = a[k]
+      if (!Object.keys(patch).length) throw new ToolError('Give at least one of shape, radius, fill, border, align.')
+      let next = setRowStyle(doc, ref.id, patch)
+      if (a.apply_to_kind) next = applyStyleToKind(next, ref.id)
+      const s = rowStyleOf(resolveSignalRow(next, ref.id).row)
+      return { doc: next, note: `"${ref.row.name}" style: ${s.shape}${s.shape === 'round' ? ` r${s.radius}` : ''}, fill ${s.fill}, ${s.border ? 'border' : 'no border'}, ${s.align}.` }
+    },
+  ),
+  defineOp(
+    'add_gap',
+    'Add a time-break mark (the double wavy "~ ~" line datasheets use for skipped time) at a cycle boundary. With "row" it cuts that one row; without it, it cuts the whole domain: clock, ruler and every row. cycle is the boundary (3 = between cycle 2 and 3; half cycles like 3.5 are allowed). WaveJSON export writes "|" where WaveDrom supports it.',
+    { cycle: cycleNum('Boundary position in cycles, 1..cycles-0.5; multiples of 0.5.'), row: rowArg.optional().describe('Row to cut. Omit to cut the whole domain.'), domain: domainArg },
+    (doc, a) => {
+      const { domain, rowId, label } = gapTarget(doc, a.row, a.domain)
+      const b = cycleToBoundary(a.cycle, 'cycle')
+      if (!validGapBoundary(doc, domain, b)) {
+        throw new ToolError(`cycle ${a.cycle} is not a valid gap position in domain "${domain.name}". A gap sits between two cycles: use 0.5 to ${slotsOf(doc, domain) / 2 - 0.5}.`)
+      }
+      if (findGap(domain, b, rowId)) return { doc, note: `There is already a gap at cycle ${a.cycle} on ${label}.` }
+      if (rowId !== null && findGap(domain, b, null)) return { doc, note: `The whole domain "${domain.name}" already has a gap at cycle ${a.cycle}.` }
+      return { doc: addGap(doc, domain.id, b, rowId), note: `Added a gap at cycle ${a.cycle} on ${label}.` }
+    },
+  ),
+  defineOp(
+    'remove_gap',
+    'Remove a time-break mark at a cycle boundary. With "row" it removes that row\'s gap; without it, the whole-domain gap.',
+    { cycle: cycleNum('Boundary position in cycles, as given to add_gap.'), row: rowArg.optional().describe('Row whose gap to remove. Omit for the whole-domain gap.'), domain: domainArg },
+    (doc, a) => {
+      const { domain, rowId, label } = gapTarget(doc, a.row, a.domain)
+      const b = cycleToBoundary(a.cycle, 'cycle')
+      if (!findGap(domain, b, rowId)) {
+        if (rowId !== null && findGap(domain, b, null)) throw new ToolError(`The gap at cycle ${a.cycle} belongs to the whole domain "${domain.name}". Call remove_gap without "row".`)
+        throw new ToolError(`No gap at cycle ${a.cycle} on ${label}. See describe_diagram for the gaps.`)
+      }
+      return { doc: removeGap(doc, domain.id, b, rowId), note: `Removed the gap at cycle ${a.cycle} on ${label}.` }
     },
   ),
   defineOp(
@@ -447,7 +524,8 @@ export const OPS: OpDef[] = [
         if (ref.row.kind === 'bit') {
           checkBitValue(v)
           v = v.toLowerCase()
-        } else if (v.toLowerCase() === 'x' || v.toLowerCase() === 'z') v = v.toLowerCase()
+        } else if (ref.row.kind === 'text') v = v.toLowerCase() === 'z' ? '' : v
+        else if (v.toLowerCase() === 'x' || v.toLowerCase() === 'z') v = v.toLowerCase()
         else v = normalizeForRow(v, ref.row)
         next = setRange(next, ref.id, s0, s1, v)
       }

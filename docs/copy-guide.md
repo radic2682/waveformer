@@ -40,6 +40,8 @@ Keep these terms fixed everywhere (UI, README, manual).
 | range | 범위 | range | a selected block of cells |
 | time marker | 표지 | marker | named A, B, C on the ruler |
 | ruler | 눈금 | ruler | cycle numbers on the header row |
+| gap (time break) | 물결표 | gap | double wavy line for skipped time |
+| text row | 텍스트 | text | a label lane, spans with free text and no bit width |
 | insert / delete cycle | 사이클 삽입 / 사이클 삭제 | Insert cycle / Delete cycle | delete a row or item is `삭제`, clear cell values is `지우기` |
 | settings | 설정 | Settings | |
 | shortcut sheet | 단축키 | Shortcuts | |

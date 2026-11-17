@@ -3,7 +3,8 @@
  *
  * One character is one time unit (a clock cycle by default, or a half cycle with unit "half"):
  *   0 1 x z   bit values (x = unknown, z = high impedance); on a bus only x and z are allowed
- *   =         a new bus value, taken in order from the `values` list
+ *   =         a new bus or text value, taken in order from the `values` list
+ *             (on a text row x and z mean an empty cell, which draws no box)
  *   .         keep the previous unit's value
  *   p n       one clock pulse in a cycle (high then low / low then high); cycle unit only
  *   space _   ignored, use them to group characters
@@ -29,7 +30,7 @@ export interface ParseOptions {
 }
 
 export const WAVE_HELP =
-  'Bit rows use 0 1 x z . p n (e.g. "0011z."); bus rows use = x z . (e.g. "x==.x" with values ["A5","3C"]).'
+  'Bit rows use 0 1 x z . p n (e.g. "0011z."); bus rows use = x z . (e.g. "x==.x" with values ["A5","3C"]); text rows use = . and z for an empty cell (e.g. "z=.=" with values ["IDLE","DATA"]).'
 
 export function parseWave(wave: string, opts: ParseOptions): ParsedWave {
   const unit = opts.unit ?? 'cycle'
@@ -49,7 +50,7 @@ export function parseWave(wave: string, opts: ParseOptions): ParsedWave {
       if (!last) throw new ToolError(`wave position ${pos}: "." has nothing to repeat at the start of the wave. Start with 0, 1, x, z or =.`)
       cell = last
     } else if (ch === '=') {
-      if (opts.kind !== 'bus') {
+      if (opts.kind === 'bit') {
         throw new ToolError(`wave position ${pos}: "=" (a bus value) is not valid on a bit row. Use 0, 1, x, z, or make the row a bus with add_bus.`)
       }
       const v = data[dataIndex]
@@ -61,11 +62,11 @@ export function parseWave(wave: string, opts: ParseOptions): ParsedWave {
       dataIndex += 1
       cell = new Array<Value>(per).fill(v)
     } else if (lower === 'x' || lower === 'z') {
-      cell = new Array<Value>(per).fill(lower)
+      cell = new Array<Value>(per).fill(opts.kind === 'text' ? '' : lower)
     } else if (ch === '0' || ch === '1') {
-      if (opts.kind === 'bus') {
+      if (opts.kind !== 'bit') {
         throw new ToolError(
-          `wave position ${pos}: "${ch}" is not valid on a bus row. Use "=" with a values list (values: ["${ch}"] for a literal), or x / z.`,
+          `wave position ${pos}: "${ch}" is not valid on a ${opts.kind} row. Use "=" with a values list (values: ["${ch}"] for a literal), or x / z.`,
         )
       }
       cell = new Array<Value>(per).fill(ch)
@@ -101,7 +102,9 @@ export function formatWave(slots: readonly Value[], kind: RowKind, unit: WaveUni
       chars.push(v === '0' || v === '1' || v === 'z' ? v : 'x')
     } else if (prev !== null && v === prev) {
       chars.push('.')
-    } else if (v === 'x' || v === 'z') {
+    } else if (kind === 'text' && v === '') {
+      chars.push('z')
+    } else if (kind !== 'text' && (v === 'x' || v === 'z')) {
       chars.push(v)
     } else {
       chars.push('=')

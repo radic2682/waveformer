@@ -19,6 +19,25 @@
 .wave-scroll.dragging-marker .wave-svg { cursor: ew-resize; }
 
 .pop-title-gap { margin-top: 10px; }
+.pop.pop-wide { width: 232px; }
+/* 행 종류 팝업의 칸 꾸밈 */
+.pop-style { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
+.pop-style .pop-title { margin-bottom: 5px; }
+.pop-style .seg button { height: 24px; padding: 0 8px; font-size: 12px; }
+.seg-shape button { gap: 4px; padding: 0 5px; white-space: nowrap; }
+.ps-glyph { width: 16px; height: 10px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.ps-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: 12px; }
+.ps-range { flex: 1; min-width: 0; height: 16px; accent-color: var(--accent); }
+.ps-val { width: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.ps-apply {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 12px;
+}
+.ps-apply:hover { text-decoration: underline; }
 .seg-radix button { padding: 2px 4px 0; font-family: 'Cascadia Mono', Consolas, monospace; }
 .seg-radix button:first-child { font-family: inherit; padding-top: 0; }
 

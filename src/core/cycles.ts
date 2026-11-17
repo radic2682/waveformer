@@ -6,6 +6,7 @@
  * - 끼운 사이클은 바로 앞 값을 이어 간다(새 전이가 생기지 않는다).
  * - 화살표 끝점은 같이 밀린다. 지운 사이클 안에 있던 끝점의 화살표는 함께 지운다.
  */
+import { shiftGaps } from './gaps'
 import {
   type Anchor,
   MAX_CYCLES,
@@ -64,6 +65,7 @@ export function insertCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
     }),
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])
+  next = mapDomain(next, domainId, (d) => shiftGaps(d, s, 2))
   next = { ...next, arrows: shiftArrows(next.arrows, ids, s, 2) }
   if (next.dims) next = { ...next, dims: shiftArrows(next.dims, ids, s, 2) }
   if (isBase) {
@@ -95,6 +97,7 @@ export function deleteCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
     }),
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])
+  next = mapDomain(next, domainId, (d) => shiftGaps(d, s + 2, -2, [s, s + 2]))
   next = { ...next, arrows: shiftArrows(next.arrows, ids, s + 2, -2, [s, s + 2]) }
   if (next.dims) next = { ...next, dims: shiftArrows(next.dims, ids, s + 2, -2, [s, s + 2]) }
   if (isBase) {

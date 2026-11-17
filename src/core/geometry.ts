@@ -17,7 +17,8 @@ import {
   transitions,
 } from './model'
 import { type FlatEntry, flattenDomain } from './groups'
-import type { RowGroup } from './model'
+import type { RowGroup, RowKind, RowStyle } from './model'
+import { STYLE_DEFAULTS } from './rowstyle'
 
 export const NAME_W = 232
 export const HEADER_H = 26
@@ -322,7 +323,7 @@ export function busSlopeOf(slotW: number, _style: EdgeStyle = 'slope'): number {
  * 플롭 출력은 edge 직후에 바뀌므로(clk-to-q) edge 순간에는 이전 값이 그대로 보여야 한다 —
  * edge 에 전이를 걸쳐 그리면 setup/hold 를 어긴 것처럼 읽힌다. 그림에만 적용되고 데이터는 그대로다.
  */
-export function dataOffset(slotW: number, kind: 'bit' | 'bus', style: EdgeStyle): number {
+export function dataOffset(slotW: number, kind: RowKind, style: EdgeStyle): number {
   if (style === 'square') return 0
   const gap = Math.min(4, slotW * 0.12)
   return gap + (kind === 'bit' ? slopeOf(slotW) : busSlopeOf(slotW))
@@ -377,13 +378,17 @@ export function bitShape(values: readonly Value[], slotW: number, top: number, b
 }
 
 export interface BusSeg {
-  kind: 'data' | 'x' | 'z'
+  /** empty: 글자가 없는 text 칸(상자를 그리지 않는다) */
+  kind: 'data' | 'x' | 'z' | 'empty'
   /** 윤곽(닫힌 육각형 또는 Z 의 가운데 선) */
   d: string
   /** 육각형 꼭짓점. Z 는 선의 두 끝. */
   pts: [number, number][]
   text: string
   cx: number
+  /** 글자를 놓을 x 와 맞춤(center 면 가운데, left 면 왼쪽 끝) */
+  tx: number
+  anchor: 'middle' | 'start'
   /** 글자가 들어갈 수 있는 폭 */
   room: number
   /** 칸의 처음과 끝 x, 윗변·아랫변이 시작하고 끝나는 x, 비스듬한 폭 */
@@ -394,47 +399,74 @@ export interface BusSeg {
   s: number
 }
 
+export interface BusOpts {
+  /** 칸 꾸밈. 없으면 bus 기본(육각형). */
+  style?: RowStyle
+  /** text 행: 값이 글자 그대로이고 빈 값은 상자를 그리지 않는다 */
+  text?: boolean
+}
+
+function roundedBox(L: number, R: number, top: number, bottom: number, radius: number): string {
+  const r = Math.min(radius, (R - L) / 2, (bottom - top) / 2)
+  if (r < 0.5) return `M${f(L)} ${f(top)}H${f(R)}V${f(bottom)}H${f(L)}Z`
+  const a = (x: number, y: number) => `A${f(r)} ${f(r)} 0 0 1 ${f(x)} ${f(y)}`
+  return `M${f(L + r)} ${f(top)}H${f(R - r)}${a(R, top + r)}V${f(bottom - r)}${a(R - r, bottom)}H${f(L + r)}${a(L, bottom - r)}V${f(top + r)}${a(L + r, top)}Z`
+}
+
 /**
- * 버스 윤곽. 값이 바뀌는 곳은 뾰족하게 접힌 육각형 끝이고, 이웃한 칸의 끝이 X 로 엇갈린다.
- * X·Z 칸도 같은 모양의 뾰족한 끝을 가진다(X 는 빗금으로 채우고 Z 는 가운데 선만 긋는다).
- * 문서의 처음과 끝은 평평하게 닫는다.
+ * 버스 윤곽. 기본(hex)은 값이 바뀌는 곳이 뾰족하게 접힌 육각형 끝이고, 이웃한 칸의 끝이 X 로 엇갈린다.
+ * rect 는 세로 모서리 상자, round 는 둥근 상자이고 이웃한 상자 사이에 작은 틈을 둔다.
+ * X·Z 칸도 같은 모양의 끝을 가진다(X 는 빗금으로 채우고 Z 는 가운데 선만 긋는다).
+ * 문서의 처음과 끝은 평평하게 닫는다. text 행은 빈 값에서 상자를 그리지 않고, 빈 칸과 맞닿은 끝은 평평하다.
  */
-export function busShape(values: readonly Value[], slotW: number, top: number, bottom: number, style: EdgeStyle = 'square'): BusSeg[] {
+export function busShape(values: readonly Value[], slotW: number, top: number, bottom: number, style: EdgeStyle = 'square', opts: BusOpts = {}): BusSeg[] {
+  const st = opts.style ?? STYLE_DEFAULTS.bus
+  const text = opts.text === true
+  const hex = st.shape === 'hex'
   const mid = (top + bottom) / 2
-  const s = busSlopeOf(slotW, style)
+  const s = hex ? busSlopeOf(slotW, style) : 0
+  const gap = hex ? 0 : st.shape === 'round' ? 1.5 : 1
   const off = dataOffset(slotW, 'bus', style)
   const n = values.length
   const segs = segments(values)
+  const isEmpty = (v: Value) => text && v === ''
+  // 이웃이 상자를 가졌는가. 육각형은 Z 도 이웃으로 친다(가운데 선이 뾰족한 끝에 닿는다). 상자 모양은 상자끼리만 틈을 둔다.
+  const boxed = (v: Value | undefined) => v !== undefined && !isEmpty(v) && (hex || text || v !== 'z')
   return segs.map((seg, i) => {
-    const hasPrev = i > 0
-    const hasNext = i < segs.length - 1
+    const hasPrev = i > 0 && boxed(segs[i - 1]!.value)
+    const hasNext = i < segs.length - 1 && boxed(segs[i + 1]!.value)
     const x0 = edgeX(seg.start, n, slotW, off)
     const x1 = edgeX(seg.end, n, slotW, off)
-    const L = hasPrev ? x0 + s : x0
-    const R = hasNext ? x1 - s : x1
-    if (seg.value === 'z') {
-      return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, pts: [[x0, mid], [x1, mid]], text: '', cx: (x0 + x1) / 2, room: 0, x0, x1, L, R, s }
+    const L = hex ? (hasPrev ? x0 + s : x0) : x0 + (hasPrev ? gap : 0)
+    const R = hex ? (hasNext ? x1 - s : x1) : x1 - (hasNext ? gap : 0)
+    const cx = (x0 + x1) / 2
+    if (!text && seg.value === 'z') {
+      return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, pts: [[x0, mid], [x1, mid]], text: '', cx, tx: cx, anchor: 'middle', room: 0, x0, x1, L, R, s }
     }
-    const pts: [number, number][] = []
-    if (hasPrev) pts.push([x0, mid], [L, top])
-    else pts.push([x0, top])
-    if (hasNext) pts.push([R, top], [x1, mid], [R, bottom])
-    else pts.push([x1, top], [x1, bottom])
-    pts.push([L, bottom])
-    const d = `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
-    return {
-      kind: seg.value === 'x' ? 'x' : 'data',
-      d,
-      pts,
-      text: seg.value === 'x' ? '' : seg.value,
-      cx: (x0 + x1) / 2,
-      room: x1 - x0 - 2 * s - 6,
-      x0,
-      x1,
-      L,
-      R,
-      s,
+    if (isEmpty(seg.value)) {
+      return { kind: 'empty', d: '', pts: [], text: '', cx, tx: cx, anchor: 'middle', room: 0, x0, x1, L, R, s }
     }
+    let pts: [number, number][]
+    let d: string
+    if (hex) {
+      pts = []
+      if (hasPrev) pts.push([x0, mid], [L, top])
+      else pts.push([x0, top])
+      if (hasNext) pts.push([R, top], [x1, mid], [R, bottom])
+      else pts.push([x1, top], [x1, bottom])
+      pts.push([L, bottom])
+      d = `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
+    } else {
+      pts = [[L, top], [R, top], [R, bottom], [L, bottom]]
+      d = st.shape === 'round' ? roundedBox(L, R, top, bottom, st.radius) : `M${f(L)} ${f(top)}H${f(R)}V${f(bottom)}H${f(L)}Z`
+    }
+    const isX = !text && seg.value === 'x'
+    const pad = hex ? s + 5 : 5 + (st.shape === 'round' ? Math.min(st.radius, 8) * 0.4 : 0)
+    const left = st.align === 'left'
+    const tx = left ? L + pad : (L + R) / 2
+    // 가운데 맞춤의 육각형은 예전 값을 그대로 쓴다(글자 폭이 달라지지 않게)
+    const room = left ? R - tx - (hex ? s + 2 : 4) : hex ? x1 - x0 - 2 * s - 6 : R - L - 2 * pad
+    return { kind: isX ? 'x' : 'data', d, pts, text: isX ? '' : seg.value, cx, tx, anchor: left ? 'start' : 'middle', room, x0, x1, L, R, s }
   })
 }
 
@@ -584,4 +616,78 @@ export function dimGeom(p1: { x: number; y: number }, p2: { x: number; y: number
   const tx = (x1 + x2) / 2
   const ty = inside ? y : side === 'above' ? y - 11 : y + 11
   return { x1, x2, y, ext, line, heads, tx, ty, inside, boxW }
+}
+
+/* ── 끊김 표시(물결표) ─────────────────────────────────────────────── */
+
+/** 두 물결선 사이 간격의 절반(선 중심까지)과 물결 진폭(px) */
+export const GAP_HALF = 3.4
+export const GAP_AMP = 1.5
+/** 물결 한 주기의 세로 길이(px) 쯤. 높이에 맞춰 주기 수를 정한다. */
+const GAP_PERIOD = 26
+
+export interface GapGeom {
+  /** 두 물결선 사이를 메우는 닫힌 경로. 바탕색으로 칠해 파형을 끊는다. */
+  knock: string
+  /** 나란한 두 물결선 */
+  strokes: [string, string]
+  /** 물결을 포함한 가로 폭(선 중심 기준) */
+  width: number
+}
+
+/** x = cx 에서 세로로 y0..y1 에 걸친 끊김 표시. 높이에 맞춰 물결 수가 정해진다. */
+export function gapGeom(cx: number, y0: number, y1: number): GapGeom {
+  const h = Math.max(4, y1 - y0)
+  const half = Math.max(2, Math.round(h / GAP_PERIOD) * 2)
+  const dy = h / half
+  const k = GAP_AMP * (4 / 3)
+  const curves = (o: number) => {
+    const out: [number, number, number, number, number, number][] = []
+    for (let i = 0; i < half; i += 1) {
+      const sg = i % 2 === 0 ? 1 : -1
+      const ya = y0 + i * dy
+      out.push([cx + o + sg * k, ya + dy / 3, cx + o + sg * k, ya + (2 * dy) / 3, cx + o, ya + dy])
+    }
+    return out
+  }
+  const fwd = (o: number) => `M${f(cx + o)} ${f(y0)}${curves(o).map((c) => `C${c.map(f).join(' ')}`).join('')}`
+  const right = curves(GAP_HALF)
+  // 오른쪽 선을 거꾸로 되짚어 닫는다
+  let back = `L${f(cx + GAP_HALF)} ${f(y0 + h)}`
+  for (let i = right.length - 1; i >= 0; i -= 1) {
+    const c = right[i]!
+    const sy = i === 0 ? y0 : right[i - 1]![5]
+    back += `C${f(c[2])} ${f(c[3])} ${f(c[0])} ${f(c[1])} ${f(cx + GAP_HALF)} ${f(sy)}`
+  }
+  return { knock: `${fwd(-GAP_HALF)}${back}Z`, strokes: [fwd(-GAP_HALF), fwd(GAP_HALF)], width: 2 * (GAP_HALF + GAP_AMP) }
+}
+
+export interface GapSpan {
+  id: string
+  x: number
+  /** 본문(클럭과 행)의 세로 구간 */
+  body: { y0: number; y1: number }
+  /** 머리줄(눈금)의 세로 구간. 행 끊김에는 없다. */
+  head: { y0: number; y1: number } | null
+  rowId: string | null
+  b: number
+  domainId: string
+}
+
+/** 화면용: 모든 끊김의 위치와 세로 구간 */
+export function layoutGaps(layout: Layout): GapSpan[] {
+  const out: GapSpan[] = []
+  for (const band of layout.bands) {
+    for (const g of band.domain.gaps ?? []) {
+      const x = g.b * band.slotW
+      if (g.row === null) {
+        out.push({ id: g.id, x, body: { y0: band.y0, y1: band.y1 }, head: { y0: band.y0 - HEADER_H, y1: band.y0 }, rowId: null, b: g.b, domainId: band.domain.id })
+        continue
+      }
+      const it = layout.items.find((i) => i.kind === 'row' && i.id === g.row)
+      if (!it) continue
+      out.push({ id: g.id, x, body: { y0: it.y + 2, y1: it.y + it.h - 2 }, head: null, rowId: g.row, b: g.b, domainId: band.domain.id })
+    }
+  }
+  return out
 }

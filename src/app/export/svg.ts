@@ -12,6 +12,8 @@
 import { exportRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { displayBusValue } from '../../core/busvalue'
+import { rowStyleOf } from '../../core/rowstyle'
+import { clockRowLabel } from '../../core/clocklabel'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
 import { dimText, dimsOf } from '../../core/annotations'
 import { formatDelta, markerDelta, markerLabel } from '../../core/markers'
@@ -29,6 +31,7 @@ import {
   dataOffset,
   dimGeom,
   domainGrid,
+  gapGeom,
   layoutDoc,
   waveBox,
 } from '../../core/geometry'
@@ -84,6 +87,8 @@ const DOMAIN_HEAD_H = 20
 const DOMAIN_GAP = 8
 const TITLE_H = 28
 const CAPTION_H = 24
+/** 클럭 행 이름 열의 아이콘 폭(아이콘 14 + 간격은 따로) */
+const CLOCK_GLYPH_W = 14
 
 const f = (n: number) => String(Math.round(n * 100) / 100)
 
@@ -152,6 +157,9 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const fBus = `${FW.strong} ${FS.md}px ${SANS}`
   const fLbl = fDim
 
+  // 눈금이 있거나 도메인이 여럿이면 도메인 머리줄이 이름과 주기를 보인다. 그때 클럭 행에는 이름을 다시 쓰지 않는다.
+  const headerShown = o.ruler !== 'off' || (doc.domains.length > 1 && o.names)
+
   // 이름 열 폭
   const rowsOf = (d: (typeof doc.domains)[number]) => d.rows
   let nameW = 0
@@ -160,7 +168,10 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     for (const d of doc.domains) {
       const head = measure(d.name, fNameB) + 8 + measure(hasClock(d) ? `${trimNum(d.period)} ns` : 'async', fDim)
       longest = Math.max(longest, head)
-      if (hasClock(d)) longest = Math.max(longest, measure(d.name, fName))
+      if (hasClock(d)) {
+        const cl = clockRowLabel(d, headerShown)
+        longest = Math.max(longest, measure(`${cl.name ? `${cl.name} ` : ''}${cl.freq}`, fName) + CLOCK_GLYPH_W)
+      }
       for (const r of rowsOf(d)) {
         const suffix = r.kind === 'bus' ? ` [${r.width - 1}:0]` : ''
         longest = Math.max(longest, measure(r.name, fName) + (suffix ? measure(suffix, fDim) : 0))
@@ -183,6 +194,13 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
 
   const grid: string[] = []
   const waves: string[] = []
+  const gapsOut: string[] = []
+  const gapW = crispWidth(style.waveW * 0.9, snap).px
+  /** 두 물결선과 그 사이의 바탕색. 바탕색이 파형을 끊는다. */
+  const gapPiece = (x: number, ya: number, yb: number, kc: string): string => {
+    const g = gapGeom(x, ya, yb)
+    return `<path d="${g.knock}" fill="${kc}" stroke="none"/><path d="${g.strokes.join('')}" stroke="${pal.wave}" stroke-width="${f(gapW)}" stroke-linecap="butt" fill="none"/>`
+  }
   const ruler: string[] = []
   const texts: string[] = []
   const heads: string[] = []
@@ -253,6 +271,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     y += hh
 
     const y0 = y
+    const rowSpan = new Map<string, { y: number; h: number }>()
     for (const r of rows) {
       if (r.kind === 'group' && r.entry) {
         const e = r.entry
@@ -281,9 +300,20 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
       const { top, bottom } = waveBox(y, rh, rh)
       const mid = (top + bottom) / 2
       rowCy.set(r.id, y + rh / 2)
+      rowSpan.set(r.id, { y, h: rh })
       rowCount += 1
       if (r.kind === 'clock') {
-        if (o.names) texts.push(`<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${pal.inkDim}">${esc(fitName(d.name))}</text>`)
+        if (o.names) {
+          // 클럭 행: 아이콘과 주파수만. 머리줄이 없는 그림에서만 이름을 앞에 둔다.
+          const cl = clockRowLabel(d, headerShown)
+          const freqText = cl.name ? `${fitName(cl.name, measure(` ${cl.freq}`, fName) + CLOCK_GLYPH_W)} ${cl.freq}` : cl.freq
+          const tw = measure(freqText, fName)
+          const gx = X0 - 14 - tw - 6 - CLOCK_GLYPH_W
+          texts.push(
+            `<path d="M${f(gx + 0.5)} ${f(mid + 3.5)}H${f(gx + 3.5)}V${f(mid - 3.5)}H${f(gx + 7)}V${f(mid + 3.5)}H${f(gx + 10.5)}V${f(mid - 3.5)}H${f(gx + 13.5)}" stroke="${pal.inkDim}" stroke-width="${f(Math.max(hair * 2, 1))}" stroke-linecap="butt" stroke-linejoin="miter" fill="none"/>` +
+              `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${pal.inkDim}">${esc(freqText)}</text>`,
+          )
+        }
         let g = `<path d="${clockPath(band.slots, slotW, top, bottom)}" stroke="${pal.clock}"/>`
         if (cPx >= 28) {
           const marks: string[] = []
@@ -319,14 +349,22 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           if (shape.zd) g += `<path d="${shape.zd}" stroke="${color}" stroke-opacity="0.5" stroke-linecap="butt"/>`
           waves.push(`<g>${g}</g>`)
         } else {
-          const segs = busShape(values, slotW, top, bottom, edge)
+          const rs = rowStyleOf(row)
+          const isText = row.kind === 'text'
+          const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText })
           const data = segs.filter((s) => s.kind === 'data').map((s) => s.d).join('')
           const xs = segs.filter((s) => s.kind === 'x')
           const zs = segs.filter((s) => s.kind === 'z').map((s) => s.d).join('')
+          const edgeStroke = rs.border ? color : 'none'
           let g = ''
-          if (data) g += `<path d="${data}" fill="${color}" fill-opacity="${pal.busFillOpacity}" stroke="${color}" stroke-linejoin="miter"/>`
+          if (data) {
+            // solid: 바탕색으로 한 번 깔아 뒤의 격자와 선이 비치지 않게 하고, 그 위에 진한 옅은 색을 얹는다
+            if (rs.fill === 'solid') g += `<path d="${data}" fill="${knock}" stroke="none"/>`
+            const op = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? Math.max(0.2, pal.busFillOpacity * 2.4) : pal.busFillOpacity
+            g += `<path d="${data}" fill="${op > 0 ? color : 'none'}"${op > 0 ? ` fill-opacity="${f(op)}"` : ''} stroke="${edgeStroke}" stroke-linejoin="${rs.shape === 'hex' ? 'miter' : 'round'}"/>`
+          }
           if (xs.length) {
-            g += `<path d="${xs.map((s) => s.d).join('')}" stroke="${color}" stroke-linejoin="miter"/>`
+            g += `<path d="${xs.map((s) => s.d).join('')}" stroke="${edgeStroke}" stroke-linejoin="miter"/>`
             const h = xs.map((s) => hatchPath(s.L + 0.5, s.R - 0.5, top + 0.5, bottom - 0.5)).join('')
             if (h) g += `<path d="${h}" stroke="${pal.hatch}" stroke-width="${f(Math.max(hair, 0.9))}" stroke-linecap="butt"/>`
           }
@@ -335,12 +373,13 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           const t: string[] = []
           for (const s of segs) {
             if (s.kind !== 'data') continue
-            const shown = ellipsize(displayBusValue(s.text, row.radix, row.width), s.x1 - s.x0 - 2 * s.s - 8, fBus, measure)
+            const raw = isText ? s.text : displayBusValue(s.text, row.radix, row.width)
+            const shown = ellipsize(raw, s.room + 2, fBus, measure)
             if (!shown) continue
-            const cx = (s.x0 + s.x1) / 2
-            const hw = measure(shown, fBus) / 2 + 3
-            busBoxes.push({ x0: cx - hw, x1: cx + hw, y0: mid - 8, y1: mid + 8 })
-            t.push(`<text x="${f(cx)}" y="${f(mid + 4.2)}" text-anchor="middle">${esc(shown)}</text>`)
+            const tw = measure(shown, fBus)
+            const bx0 = s.anchor === 'start' ? s.tx - 3 : s.tx - tw / 2 - 3
+            busBoxes.push({ x0: bx0, x1: bx0 + tw + 6, y0: mid - 8, y1: mid + 8 })
+            t.push(`<text x="${f(s.tx)}" y="${f(mid + 4.2)}" text-anchor="${s.anchor}">${esc(shown)}</text>`)
           }
           if (t.length) texts.push(`<g transform="translate(${f(X0)} 0)" font-size="${FS.md}" font-weight="${FW.strong}" style="font-variant-numeric:tabular-nums" fill="${pal.ink}">${t.join('')}</g>`)
         }
@@ -349,6 +388,18 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
       if (((tick += 1) & 7) === 0) yield
     }
     bands.push({ y0, y1: y })
+    // 끊김 표시: 도메인 전체는 눈금부터 마지막 행까지, 행 하나는 그 행만 가른다
+    for (const gp of d.gaps ?? []) {
+      const gx = gp.b * slotW
+      if (gp.b < 1 || gx >= W) continue
+      if (gp.row === null) {
+        if (y > y0) gapsOut.push(gapPiece(gx, y0, y, knock))
+        if (o.ruler !== 'off') gapsOut.push(gapPiece(gx, rt, y0, pal.rulerBand ?? knock))
+      } else {
+        const sp = rowSpan.get(gp.row)
+        if (sp) gapsOut.push(gapPiece(gx, sp.y + 2, sp.y + sp.h - 2, knock))
+      }
+    }
     if (o.grid && y > y0) {
       const parts: string[] = []
       for (const gx of domainGrid(band).cycles) {
@@ -477,6 +528,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   if (rulerTicks.length) out.push(`<path d="${rulerTicks.join('')}" stroke="${pal.rulerLine}" stroke-width="${f(hair)}" stroke-linecap="butt"/>`)
   out.push(...ruler.map((r) => r))
   out.push(`<g transform="translate(${f(X0 + off)} ${f(off)})" stroke-width="${f(wave.px)}">${waves.join('')}</g>`)
+  if (gapsOut.length) out.push(`<g transform="translate(${f(X0)} 0)">${gapsOut.join('')}</g>`)
   out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}</g>`)
   out.push(`<g>${heads.join('')}${texts.join('')}${cap.join('')}</g>`)
   out.push('</svg>')
