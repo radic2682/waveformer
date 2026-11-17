@@ -21,7 +21,7 @@ Call waveformer_guide for details by topic.`
 const OVERVIEW = `# Waveformer overview
 
 - **Documents are live tabs.** Each tab has a stable \`doc_id\` (see get_state). Leave doc_id out to use the active tab.
-- A diagram has one or more **domains** (clock domains, each with a period in ns) holding **rows**: 1-bit signals, multi-bit buses, extra clock rows. A clocked domain also has an automatic clock row addressed as \`clock:<domain>\`.
+- A diagram has one or more **domains** (clock domains, each with a period in ns) holding **rows**: 1-bit signals, multi-bit buses, derived clock rows (add_clock_row: div, phase, gates). A reviewer may leave pen ink and notes (get_ink). A clocked domain also has an automatic clock row addressed as \`clock:<domain>\`.
 - Length is \`cycles\` of the first (base) domain. Cycle numbers are 0-based; cycle 2 starts at clock edge 2; half cycles are 2.5.
 - Rows are named by their name ("req"). If two domains reuse a name, write "domain/name".
 - Extras: **arrows** (causality between two edges), **dimensions** (measured time between two edges), **groups** (collapsible row headers), **markers** (A..H on the ruler), per-row colors, bus radix.
@@ -67,10 +67,11 @@ const UNDO = `# Undo and visibility
 const TOOLS = `# Tool map
 
 State: get_state, list_tabs, switch_tab, close_tab, new_doc, open_file, open_example, save, save_as, undo, redo.
-Read: describe_diagram, export_wavedrom, render_png, render_svg.
-Edit rows: add_signal, add_bus, add_clock, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind, set_bus_radix, set_bus_width.
+Read: describe_diagram, get_ink (review ink and notes), export_wavedrom, render_png, render_svg.
+Edit rows: add_signal, add_bus, add_clock, add_clock_row (divided or gated clock), set_clock_row, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind, set_bus_radix, set_bus_width.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.
 Annotations: add_arrow, update_arrow, remove_arrow, add_dimension, update_dimension, remove_dimension, add_marker, move_marker, remove_marker, clear_markers.
+Feedback: get_ink, clear_ink (confirm true). Ink is drawn by the person in feedback mode; render with ink true to include it.
 Structure: add_group, ungroup, collapse_group, rename_group, move_group, add_domain, remove_domain, rename_domain, set_domain_period, set_domain_async, set_name_width.
 Batch: batch_edit (all edit ops above as {"op": name, ...}).
 Import/export: import_wavedrom, export_wavedrom, export_image (png/svg to a path or the clipboard).

@@ -10,11 +10,15 @@ import { addDim, deleteDim, updateDim } from '../src/core/annotations'
 import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
 import { duplicateRows } from '../src/core/rowops'
 import {
+  type ClockSpec,
   type Domain,
   type Value,
   type WaveDoc,
   DOC_VERSION,
+  MAX_CLOCK_DIV,
   MAX_CYCLES,
+  clearInk,
+  setClockRow,
   MIN_CYCLES,
   NAME_WIDTH_MAX,
   NAME_WIDTH_MIN,
@@ -142,6 +146,7 @@ function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], e
     )
   }
   const row = found.row
+  if (row.kind === 'clock') throw new ToolError(`"${row.name}" is a clock row; its values are derived. Change it with set_clock_row, or convert it with set_row_kind to a bit row first.`)
   const radix = row.kind === 'bus' ? row : null
   const clean = slots.map((v) => (radix ? normalizeForRow(v, radix) : v))
   return mapRow(doc, row.id, (r) => {
@@ -168,6 +173,28 @@ function checkBitValue(v: string): void {
   }
 }
 
+/** Validate div / phase / gates for a clock row of `domain` and return the patch. */
+function checkClock(doc: WaveDoc, domain: Domain, a: { div?: number; phase?: number; gates?: [number, number][] }): Partial<ClockSpec> {
+  const patch: Partial<ClockSpec> = {}
+  if (a.div !== undefined) {
+    if (!Number.isInteger(a.div) || a.div < 1 || a.div > MAX_CLOCK_DIV) throw new ToolError(`div must be a whole number from 1 to ${MAX_CLOCK_DIV} (the app offers 1, 2, 4, 8, 16).`)
+    patch.div = a.div
+  }
+  if (a.phase !== undefined) {
+    if (!Number.isFinite(a.phase) || a.phase < 0 || (a.phase * 2) % 1 !== 0) throw new ToolError('phase is a delay in cycles in steps of 0.5 (0 or 0.5 in the app).')
+    patch.phase = a.phase
+  }
+  if (a.gates !== undefined) {
+    const n = slotsOf(doc, domain) / 2
+    for (const g of a.gates) {
+      if (!(g[0] >= 0) || !(g[1] > g[0]) || (g[0] * 2) % 1 !== 0 || (g[1] * 2) % 1 !== 0) throw new ToolError(`Gate [${g[0]}, ${g[1]}) is not valid: use cycle numbers in steps of 0.5 with start < end.`)
+      if (g[1] > n) throw new ToolError(`Gate [${g[0]}, ${g[1]}) is past the end of domain "${domain.name}" (${n} cycles).`)
+    }
+    patch.gates = a.gates
+  }
+  return patch
+}
+
 /* ── row creation (shared by add_* ops and create_diagram) ──────────── */
 
 export interface RowSpec {
@@ -176,6 +203,10 @@ export interface RowSpec {
   width?: number
   radix?: 'hex' | 'dec' | 'bin'
   color?: string
+  /** clock rows: how the row is derived from the domain clock */
+  div?: number
+  phase?: number
+  gates?: [number, number][]
   wave?: string
   values?: string[]
   unit?: WaveUnit
@@ -207,6 +238,12 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
     if (spec.radix) next = setBusRadix(next, rowId, spec.radix)
   }
   if (spec.color !== undefined) next = updateRow(next, rowId, { color: checkColor(spec.color) })
+  if (kind === 'clock') {
+    if (spec.wave !== undefined || spec.values?.length) throw new ToolError('A clock row has no wave string; its values come from div, phase and gates. Use add_signal for a painted row.')
+    next = setClockRow(next, rowId, checkClock(next, domain, spec))
+    return { doc: next, rowId }
+  }
+  if (spec.div !== undefined || spec.phase !== undefined || spec.gates !== undefined) throw new ToolError('div, phase and gates only apply to clock rows. Use add_clock_row.')
   if (spec.wave !== undefined) {
     const rowKind = kind === 'bus' ? 'bus' : 'bit'
     const parsed = parseWave(spec.wave, { kind: rowKind, values: spec.values, unit: spec.unit })
@@ -227,7 +264,10 @@ export const domainsSchema = z
         .array(
           z.object({
             name: z.string().describe('Row name, e.g. "req".'),
-            kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values.'),
+            kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values; "clock" for a derived clock row (use div, phase, gates instead of wave).'),
+            div: z.number().int().min(1).max(MAX_CLOCK_DIV).optional().describe('Clock rows: divide ratio.'),
+            phase: z.number().min(0).optional().describe('Clock rows: delay in cycles (steps of 0.5).'),
+            gates: z.array(z.tuple([z.number().min(0), z.number().min(0)])).optional().describe('Clock rows: cycle ranges [start, end) held low.'),
             wave: z.string().optional().describe('Wave string, e.g. "0011100" or "x==.x" for a bus.'),
             values: z.array(z.string()).optional().describe('Bus values for each "=" in wave.'),
             unit: z.enum(['cycle', 'half']).optional(),
@@ -344,7 +384,7 @@ export const OPS: OpDef[] = [
   ),
   defineOp(
     'add_clock',
-    'Add an extra clock-like 1-bit row (toggles every cycle; edit it afterwards for gated or divided clocks). Every clocked domain already has its own automatic clock row; you do not need this for that.',
+    'Add an extra clock row derived from the domain clock (same as add_clock_row with div 1). Every clocked domain already has its own automatic clock row; you do not need this for that.',
     { domain: domainArg, name: z.string().min(1).describe('Name, e.g. "gclk".'), color: colorArg, index: z.number().int().min(0).optional() },
     (doc, a) => {
       const domain = resolveDomain(doc, a.domain)
@@ -352,6 +392,46 @@ export const OPS: OpDef[] = [
       return { doc: r.doc, note: `Added clock row "${a.name}" to domain "${domain.name}".` }
     },
   ),
+  defineOp(
+    'add_clock_row',
+    'Add a derived clock row: the domain clock divided by div, optionally delayed by half a cycle (phase 0.5) and held low in gate ranges. Its values are computed, not painted, so it follows cycle inserts and period changes. Use this for divided and gated clocks.',
+    {
+      domain: domainArg,
+      name: z.string().min(1).describe('Name, e.g. "clk_div2".'),
+      div: z.number().int().min(1).max(MAX_CLOCK_DIV).optional().describe('Divide ratio: 1 = same as the domain clock, 2 = half the rate, 4, 8, 16 ... (default 1).'),
+      phase: z.number().min(0).optional().describe('Delay in cycles, steps of 0.5 (default 0; 0.5 = half a cycle late).'),
+      gates: z.array(z.tuple([z.number().min(0), z.number().min(0)])).optional().describe('Cycle ranges [start, end) where the clock is held low, e.g. [[4,8]].'),
+      color: colorArg,
+      index: z.number().int().min(0).optional(),
+    },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const r = addRowSpec(doc, domain, { ...a, kind: 'clock' })
+      return { doc: r.doc, note: `Added clock row "${a.name}" (div ${a.div ?? 1}) to domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'set_clock_row',
+    'Change a clock row: divide ratio, phase (half-cycle delay) and/or gate ranges. Only the fields you pass change. Pass gates [] to remove all gates.',
+    {
+      row: rowArg,
+      div: z.number().int().min(1).max(MAX_CLOCK_DIV).optional(),
+      phase: z.number().min(0).optional().describe('Delay in cycles, steps of 0.5.'),
+      gates: z.array(z.tuple([z.number().min(0), z.number().min(0)])).optional().describe('Cycle ranges [start, end) held low. Replaces the existing gates.'),
+    },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (ref.row.kind !== 'clock') throw new ToolError(`"${ref.row.name}" is not a clock row. Create one with add_clock_row, or use set_wave for a painted row.`)
+      const patch = checkClock(doc, ref.domain, a)
+      if (!Object.keys(patch).length) throw new ToolError('Pass at least one of div, phase, gates.')
+      return { doc: setClockRow(doc, ref.id, patch) }
+    },
+  ),
+  defineOp('clear_ink', 'Delete all feedback ink (pen strokes, highlights and notes) from the diagram. Requires confirm true. Cannot be undone except with the app\'s undo.', { confirm: z.boolean().describe('Must be true.') }, (doc, a) => {
+    if (a.confirm !== true) throw new ToolError('clear_ink deletes every stroke and note. Pass confirm true to go ahead.')
+    const n = doc.ink?.length ?? 0
+    return { doc: clearInk(doc), note: n ? `Removed ${plural(n, 'ink item')}.` : 'There was no ink.' }
+  }),
   defineOp('remove_row', 'Remove a signal or bus row. Arrows attached to it are removed too.', { row: rowArg }, (doc, a) => {
     const ref = resolveSignalRow(doc, a.row)
     const attached = doc.arrows.filter((x) => x.from.rowId === ref.id || x.to.rowId === ref.id).length
@@ -414,8 +494,8 @@ export const OPS: OpDef[] = [
   ),
   defineOp(
     'set_row_kind',
-    'Convert a row between "bit" and "bus". Bus to bit maps non-zero values to 1.',
-    { row: rowArg, kind: z.enum(['bit', 'bus']) },
+    'Convert a row between "bit", "bus" and "clock". Bus to bit maps non-zero values to 1. Clock to bit/bus freezes the values as they are drawn now; to clock replaces the values with a plain clock (use set_clock_row after).',
+    { row: rowArg, kind: z.enum(['bit', 'bus', 'clock']) },
     (doc, a) => {
       const ref = resolveSignalRow(doc, a.row)
       return { doc: setRowKind(doc, ref.id, a.kind) }

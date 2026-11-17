@@ -160,14 +160,43 @@ export function inkBounds(doc: Pick<WaveDoc, 'ink'>): { t0: number; t1: number }
   return ink.length && Number.isFinite(t0) ? { t0: round3(t0), t1: round3(t1) } : null
 }
 
-export function inkSummary(doc: Pick<WaveDoc, 'ink'>): { strokes: number; highlights: number; notes: number; bounds: { t0: number; t1: number } | null; notes_text: string[] } {
+/** 행(레이아웃 항목) id 를 사람이 읽는 이름으로: 신호 행 이름, 도메인 클럭, 머리줄 */
+function rowName(doc: WaveDoc, id: string | null | undefined): string | null {
+  if (!id) return null
+  for (const d of doc.domains) {
+    if (id === `clk:${d.id}`) return `clock:${d.name}`
+    if (id === `hdr:${d.id}`) return `header:${d.name}`
+    const r = d.rows.find((x) => x.id === id)
+    if (r) return r.name
+    const g = d.groups?.find((x) => `grp:${x.id}` === id)
+    if (g) return `group:${g.name}`
+  }
+  return null
+}
+
+/** get_ink 의 답: 개수, 시간 범위(ns), 메모 글자와 그 자리 */
+export function inkReport(doc: WaveDoc): {
+  strokes: number
+  highlights: number
+  notes: number
+  bounds_ns: { from: number; to: number } | null
+  notes_text: { text: string; at_ns: number; row: string | null }[]
+  rows_touched: string[]
+} {
   const ink = doc.ink ?? []
+  const b = inkBounds(doc)
+  const touched = new Set<string>()
+  for (const i of ink) {
+    const n = rowName(doc, i.row)
+    if (n) touched.add(n)
+  }
   return {
     strokes: ink.filter((i) => i.tool === 'pen').length,
     highlights: ink.filter((i) => i.tool === 'highlighter').length,
     notes: ink.filter((i) => i.tool === 'note').length,
-    bounds: inkBounds(doc),
-    notes_text: ink.filter((i) => i.tool === 'note').map((i) => i.text ?? ''),
+    bounds_ns: b ? { from: b.t0, to: b.t1 } : null,
+    notes_text: ink.filter((i) => i.tool === 'note').map((i) => ({ text: i.text ?? '', at_ns: i.points[0]![0], row: rowName(doc, i.row) })),
+    rows_touched: [...touched],
   }
 }
 

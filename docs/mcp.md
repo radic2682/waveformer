@@ -121,9 +121,10 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 |---|---|---|
 | `create_diagram` | `path`, `cycles?`, `domains?`, `overwrite?` | New file. `domains`: `[{name?, period_ns?, async?, signals?: [{name, kind?: bit/bus/clock, wave?, values?, unit?, width?, radix?, color?}]}]`. Fails if the file exists unless `overwrite`. |
 | `open_diagram` | `path` | Read and validate a file, return the summary. |
+| `get_ink` | `path` | Feedback ink: stroke, highlight and note counts, time range in ns, note texts. |
 | `describe_diagram` | `path`, `format?: text/json` | Summary: domains, rows with per-cycle wave strings, groups, arrows (`#n`), dimensions (`#n`), markers. |
 | `save_diagram` | `path`, `save_as?`, `overwrite?` | Rewrite in canonical form or save a copy. |
-| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `output_path?` | PNG returned as an image, SVG as text; optionally also written to a file. |
+| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `ink?`, `output_path?` | PNG returned as an image, SVG as text; optionally also written to a file. |
 | `export_wavedrom` | `path`, `out_path?`, `include_extension?` | WaveDrom WaveJSON text (plain, without the Waveformer block by default). |
 | `import_wavedrom` | `path`, `json`, `overwrite?` | New diagram from WaveJSON text or object. Groups become domains, `node`/`edge` become arrows. |
 | `batch_edit` | `path`, `ops[]` | Many edits, one atomic save (see below). |
@@ -134,7 +135,10 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 |---|---|
 | `add_signal` | `name`, `domain?`, `wave?`, `values?`, `unit?`, `color?`, `index?` |
 | `add_bus` | `name`, `domain?`, `width?`, `radix?: hex/dec/bin`, `wave?`, `values?`, `unit?`, `color?`, `index?` |
-| `add_clock` | `name`, `domain?`, `color?`, `index?` (an extra clock-like row, e.g. a gated clock) |
+| `add_clock` | `name`, `domain?`, `color?`, `index?` (an extra clock row, same as `add_clock_row` with div 1) |
+| `add_clock_row` | `name`, `domain?`, `div?` (1, 2, 4, 8, 16 ...), `phase?` (0 or 0.5 cycles), `gates?` (`[[start, end], ...]` cycle ranges held low), `color?`, `index?` (a derived divided or gated clock) |
+| `set_clock_row` | `row`, `div?`, `phase?`, `gates?` |
+| `clear_ink` | `confirm: true` (delete all feedback ink) |
 | `remove_row` | `row` (attached arrows go too) |
 | `rename_row` | `row`, `new_name` |
 | `move_row` | `row`, `index` |
