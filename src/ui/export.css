@@ -111,3 +111,25 @@
 .ex-options { gap: 7px 12px; }
 .ex-options .ex-check { height: 20px; }
 .ex-grid { margin: -6px 0; }
+
+/* ── 테마 고르기 ── */
+.ex-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.ex-theme {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  min-width: 0; padding: 5px 2px 4px;
+  border: 1px solid transparent; border-radius: 7px; background: none;
+  color: var(--text-muted); font-size: 11px; line-height: 13px; cursor: pointer;
+}
+.ex-theme span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-theme:hover { background: var(--chrome-hover); color: var(--ink); }
+.ex-theme.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--ink); font-weight: 650; }
+.ex-theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-swatch { display: block; flex: 0 0 auto; border-radius: 3px; box-shadow: 0 0 0 1px var(--divider-strong); }
+
+/* ── 복사 단추 옆 테마 메뉴 ── */
+.tb-split { display: inline-flex; align-items: center; }
+.tb-split .tb-text:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tb-split .tb-caret { min-width: 18px; width: 18px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.floating.theme-menu { min-width: 190px; }
+.theme-menu-head { padding: 3px 10px 5px; color: var(--text-dim); font-size: 11px; font-weight: 650; }
+.theme-menu .menu-item { height: 30px; }

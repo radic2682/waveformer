@@ -8,6 +8,7 @@ import { ToolError } from './errors'
 import { GUIDE, SERVER_INSTRUCTIONS, drawProtocolPrompt, explainDiagramPrompt } from './guide'
 import { type OpContext, OPS, applyOps, batchOpSchema, buildDoc, domainsSchema } from './ops'
 import { renderPng, renderSvg } from './render'
+import { type ExportStyleId, STYLE_ORDER, describeThemes } from '../src/app/export/styles'
 import { vcdListSignals, vcdToDiagram } from './vcd'
 import { exists, loadDoc, resolvePath, saveDoc, writeTextAtomic } from './store'
 
@@ -198,6 +199,17 @@ export function createServer(): ServerHandle {
     }),
   )
 
+  server.registerTool(
+    'list_themes',
+    {
+      title: 'List image themes',
+      description: 'List the image themes accepted by render_diagram style: id, description, background color, and whether it is dark.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    guard(async () => text(JSON.stringify(describeThemes(), null, 2))),
+  )
+
   /* ── render ─────────────────────────────────────────────────────── */
 
   server.registerTool(
@@ -209,7 +221,7 @@ export function createServer(): ServerHandle {
       inputSchema: {
         path: pathArg,
         format: z.enum(['svg', 'png']).optional().describe('Default "png".'),
-        style: z.enum(['screen', 'paper', 'dark']).optional().describe('Look of the picture: "screen" (default, like the app), "paper" (문서: black on white, for documents) or "dark" (어둡게).'),
+        style: z.enum(STYLE_ORDER as [ExportStyleId, ...ExportStyleId[]]).optional().describe(`Theme id (default "screen", like the app). One of: ${STYLE_ORDER.join(', ')}.`),
         ruler: z.enum(['cycle', 'time', 'off']).optional().describe('Top ruler: cycle numbers (default), time in ns, or none.'),
         grid: z.boolean().optional().describe('Draw cycle grid lines (default false).'),
         scale: z.number().min(0.5).max(6).optional().describe('PNG pixel scale (default 2).'),

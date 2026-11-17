@@ -43,7 +43,7 @@ import { Dialog, UnsavedDialog, type UnsavedChoice } from './shell/Dialog'
 import { SettingsDialog } from './shell/SettingsDialog'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, saveDefaults, useRowHeight } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight } from './shell/settings'
 import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
@@ -64,6 +64,7 @@ import { WindowControls } from './WindowControls'
 import { Menu } from './Floating'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
+import { CopyThemeMenu } from './export/CopyThemeMenu'
 import { loadExportOptions } from './export/options'
 import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
@@ -161,6 +162,8 @@ export function App() {
   // 사이클 수는 상태 표시줄의 칩에서도 고칠 수 있어서 가장 좁을 때 도구 막대에서 뺀다
   const huge = level >= 4
   const rowH = useRowHeight()
+  const copyTheme = useCopyTheme()
+  const [copyMenu, setCopyMenu] = useState<{ x: number; y: number } | null>(null)
   const [sourceOpen, setSourceOpen] = useState(false)
   const showStartNow = tabsState.tabs.length === 0 || startOpen
   useLayoutEffect(() => setLevel(0), [vw, lang, showStartNow, sourceOpen])
@@ -519,12 +522,12 @@ export function App() {
 
   const copyImage = useCallback(async () => {
     try {
-      await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH }))
+      await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } }))
       flash(t('export.copied'))
     } catch (cause) {
       await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
     }
-  }, [doc, zoom, edgeStyle, rowH, flash])
+  }, [doc, zoom, edgeStyle, rowH, copyTheme, flash])
 
   /* 창을 닫을 때 저장 안 한 변경 확인 */
   useEffect(() => {
@@ -948,9 +951,24 @@ export function App() {
           <ImageSquare size={16} /> {t('tb.export')} <CaretDown size={11} />
         </button>
         {!compact && (
-          <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
-            <Copy size={16} /> {t('tb.copy')}
-          </button>
+          <span className="tb-split">
+            <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
+              <Copy size={16} /> {t('tb.copy')}
+            </button>
+            <button
+              type="button"
+              className="tb-text tb-caret"
+              title={t('export.copyThemeTip')}
+              aria-label={t('export.copyThemeTip')}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setCopyMenu({ x: r.right - 190, y: r.bottom + 4 })
+              }}
+            >
+              <CaretDown size={11} />
+            </button>
+          </span>
         )}
         <button
           type="button"
@@ -1028,9 +1046,11 @@ export function App() {
             { label: t('menu.saveSvg'), hint: t('menu.svgHint'), onSelect: () => void exportImage('svg') },
             'sep',
             { label: t('menu.copyClipboard'), hint: 'Ctrl+Shift+C', onSelect: () => void copyImage() },
+            { label: t('menu.copyTheme'), onSelect: () => setCopyMenu({ x: exportMenu.x, y: exportMenu.y }) },
           ]}
         />
       )}
+      {copyMenu && <CopyThemeMenu x={copyMenu.x} y={copyMenu.y} current={copyTheme} onPick={saveCopyTheme} onClose={() => setCopyMenu(null)} />}
       {recentMenu && (
         <Menu
           x={recentMenu.x}

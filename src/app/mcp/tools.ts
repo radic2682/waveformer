@@ -13,6 +13,7 @@ import { clampSelection, type Selection } from '../../core/selection'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../../core/wavedrom'
 import { EXAMPLES } from '../../examples'
 import { type ExportOptions, normalizeOptions } from '../export/options'
+import { type ExportStyleId, STYLE_ORDER, describeThemes } from '../export/styles'
 import { aiUndo, hasRevertable, historyLabels, recordChange, viewChanges, activityNote } from './aiLog'
 import { GUIDE_PAGES, GUIDE_TOPICS } from './guide'
 import type { DocInfo, McpHost, ToolCtx, ToolResult, ToolSpec } from './types'
@@ -127,7 +128,7 @@ const samePath = (a: string | null, b: string): boolean => a !== null && a.repla
 
 const exportShape = {
   doc_id: docIdArg,
-  style: z.enum(['screen', 'paper', 'dark']).optional().describe('Look: "screen" (like the app, default), "paper" (black on white, for documents) or "dark".'),
+  style: z.enum(STYLE_ORDER as [ExportStyleId, ...ExportStyleId[]]).optional().describe(`Theme id (default "screen", like the app). One of: ${STYLE_ORDER.join(', ')}. Call list_themes for descriptions.`),
   scale: z.number().int().min(1).max(3).optional().describe('PNG pixel scale 1, 2 or 3 (default 2).'),
   ruler: z.enum(['cycle', 'time', 'off']).optional().describe('Top ruler: cycle numbers (default), time in ns, or none.'),
   grid: z.boolean().optional().describe('Draw cycle grid lines (default false).'),
@@ -220,6 +221,7 @@ export function coreTools(): ToolSpec[] {
       if (v) lines.push(`VCD viewer open: ${v.state().file.name}.`)
       return { content: [{ type: 'text', text: lines.join('\n') }, { type: 'text', text: JSON.stringify(state, null, 2) }], structuredContent: state }
     }),
+    define('list_themes', 'R', 'List the image themes for render_png, render_svg and export_image `style`: id, description, background color, and whether it is dark.', {}, () => JSON.stringify(describeThemes(), null, 2)),
     define('list_tabs', 'R', 'List the open documents (doc_id, name, path, unsaved, cycles, rows). Short form of get_state.', {}, (_a, ctx) => {
       const docs = ctx.host.docs()
       return docs.length ? JSON.stringify(docs.map(summaryOf), null, 2) : 'No document is open. Call new_doc, open_file or open_example.'

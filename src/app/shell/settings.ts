@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_DEFAULT, type WaveDoc, clampNameWidth, createDoc, setCycles, setNameWidth, updateDomain } from '../../core/model'
 import { ROW_HEIGHTS, type RowDensity } from '../../core/geometry'
+import { type ExportStyleId, isStyleId } from '../export/styles'
 
 export interface DocDefaults {
   cycles: number
@@ -81,4 +82,33 @@ export function useRowDensity(): RowDensity {
 /** 설정한 행 높이(px) */
 export function useRowHeight(): number {
   return ROW_HEIGHTS[useRowDensity()]
+}
+
+/* ── 복사 테마 ── 툴바 복사 단추가 쓰는 내보내기 테마. 이 컴퓨터에 기억한다. */
+const COPY_THEME_KEY = 'waveformer.copyTheme'
+const copyThemeListeners = new Set<() => void>()
+
+export function loadCopyTheme(): ExportStyleId {
+  try {
+    const v = localStorage.getItem(COPY_THEME_KEY)
+    return isStyleId(v) ? v : 'paper'
+  } catch {
+    return 'paper'
+  }
+}
+
+export function saveCopyTheme(id: ExportStyleId): void {
+  try {
+    localStorage.setItem(COPY_THEME_KEY, id)
+  } catch {}
+  copyThemeListeners.forEach((fn) => fn())
+}
+
+function subscribeCopyTheme(fn: () => void): () => void {
+  copyThemeListeners.add(fn)
+  return () => copyThemeListeners.delete(fn)
+}
+
+export function useCopyTheme(): ExportStyleId {
+  return useSyncExternalStore(subscribeCopyTheme, loadCopyTheme, () => 'paper')
 }

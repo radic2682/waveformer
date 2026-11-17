@@ -9,7 +9,7 @@
  *  - 문서·어둡게 스타일: 이름 열을 글자 폭에 맞춰 줄이고 행 높이 36 으로 촘촘하게 둔다. 문서에 넣거나
  *    슬라이드에 얹을 때 빈 공간이 없는 쪽이 낫기 때문이다.
  */
-import { exportRowColor } from '../../core/laneColor'
+import { themedRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { displayBusValue } from '../../core/busvalue'
 import { rowStyleOf } from '../../core/rowstyle'
@@ -129,7 +129,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const wave = crispWidth(style.waveW, snap)
   const hair = 1 / snap
   const edge: EdgeStyle = o.edge === 'auto' ? ctx.edgeStyle : o.edge
-  const onScreen = o.style === 'screen'
+  const onScreen = style.layout === 'screen'
   const ROW_H = onScreen ? (ctx.rowH ?? SCREEN_ROW_H) : PAPER_ROW_H
   const CLOCK_ROW_H = onScreen ? CLOCK_H : PAPER_ROW_H
   const GROUP_ROW_H = onScreen ? GROUP_H : PAPER_GROUP_H
@@ -326,7 +326,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         waves.push(`<g>${g}</g>`)
       } else {
         const row = d.rows[r.idx]!
-        const rowColor = exportRowColor(row.color, o.style === 'dark')
+        const rowColor = themedRowColor(row.color, style.lanes)
         const color = rowColor ?? pal.wave
         if (o.names) {
           const suffixW = row.kind === 'bus' ? measure(` [${row.width - 1}:0]`, fDim) : 0
