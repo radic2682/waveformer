@@ -6,7 +6,9 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 're
 import { CaretDown, CaretRight, Check, MagnifyingGlass, Plus, X } from '@phosphor-icons/react'
 import type { VcdHeader } from './types'
 import { varPath } from './session'
-import { Menu, type MenuEntry } from '../app/Floating'
+import { ContextMenu } from '../app/menu/ContextMenu'
+import { type MenuEntry, menuLabel } from '../app/menu/model'
+import type { MessageKey } from '../i18n'
 import { scopeMenuItems, varMenuItems } from './menus'
 import { useT } from '../i18n/react'
 
@@ -69,7 +71,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
   const [open, setOpen] = useState<Set<number>>(() => new Set(index.rootScopes.slice(0, 1)))
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(400)
@@ -172,7 +174,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
 
   return (
     <div className="vp">
-      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
       <div className="vp-search">
         <MagnifyingGlass size={14} />
         <input
@@ -218,7 +220,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                   onClick={() => toggleScope(it.scope)}
                   onContextMenu={(e) => {
                     e.preventDefault()
-                    setMenu({
+                    setMenu({ target: 'ctx.t.module',
                       x: e.clientX,
                       y: e.clientY,
                       items: scopeMenuItems({
@@ -276,7 +278,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                     setPicked(group)
                     setAnchor(flat)
                   }
-                  setMenu({
+                  setMenu({ target: 'ctx.t.signal',
                     x: e.clientX,
                     y: e.clientY,
                     items: varMenuItems({

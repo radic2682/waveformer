@@ -10,10 +10,12 @@ import { type VecRadix, formatTime, indexAt, valueText } from './query'
 import { type TimeRange, type View, clampPan, fitView, panBy, timeAtX, viewOfSpan, zoomAt } from './view'
 import { HIGHLIGHT_KEYS, type HighlightKey, type ShownRow, type VcdMarker, type VcdRegion, varPath } from './session'
 import { type DrawRow, type Palette, ROW_H, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
-import { Floating, Menu, type MenuEntry } from '../app/Floating'
+import { Floating } from '../app/Floating'
+import { ContextMenu } from '../app/menu/ContextMenu'
+import { type MenuEntry, menuLabel } from '../app/menu/model'
+import type { MessageKey } from '../i18n'
 import { plotMenuItems, viewerRowMenuItems } from './menus'
 import { useLang, useT } from '../i18n/react'
-import type { MessageKey } from '../i18n'
 
 export const NAME_W = 248
 let idSeq = 0
@@ -461,7 +463,7 @@ export function WaveViewer(props: WaveViewerProps) {
         zoomOut: () => zoomStep(1 / 1.6),
       },
     })
-    setMenu({ x: clientX, y: clientY, items })
+    setMenu({ x: clientX, y: clientY, items, target: 'ctx.t.plot' })
   }
   const onPlotMenu = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -471,7 +473,7 @@ export function WaveViewer(props: WaveViewerProps) {
     const v = header.vars[r.varIndex]
     if (!v) return
     const patchRow = (change: Partial<ShownRow>) => props.onRows(rowsRef.current.map((x) => (x.id === r.id ? { ...x, ...change } : x)))
-    setMenu({
+    setMenu({ target: 'ctx.t.signal',
       x: e.clientX,
       y: e.clientY,
       items: viewerRowMenuItems({
@@ -549,7 +551,7 @@ export function WaveViewer(props: WaveViewerProps) {
 
   const [dragRow, setDragRow] = useState<{ id: string; over: number } | null>(null)
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
@@ -722,7 +724,7 @@ export function WaveViewer(props: WaveViewerProps) {
         </div>
       </div>
 
-      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
           <div className="pop-title">{t('vcd.rowHighlight')}</div>

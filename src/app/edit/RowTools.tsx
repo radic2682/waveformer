@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Copy, Palette, Trash, X } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, Binary, Copy, Files, Folders, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
 import type { RowKind } from '../../core/model'
-import { Floating, type MenuItem } from '../Floating'
+import { Floating } from '../Floating'
+import { type MenuEntry, joinMenu } from '../menu/model'
 import { useT } from '../../i18n/react'
 import { t } from '../../i18n'
 
@@ -121,24 +122,35 @@ export function rowMenuItems({
   canDown,
   actions,
   onColor,
+  onGroup,
+  extra,
 }: {
   count: number
   canUp: boolean
   canDown: boolean
   actions: RowActions
   onColor: () => void
-}): (MenuItem | 'sep')[] {
+  onGroup: () => void
+  /** 위험 묶음 앞에 끼울 항목 */
+  extra?: readonly MenuEntry[]
+}): MenuEntry[] {
   const many = count > 1
-  return [
-    { label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), hint: 'Ctrl+D', onSelect: actions.onDuplicate },
-    { label: t('rowMenu.color'), onSelect: onColor },
-    { label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
-    { label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
-    { label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
-    'sep',
-    { label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
-    { label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
-    'sep',
-    { label: many ? t('rowMenu.deleteN', { count }) : t('rowMenu.delete'), danger: true, onSelect: actions.onDelete },
-  ]
+  return joinMenu(
+    [
+      { key: 'duplicate', icon: Files, label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), shortcut: 'Ctrl+D', onSelect: actions.onDuplicate },
+      { key: 'color', icon: Palette, label: t('rowMenu.color'), onSelect: onColor },
+    ],
+    [
+      { key: 'to-bit', icon: WaveSquare, label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
+      { key: 'to-bus', icon: Binary, label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
+      { key: 'to-text', icon: TextT, label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
+    ],
+    [
+      { key: 'up', icon: ArrowUp, label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
+      { key: 'down', icon: ArrowDown, label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
+      { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: onGroup },
+    ],
+    extra,
+    [{ key: 'delete', icon: Trash, label: many ? t('rowMenu.deleteN', { count }) : t('rowMenu.delete'), danger: true, onSelect: actions.onDelete }],
+  )
 }

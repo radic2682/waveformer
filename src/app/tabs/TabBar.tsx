@@ -3,7 +3,8 @@ import { Plus } from '@phosphor-icons/react'
 import { dropIndex } from './tabsState'
 import { useT } from '../../i18n/react'
 import { displayName } from '../../core/untitled'
-import { Menu, type MenuEntry } from '../Floating'
+import { ContextMenu } from '../menu/ContextMenu'
+import { type MenuEntry, menuLabel } from '../menu/model'
 import { tabMenuItems } from '../edit/contextMenus'
 
 export interface TabItem {
@@ -181,7 +182,7 @@ export function TabBar({
       <button type="button" className="tab-new" title={tr('tabs.newTip')} aria-label={tr('tabs.new')} onClick={onNew}>
         <Plus size={14} weight="bold" />
       </button>
-      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(tr('ctx.t.tab'))} entries={menu.items} onClose={() => setMenu(null)} />}
     </>
   )
 }

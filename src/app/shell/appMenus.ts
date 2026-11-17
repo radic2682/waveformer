@@ -1,0 +1,58 @@
+/**
+ * 위쪽 도구 줄 단추에서 여는 메뉴의 항목 목록. 오른쪽 클릭 메뉴와 같은 틀(`menu/model`)로 만든다.
+ */
+import { FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
+import { t } from '../../i18n'
+import { type MenuEntry, joinMenu } from '../menu/model'
+import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
+
+export function newMenuItems(c: { onNew: () => void; onStartScreen: () => void }): MenuEntry[] {
+  return [
+    { key: 'new', icon: FilePlus, label: t('menu.newDiagram'), shortcut: 'Ctrl+N', onSelect: c.onNew },
+    { key: 'start', icon: House, label: t('menu.startScreen'), onSelect: c.onStartScreen },
+  ]
+}
+
+export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; onSvg: () => void; onCopy: () => void; onCopyTheme: () => void }): MenuEntry[] {
+  return joinMenu(
+    [{ key: 'options', icon: SlidersHorizontal, label: t('menu.exportOptions'), shortcut: 'Ctrl+Shift+E', onSelect: c.onOptions }],
+    [
+      { key: 'png', icon: FileImage, label: t('ctx.savePng'), onSelect: c.onPng },
+      { key: 'svg', icon: FileSvg, label: t('ctx.saveSvg'), onSelect: c.onSvg },
+    ],
+    [
+      { key: 'copy', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: 'Ctrl+Shift+C', onSelect: c.onCopy },
+      { key: 'copy-theme', icon: Palette, label: t('menu.copyTheme'), onSelect: c.onCopyTheme },
+    ],
+  )
+}
+
+export function recentFilesMenuItems(c: { files: { key: string; name: string; folder: string; onOpen: () => void }[]; onClear: () => void }): MenuEntry[] {
+  if (!c.files.length) return [{ note: t('ctx.noRecent') }]
+  return joinMenu(
+    c.files.map((f) => ({ key: f.key, icon: FileText, label: f.name, detail: f.folder, onSelect: f.onOpen })),
+    [{ key: 'clear', icon: MinusCircle, label: t('start.clear'), danger: true, onSelect: c.onClear }],
+  )
+}
+
+/** 좁은 창에서 도구 줄에 다 못 들어간 항목들 */
+export function moreMenuItems(c: {
+  narrow: boolean
+  tiny: boolean
+  compact: boolean
+  edgeStyle: 'square' | 'slope'
+  setEdgeStyle: (s: 'square' | 'slope') => void
+  zoom: ZoomMenuCtx
+  onAddDomain: () => void
+  onCopyImage: () => void
+}): MenuEntry[] {
+  return joinMenu(
+    c.narrow && [
+      { key: 'square', icon: WaveSquare, label: t('menu.square'), current: c.edgeStyle === 'square', onSelect: () => c.setEdgeStyle('square') },
+      { key: 'slanted', icon: WaveTriangle, label: t('menu.slanted'), current: c.edgeStyle === 'slope', onSelect: () => c.setEdgeStyle('slope') },
+    ],
+    c.tiny && zoomMenuItems(c.zoom),
+    c.tiny && [{ key: 'add-domain', icon: Plus, label: t('menu.addDomain'), onSelect: c.onAddDomain }],
+    c.compact && [{ key: 'copy-image', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: 'Ctrl+Shift+C', onSelect: c.onCopyImage }],
+  )
+}
