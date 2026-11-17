@@ -7,8 +7,14 @@
  *   .         keep the previous unit's value
  *   p n       one clock pulse in a cycle (high then low / low then high); cycle unit only
  *   space _   ignored, use them to group characters
+ *
+ * Repeats keep long waves short: "p*4156" is 4156 pulses, "0*100" a hundred low cycles, "(01)*8" eight times "01",
+ * "(=..)*3" three times "=..". After a "=" repeat the values list may hold one value per "=" as written
+ * (every repetition shows the same value) or one per "=" after expanding (each repetition takes the next).
  */
 import type { RowKind, Value } from '../src/core/model'
+import { MAX_CYCLES } from '../src/core/model'
+import { describeRepeatError, expandWaveData } from '../src/core/repeat'
 import { ToolError } from './errors'
 
 export type WaveUnit = 'cycle' | 'half'
@@ -18,6 +24,8 @@ export interface ParsedWave {
   slots: Value[]
   /** number of DSL units (characters) */
   units: number
+  /** true when the string used the repeat syntax (*N or groups) */
+  repeated: boolean
 }
 
 export interface ParseOptions {
@@ -31,10 +39,19 @@ export interface ParseOptions {
 export const WAVE_HELP =
   'Bit rows use 0 1 x z . p n (e.g. "0011z."); bus rows use = x z . (e.g. "x==.x" with values ["A5","3C"]).'
 
-export function parseWave(wave: string, opts: ParseOptions): ParsedWave {
+export function parseWave(source: string, opts: ParseOptions): ParsedWave {
   const unit = opts.unit ?? 'cycle'
   const per = unit === 'cycle' ? 2 : 1
-  const data = opts.values ?? []
+  const rep = expandWaveData(source, opts.values ?? [], (c) => c === '=', { skipUnderscore: true, maxLength: MAX_CYCLES * 2 })
+  if (!rep.ok) {
+    if ('error' in rep) throw new ToolError(`wave repeat: ${describeRepeatError(rep.error)} Positions are counted in the text you sent.`)
+    const m = rep.dataMismatch
+    throw new ToolError(
+      `values has ${m.given} entries but the wave needs ${m.written} (one per "=" as written) or ${m.expanded} (one per "=" after expanding the repeats).`,
+    )
+  }
+  const wave = rep.wave
+  const data = rep.data
   let dataIndex = 0
   let last: Value[] | null = opts.prev !== undefined ? new Array<Value>(per).fill(opts.prev) : null
   const slots: Value[] = []
@@ -86,7 +103,7 @@ export function parseWave(wave: string, opts: ParseOptions): ParsedWave {
       `values has ${data.length} entries but the wave uses only ${dataIndex} "=". Remove the extra values or add more "=" characters.`,
     )
   }
-  return { slots, units }
+  return { slots, units, repeated: rep.repeated }
 }
 
 /** Inverse of parseWave: render slot values as a wave string (bus runs become "=" and "."). */

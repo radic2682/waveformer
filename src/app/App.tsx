@@ -23,7 +23,7 @@ import {
   Plus,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, nameWidthOf, MAX_CYCLES, MIN_CYCLES, addDomain, deleteArrow, setCycles } from '../core/model'
+import { type Grain, type WaveDoc, docWeight, nameWidthOf, MAX_CYCLES, MIN_CYCLES, addDomain, deleteArrow, setCycles } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -107,7 +107,7 @@ export function App() {
       restored: tabs.some((t) => isDirty(t)),
     }
   })
-  const history = useHistory<WaveDoc>(initial.active?.doc ?? initial.blank)
+  const history = useHistory<WaveDoc>(initial.active?.doc ?? initial.blank, docWeight)
   const historyRef = useRef(history)
   historyRef.current = history
   const doc = history.present

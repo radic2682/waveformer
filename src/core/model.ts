@@ -122,7 +122,7 @@ export function setNameWidth(doc: WaveDoc, width: number): WaveDoc {
 }
 
 export const MIN_CYCLES = 1
-export const MAX_CYCLES = 512
+export const MAX_CYCLES = 100_000
 
 let idCounter = 0
 export function newId(prefix: string): string {
@@ -157,6 +157,13 @@ export function duration(doc: WaveDoc): number {
 /** 도메인이 문서 시간 안에 가지는 반주기 칸 수 */
 export function slotCount(doc: WaveDoc, domain: Domain): number {
   return Math.max(1, Math.ceil(duration(doc) / (domain.period / 2) - 1e-9))
+}
+
+/** 문서의 무게: 가장 긴 행의 칸 수. 되돌리기 기록의 크기를 정할 때 쓴다. */
+export function docWeight(doc: WaveDoc): number {
+  let w = 0
+  for (const d of doc.domains) for (const r of d.rows) if (r.values.length > w) w = r.values.length
+  return w
 }
 
 export function valueAt(row: SignalRow, i: number): Value {
@@ -450,6 +457,42 @@ export function normalizeBusInput(text: string): Value {
   return t
 }
 
+/** 저장용 압축: 긴 값 배열을 [값, 길이] 묶음(runs)으로 바꾼다. 읽을 때(coerceDoc)는 자동으로 되돌린다. */
+export const PACK_MIN_SLOTS = 48
+
+function unrun(runs: unknown[]): Value[] {
+  const out: Value[] = []
+  for (const run of runs) {
+    if (!Array.isArray(run)) continue
+    const n = Math.max(0, Math.min(MAX_CYCLES * 2, Math.round(Number(run[1]) || 0)))
+    const v = String(run[0])
+    for (let i = 0; i < n; i += 1) out.push(v)
+  }
+  return out.length ? out : ['0']
+}
+
+/** 값이 바뀌는 곳마다 한 묶음. */
+export function runsOf(values: readonly Value[]): [Value, number][] {
+  const runs: [Value, number][] = []
+  for (const v of values) {
+    const last = runs[runs.length - 1]
+    if (last && last[0] === v) last[1] += 1
+    else runs.push([v, 1])
+  }
+  return runs
+}
+
+/** JSON 에 쓸 문서. values 가 긴 행은 runs 로 바꿔 파일과 임시 저장 크기를 줄인다. */
+export function packDoc(doc: WaveDoc): WaveDoc {
+  return {
+    ...doc,
+    domains: doc.domains.map((d) => ({
+      ...d,
+      rows: d.rows.map((r) => (r.values.length < PACK_MIN_SLOTS ? r : ({ ...r, values: undefined, runs: runsOf(r.values) } as unknown as SignalRow))),
+    })),
+  }
+}
+
 /** 외부에서 읽은 객체가 문서 모양인지 확인하고, 빠진 값을 채운다. 아니면 null. */
 export function coerceDoc(raw: unknown): WaveDoc | null {
   if (!raw || typeof raw !== 'object') return null
@@ -471,7 +514,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         kind,
         width: typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
-        values: Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        values: Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
       })

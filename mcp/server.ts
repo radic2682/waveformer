@@ -1,6 +1,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { type WaveDoc, trimDoc } from '../src/core/model'
+import { MAX_CYCLES, type WaveDoc, trimDoc } from '../src/core/model'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../src/core/wavedrom'
 import pkg from '../package.json'
 import { describeDoc, diffDocs, viewDoc } from './describe'
@@ -80,7 +80,7 @@ export function createServer(): ServerHandle {
         'Create a new timing diagram file. Optionally define clock domains and their signals with wave strings (see waveformer://guide). Fails if the file exists unless overwrite is true. Returns the diagram summary.',
       inputSchema: {
         path: pathArg,
-        cycles: z.number().int().min(1).max(512).optional().describe('Length in cycles of the first domain (default 16).'),
+        cycles: z.number().int().min(1).max(MAX_CYCLES).optional().describe('Length in cycles of the first domain (default 16).'),
         domains: domainsSchema,
         overwrite: z.boolean().optional().describe('Replace an existing file (default false).'),
       },

@@ -8,7 +8,7 @@ import { ToolError } from '../../../mcp/errors'
 import { describeDoc, diffDocs, viewDoc } from '../../../mcp/describe'
 import { OPS, applyOps, batchOpSchema, buildDoc, domainsSchema } from '../../../mcp/ops'
 import { resolveSignalRow } from '../../../mcp/refs'
-import { type WaveDoc, slotCount, trimDoc } from '../../core/model'
+import { MAX_CYCLES, type WaveDoc, slotCount, trimDoc } from '../../core/model'
 import { clampSelection, type Selection } from '../../core/selection'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../../core/wavedrom'
 import { EXAMPLES } from '../../examples'
@@ -191,7 +191,7 @@ const b64ToBytes = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) =
 
 const specShape = {
   name: z.string().max(80).optional().describe('Tab name (default "Untitled").'),
-  cycles: z.number().int().min(1).max(512).optional().describe('Length in cycles of the first domain (default: the app default for new documents).'),
+  cycles: z.number().int().min(1).max(MAX_CYCLES).optional().describe('Length in cycles of the first domain (default: the app default for new documents).'),
   domains: domainsSchema,
   wavejson: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe('Instead of cycles/domains: WaveDrom WaveJSON as text or object, e.g. {"signal":[{"name":"clk","wave":"p...."}]}.'),
 }
@@ -484,7 +484,7 @@ export function coreTools(): ToolSpec[] {
         language: z.enum(['system', 'ko', 'en']).optional(),
         edge_style: z.enum(['square', 'slope']).optional().describe('Transition shape: square or slope (slanted).'),
         row_height: z.enum(['compact', 'normal', 'roomy']).optional(),
-        default_cycles: z.number().int().min(1).max(512).optional().describe('Cycles of a new document.'),
+        default_cycles: z.number().int().min(1).max(MAX_CYCLES).optional().describe('Cycles of a new document.'),
         default_period_ns: z.number().min(0.1).max(100000).optional().describe('Base clock period of a new document.'),
         default_name_width: z.number().int().min(140).max(520).optional().describe('Name column width of a new document, in px.'),
       },

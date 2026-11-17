@@ -5,12 +5,12 @@
  */
 import JSON5 from 'json5'
 import { t } from '../i18n'
-import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, trimDoc } from './model'
+import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, packDoc, trimDoc } from './model'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from './wavedrom'
 
 /** 소스 창에 보여 줄 글자. showExt 가 false 면 waveformer 블록을 뺀다. */
 export function sourceText(doc: WaveDoc, showExt: boolean): string {
-  const text = stringifyWaveJson(toWaveJson(doc))
+  const text = stringifyWaveJson(toWaveJson(doc, { compact: true }))
   if (showExt) return text
   const lines = text.split('\n')
   const at = lines.findIndex((l) => l.startsWith('  "waveformer":'))
@@ -24,7 +24,7 @@ export type SourceResult = { ok: true; doc: WaveDoc } | { ok: false; message: st
 
 /** 두 문서가 저장했을 때 같은 내용인가 */
 export function sameDoc(a: WaveDoc, b: WaveDoc): boolean {
-  return a === b || JSON.stringify(trimDoc(a)) === JSON.stringify(trimDoc(b))
+  return a === b || JSON.stringify(packDoc(trimDoc(a))) === JSON.stringify(packDoc(trimDoc(b)))
 }
 
 /** 소스 글자를 읽어 current 에 합친 새 문서를 만든다. 읽지 못하면 이유와 줄 번호. */

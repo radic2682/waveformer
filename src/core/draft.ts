@@ -3,7 +3,7 @@
  * 앱을 다시 열거나 화면이 새로 고쳐져도 하던 작업이 돌아오게 한다.
  * 파일 저장을 대신하지 않는다 — 저장하지 않은 변경인지(dirty)도 같이 기억한다.
  */
-import { type WaveDoc, coerceDoc } from './model'
+import { type WaveDoc, coerceDoc, packDoc } from './model'
 import { untitledFile } from './untitled'
 
 export interface Draft {
@@ -50,7 +50,7 @@ export function saveDraft(draft: Omit<Draft, 'at'>, store: DraftStorage | undefi
   if (!store) return null
   try {
     const at = Date.now()
-    store.setItem(KEY, JSON.stringify({ ...draft, at }))
+    store.setItem(KEY, JSON.stringify({ ...draft, doc: packDoc(draft.doc), at }))
     return at
   } catch {
     return null
@@ -80,7 +80,7 @@ const SESSION_KEY = 'waveformer.session.v1'
 export const MAX_SESSION_TABS = 24
 
 export function serializeSession(s: Omit<Session, 'at'>, at: number): string {
-  return JSON.stringify({ tabs: s.tabs, activeId: s.activeId, at })
+  return JSON.stringify({ tabs: s.tabs.map((t) => ({ ...t, doc: packDoc(t.doc) })), activeId: s.activeId, at })
 }
 
 function coerceFile(raw: unknown): { path: string | null; name: string } {

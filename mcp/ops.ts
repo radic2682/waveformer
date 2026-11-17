@@ -130,6 +130,14 @@ function slotsOf(doc: WaveDoc, domain: Domain): number {
   return slotCount(doc, domain)
 }
 
+/** A wave written with repeats may be longer than the diagram: grow the diagram (base domain cycles) to fit it. */
+function growFor(doc: WaveDoc, domain: Domain, slots: number): WaveDoc {
+  if (slots > MAX_CYCLES * 2) throw new ToolError(`The wave is ${slots / 2} cycles long; the maximum is ${MAX_CYCLES} cycles.`)
+  const need = Math.ceil((slots * (domain.period / 2)) / baseDomain(doc).period - 1e-9)
+  if (need > MAX_CYCLES) throw new ToolError(`The wave needs ${need} cycles of the base domain; the maximum is ${MAX_CYCLES}.`)
+  return need > doc.cycles ? { ...doc, cycles: need } : doc
+}
+
 /** Write parsed slots into a row starting at slot `start`. With `extend`, the last value holds to the end. */
 function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], extend: boolean): WaveDoc {
   const found = resolveSignalRow(doc, rowId)
@@ -210,6 +218,7 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
   if (spec.wave !== undefined) {
     const rowKind = kind === 'bus' ? 'bus' : 'bit'
     const parsed = parseWave(spec.wave, { kind: rowKind, values: spec.values, unit: spec.unit })
+    if (parsed.repeated) next = growFor(next, domain, parsed.slots.length)
     next = writeWave(next, rowId, 0, parsed.slots, true)
   } else if (spec.values?.length) {
     throw new ToolError('values was given without a wave string. Pass wave too, e.g. wave "=.=" with values ["A5","3C"].')
@@ -430,7 +439,8 @@ export const OPS: OpDef[] = [
       const start = cycleToBoundary(a.from_cycle ?? 0, 'from_cycle')
       const prev = start > 0 ? valueAt(ref.row, start - 1) : undefined
       const parsed = parseWave(a.wave, { kind: ref.row.kind, values: a.values, unit: a.unit, prev })
-      const next = writeWave(doc, ref.id, start, parsed.slots, false)
+      const grown = parsed.repeated ? growFor(doc, ref.domain, start + parsed.slots.length) : doc
+      const next = writeWave(grown, ref.id, start, parsed.slots, false)
       return { doc: next, note: `Wrote ${plural(parsed.units, a.unit === 'half' ? 'half cycle' : 'cycle')} to "${ref.row.name}" from cycle ${start / 2}.` }
     },
   ),
