@@ -20,6 +20,7 @@ Verilog 시뮬레이션에서 보는 것 같은 디지털 타이밍 다이어그
 - PNG나 SVG로 내보내기(문서, 화면, 어둡게 스타일), 클립보드에 PNG 복사.
 - 큰 VCD 파일(수백 MB)도 빠른 뷰어로 엽니다. 구간을 강조하고, 표지를 놓고, 원하는 시간 범위를 편집 문서로 가져옵니다.
 - 탭, 찾기, WaveJSON 소스 창, 예제가 있는 시작 화면.
+- MCP 서버 내장: Claude Code 같은 AI 도우미가 열린 앱에서 파형을 그리고, 고치고, 내보내고, 확인합니다. 모든 변경은 되돌릴 수 있습니다.
 - 되돌리기와 다시 실행, 확대와 축소, 라이트와 다크 테마, 한국어와 영어 화면, 자동 업데이트.
 - 고칠 때마다 이 컴퓨터에 임시 저장해서, 앱을 닫아도 작업이 남습니다.
 - 일반 WaveDrom 파일(JSON5 문법 포함)도 엽니다.
@@ -87,16 +88,20 @@ npx tauri build       # 설치 파일(NSIS)
   WaveDrom 쪽에서 고쳤으면 WaveJSON을 해석해 가져오고, 같은 이름 행의 색은 살립니다.
 - 일반 WaveDrom 파일(JSON5 문법 포함)도 열 수 있습니다.
 
-## MCP 서버 (AI 도우미용)
+## AI 도우미와 함께 쓰기 (MCP)
 
-`waveformer-mcp`를 쓰면 Claude Code, Claude Desktop, Cursor 같은 MCP 클라이언트가 앱에서 여는 것과 같은 `.wavejson` 파일로 타이밍 다이어그램을 만들고, 읽고, 고치고, 이미지로 그릴 수 있습니다.
+앱에 MCP 서버가 들어 있습니다. Claude Code 같은 MCP 클라이언트가 지금 열린 문서로 앱에서 할 수 있는 일을 모두 할 수 있습니다. 파형 그리기와 고치기, 파일 열기와 저장, 이미지 내보내기, VCD 뷰어 조작, 그린 결과를 PNG로 받아 확인하기까지 됩니다. AI가 한 변경은 하나씩 되돌리기 단위로 남고, 작은 표시에서 AI가 바꾼 내용을 보고 한 번에 되돌릴 수 있습니다.
 
-```sh
-npm install && npm run build:mcp
-claude mcp add waveformer -- node /path/to/waveformer/mcp/dist/waveformer-mcp.mjs
-```
+1. 설정 → **외부 AI 연결**을 켭니다. `127.0.0.1:47831`에서만 받고, 토큰이 있어야 연결됩니다.
+2. 거기 나오는 명령을 복사해 한 번 실행합니다.
 
-설정 방법, 도구 목록, 파형 문자열 문법은 [docs/mcp.ko.md](docs/mcp.ko.md)([English](docs/mcp.md))에 있습니다.
+   ```sh
+   claude mcp add --transport http waveformer http://127.0.0.1:47831/mcp --header "Authorization: Bearer <토큰>"
+   ```
+
+   파일로 설정하는 클라이언트용 JSON과, 표준 입출력만 쓰는 클라이언트용 `waveformer.exe --mcp` 명령도 설정에 있습니다.
+
+앱 없이 스크립트로 쓰려면 `mcp/`의 Node 서버(`waveformer-mcp`)가 `.wavejson` 파일을 직접 다룹니다. 도구 목록과 파형 문자열 문법은 [docs/mcp.ko.md](docs/mcp.ko.md)([English](docs/mcp.md))에, 앱 안 서버의 구조는 [docs/design/mcp-in-app.md](docs/design/mcp-in-app.md)에 있습니다.
 
 ## 구조
 

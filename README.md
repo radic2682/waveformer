@@ -20,6 +20,7 @@ Files are saved as WaveJSON, so WaveDrom opens them as they are.
 - Export to PNG or SVG in document, screen or dark style, or copy a PNG to the clipboard.
 - Open large VCD dumps (hundreds of MB) in a fast viewer. Highlight regions, drop markers, and bring a time range into an editable diagram.
 - Tabs, find, a WaveJSON source pane, and a start screen with examples.
+- A built-in MCP server: AI assistants such as Claude Code can draw, edit, export and check diagrams in the open app, with every change undoable.
 - Undo and redo, zoom, light and dark theme, Korean and English UI, automatic updates.
 - Your work is kept on this computer while you edit, so closing the app does not lose it.
 - Opens plain WaveDrom files (JSON5 syntax too).
@@ -88,16 +89,20 @@ The full guide is in [docs/manual/en.md](docs/manual/en.md) ([한국어](docs/ma
   If the file was edited in WaveDrom, the WaveJSON is parsed instead, and rows with the same name keep their colors.
 - Plain WaveDrom files (JSON5 syntax included) open as well.
 
-## MCP server (for AI assistants)
+## Working with AI assistants (MCP)
 
-`waveformer-mcp` lets Claude Code, Claude Desktop, Cursor and other MCP clients create, read, edit and render timing diagrams as the same `.wavejson` files the app opens.
+The app has a built-in MCP server. Claude Code and other MCP clients can do everything you can do in the app, on the documents you have open: draw and edit diagrams, open and save files, export images, drive the VCD viewer, and render a PNG to check their work. Every AI edit is one undo step, and a small badge lists what the AI changed with an "Undo all" button.
 
-```sh
-npm install && npm run build:mcp
-claude mcp add waveformer -- node /path/to/waveformer/mcp/dist/waveformer-mcp.mjs
-```
+1. Settings → **Connect external AI** → turn it on. It listens on `127.0.0.1:47831` only and needs a token.
+2. Copy the command shown there and run it once:
 
-See [docs/mcp.md](docs/mcp.md) ([한국어](docs/mcp.ko.md)) for setup, the tool reference and the wave string syntax.
+   ```sh
+   claude mcp add --transport http waveformer http://127.0.0.1:47831/mcp --header "Authorization: Bearer <token>"
+   ```
+
+   Settings also has a JSON snippet for clients configured by file, and a `waveformer.exe --mcp` line for clients that only speak stdio.
+
+For scripts without the app, `mcp/` holds a standalone Node server (`waveformer-mcp`) that works on `.wavejson` files. See [docs/mcp.md](docs/mcp.md) ([한국어](docs/mcp.ko.md)) for the tool reference and the wave string syntax, and [docs/design/mcp-in-app.md](docs/design/mcp-in-app.md) for how the built-in server works.
 
 ## Project structure
 
