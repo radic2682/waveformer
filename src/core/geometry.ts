@@ -449,8 +449,11 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
     const hasNext = i < segs.length - 1 && boxed(segs[i + 1]!.value)
     const x0 = edgeX(seg.start, n, slotW, off)
     const x1 = edgeX(seg.end, n, slotW, off)
-    const L = hex ? (hasPrev ? x0 + s : x0) : x0 + (hasPrev ? gap : 0)
-    const R = hex ? (hasNext ? x1 - s : x1) : x1 - (hasNext ? gap : 0)
+    // 육각형은 그림 양 끝이 아니면 늘 뾰족하다(빈 칸 옆에 혼자 있는 상자도 <값> 모양)
+    const ptL = hex && i > 0
+    const ptR = hex && i < segs.length - 1
+    const L = hex ? (ptL ? x0 + s : x0) : x0 + (hasPrev ? gap : 0)
+    const R = hex ? (ptR ? x1 - s : x1) : x1 - (hasNext ? gap : 0)
     const cx = (x0 + x1) / 2
     if (!text && seg.value === 'z') {
       return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, pts: [[x0, mid], [x1, mid]], text: '', cx, tx: cx, anchor: 'middle', room: 0, x0, x1, L, R, s }
@@ -462,9 +465,9 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
     let d: string
     if (hex) {
       pts = []
-      if (hasPrev) pts.push([x0, mid], [L, top])
+      if (ptL) pts.push([x0, mid], [L, top])
       else pts.push([x0, top])
-      if (hasNext) pts.push([R, top], [x1, mid], [R, bottom])
+      if (ptR) pts.push([R, top], [x1, mid], [R, bottom])
       else pts.push([x1, top], [x1, bottom])
       pts.push([L, bottom])
       d = `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
