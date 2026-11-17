@@ -25,6 +25,7 @@ import { ImportDialog, importWindows } from './ImportDialog'
 import { type ShownRow, type VcdMarker, type VcdRegion, defaultVars, deserializeSession, resolveRows, serializeSession, sessionFileName } from './session'
 import { type VecRadix, formatTime } from './query'
 import { pickSessionText, saveSessionText } from './files'
+import { useVcdControl } from './useVcdControl'
 import { useT } from '../i18n/react'
 import '../ui/vcd.css'
 
@@ -204,16 +205,12 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     }
   }
 
-  const openSession = async () => {
+  /** 세션 글을 화면에 적용한다. 읽을 수 없으면 null, 아니면 못 찾은 신호 수 */
+  const applySessionText = (text: string): { missing: number } | null => {
     const h = headerRef.current
-    if (!h) return
-    const text = await pickSessionText()
-    if (text === null) return
+    if (!h) return null
     const s = deserializeSession(text)
-    if (!s) {
-      setError(t('vcd.session.readFailed'))
-      return
-    }
+    if (!s) return null
     const resolved = resolveRows(h, s.rows, () => newVid('r'))
     setRadix(s.radix)
     setRegions(s.regions.map((r) => ({ ...r, id: newVid('g') })))
@@ -224,7 +221,19 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     queue.current.push(...need)
     pump()
     if (s.view) viewer.current?.setView(s.view.t0, s.view.t1)
-    flash(resolved.missing ? t('vcd.session.missing', { n: resolved.missing }) : t('vcd.session.loaded'))
+    return { missing: resolved.missing }
+  }
+
+  const openSession = async () => {
+    if (!headerRef.current) return
+    const text = await pickSessionText()
+    if (text === null) return
+    const r = applySessionText(text)
+    if (!r) {
+      setError(t('vcd.session.readFailed'))
+      return
+    }
+    flash(r.missing ? t('vcd.session.missing', { n: r.missing }) : t('vcd.session.loaded'))
   }
 
   /* ── 구간으로 확대: 고른 구간, 없으면 마지막 표지 둘 사이 ── */
@@ -245,6 +254,30 @@ export function VcdScreen({ source, onBack, onImport }: VcdScreenProps) {
     setImportWindows(importWindows(regions, markers, v, selectedRegion))
     setImporting(true)
   }
+
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  const errorRef = useRef(error)
+  errorRef.current = error
+  useVcdControl({
+    source,
+    header,
+    index,
+    rows,
+    regions,
+    markers,
+    radix,
+    tracks,
+    range,
+    viewer,
+    addVars,
+    setRows: (fn) => setRows(fn),
+    setRegions,
+    setMarkers,
+    setRadix,
+    applySession: applySessionText,
+    error: () => errorRef.current,
+  })
 
   const pct = progress && progress.total ? Math.min(100, Math.round((progress.bytes / progress.total) * 100)) : null
   const base = source.name.replace(/\.vcd$/i, '')

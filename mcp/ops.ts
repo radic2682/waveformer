@@ -5,9 +5,10 @@
 import { z } from 'zod'
 import { normalizeForRow, setBusRadix } from '../src/core/busvalue'
 import { deleteCycle, insertCycle } from '../src/core/cycles'
-import { addMarker, deleteMarker, markerLabel } from '../src/core/markers'
+import { addMarker, deleteMarker, markerLabel, moveMarker } from '../src/core/markers'
 import { addDim, deleteDim, updateDim } from '../src/core/annotations'
-import { groupRows, setGroupCollapsed, ungroup } from '../src/core/groups'
+import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
+import { duplicateRows } from '../src/core/rowops'
 import {
   type Domain,
   type Value,
@@ -15,6 +16,8 @@ import {
   DOC_VERSION,
   MAX_CYCLES,
   MIN_CYCLES,
+  NAME_WIDTH_MAX,
+  NAME_WIDTH_MIN,
   addArrow,
   baseDomain,
   clockRowId,
@@ -28,6 +31,7 @@ import {
   newId,
   rowValues,
   setDomainClock,
+  setNameWidth,
   setRange,
   setRowKind,
   slotCount,
@@ -36,7 +40,7 @@ import {
   updateRow,
   valueAt,
 } from '../src/core/model'
-import { type Clip, copySelection, invertSelection, pasteClip } from '../src/core/selection'
+import { type Clip, clearSelection, copySelection, invertSelection, pasteClip } from '../src/core/selection'
 import { type WaveUnit, parseWave } from './dsl'
 import { ToolError } from './errors'
 import {
@@ -212,6 +216,31 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
   }
   return { doc: next, rowId }
 }
+
+export const domainsSchema = z
+  .array(
+    z.object({
+      name: z.string().optional().describe('Domain/clock name (default "clk").'),
+      period_ns: z.number().positive().optional().describe('Clock period in ns (default 10 for the first domain, twice the base for others).'),
+      async: z.boolean().optional().describe('true: no clock row, only a time grid.'),
+      signals: z
+        .array(
+          z.object({
+            name: z.string().describe('Row name, e.g. "req".'),
+            kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values.'),
+            wave: z.string().optional().describe('Wave string, e.g. "0011100" or "x==.x" for a bus.'),
+            values: z.array(z.string()).optional().describe('Bus values for each "=" in wave.'),
+            unit: z.enum(['cycle', 'half']).optional(),
+            width: z.number().int().min(1).max(256).optional().describe('Bus width in bits.'),
+            radix: z.enum(['hex', 'dec', 'bin']).optional(),
+            color: z.string().optional(),
+          }),
+        )
+        .optional(),
+    }),
+  )
+  .optional()
+  .describe('Clock domains. Default: one domain "clk" at 10 ns with no rows.')
 
 /* ── diagram construction ───────────────────────────────────────────── */
 
@@ -633,6 +662,83 @@ export const OPS: OpDef[] = [
     return { doc: deleteMarker(doc, m.id) }
   }),
   defineOp('clear_markers', 'Remove all markers.', {}, (doc) => ({ doc: { ...doc, markers: [] } })),
+  defineOp(
+    'clear_range',
+    'Clear cycles [from_cycle, to_cycle) of rows back to the row default (bit rows: low, bus rows: x). Same as selecting cells in the app and pressing Delete.',
+    { rows: rowsArg, from_cycle: cycleNum('First cycle.'), to_cycle: cycleNum('End cycle (exclusive). Omit for the end.').optional() },
+    (doc, a) => {
+      let next = doc
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(next, name)
+        const [s0, s1] = slotRange(next, ref.domain, a.from_cycle, a.to_cycle)
+        next = clearSelection(next, { domainId: ref.domain.id, r0: ref.index, r1: ref.index, s0, s1 })
+      }
+      return { doc: next }
+    },
+  ),
+  defineOp('duplicate_row', 'Duplicate a signal or bus row (values are copied, arrows are not). The copy goes right below the original and is named like "<name>_2".', { row: rowArg }, (doc, a) => {
+    const ref = resolveSignalRow(doc, a.row)
+    const r = duplicateRows(doc, [ref.id], [newId('r')])
+    if (!r.ids.length) throw new ToolError(`Cannot duplicate "${a.row}".`)
+    const copy = r.doc.domains.flatMap((d) => d.rows).find((x) => x.id === r.ids[0])
+    return { doc: r.doc, note: `Duplicated "${ref.row.name}" as "${copy?.name ?? ''}".` }
+  }),
+  defineOp(
+    'update_dimension',
+    'Change a timing dimension: its name, its replacement text, or which side it is drawn on. Identify it by id or "#n".',
+    {
+      dimension: z.string().min(1).describe('Dimension id or "#n".'),
+      name: z.string().max(40).optional().describe('Label such as "t_su" (the measured time is appended).'),
+      text: z.string().max(60).nullable().optional().describe('Replace the whole text, or null to go back to the automatic ns value.'),
+      side: z.enum(['above', 'below']).optional(),
+    },
+    (doc, a) => {
+      const d = resolveDim(doc, a.dimension)
+      const patch: { name?: string; override?: string | null; side?: 'above' | 'below' } = {}
+      if (a.name !== undefined) patch.name = a.name.trim()
+      if (a.text !== undefined) patch.override = a.text
+      if (a.side !== undefined) patch.side = a.side
+      return { doc: updateDim(doc, d.id, patch) }
+    },
+  ),
+  defineOp(
+    'move_marker',
+    'Move a marker to another time. Give either time_ns or cycle (base-domain cycles).',
+    { marker: z.string().min(1).describe('Marker letter ("A"), id or "#n".'), time_ns: z.number().min(0).optional(), cycle: cycleNum('Position in base-domain cycles.').optional() },
+    (doc, a) => {
+      if ((a.time_ns === undefined) === (a.cycle === undefined)) throw new ToolError('Pass exactly one of time_ns or cycle.')
+      const m = resolveMarker(doc, a.marker)
+      const t = a.time_ns ?? a.cycle! * baseDomain(doc).period
+      if (t > duration(doc) + 1e-9) throw new ToolError(`Marker position ${t} ns is past the end of the diagram (${duration(doc)} ns).`)
+      const next = moveMarker(doc, m.id, t)
+      if (next === doc && Math.abs(m.t - t) > 1e-9) throw new ToolError(`There is already a marker at ${t} ns.`)
+      return { doc: next }
+    },
+  ),
+  defineOp('rename_group', 'Rename a group.', { group: z.string().min(1).describe('Group name.'), new_name: z.string().min(1).max(64), domain: domainArg }, (doc, a) => {
+    const g = resolveGroup(doc, a.group, a.domain === undefined ? undefined : resolveDomain(doc, a.domain))
+    const name = checkName(a.new_name, 'new_name')
+    if (doc.domains.some((d) => (d.groups ?? []).some((x) => x.name === name && x.id !== g.group.id))) throw new ToolError(`A group named "${name}" already exists.`)
+    return { doc: renameGroup(doc, g.group.id, name) }
+  }),
+  defineOp(
+    'move_group',
+    'Move a whole group (with its rows) to a new row position within its domain.',
+    { group: z.string().min(1).describe('Group name.'), index: z.number().int().min(0).describe('Row position to move the group before (0 = top).'), domain: domainArg },
+    (doc, a) => {
+      const g = resolveGroup(doc, a.group, a.domain === undefined ? undefined : resolveDomain(doc, a.domain))
+      if (a.index > g.domain.rows.length) throw new ToolError(`index ${a.index} is out of range; domain "${g.domain.name}" has ${g.domain.rows.length} rows.`)
+      const next = moveGroup(doc, g.group.id, a.index)
+      if (next === doc) throw new ToolError('The group cannot move there (it is already there, or the move would nest groups too deeply).')
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'set_name_width',
+    `Set the width of the name column in pixels (${NAME_WIDTH_MIN}..${NAME_WIDTH_MAX}). Saved with the diagram.`,
+    { width: z.number().int().min(NAME_WIDTH_MIN).max(NAME_WIDTH_MAX) },
+    (doc, a) => ({ doc: setNameWidth(doc, a.width) }),
+  ),
   defineOp(
     'add_domain',
     'Add a clock domain (a separate clock with its own rows). Defaults to twice the base period. Set async to draw a time grid instead of a clock.',

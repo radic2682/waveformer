@@ -4,16 +4,7 @@ export const SERVER_INSTRUCTIONS = `Waveformer draws digital timing diagrams sto
 Files are the state: every tool takes a file "path", reads it, and (for edits) writes it back atomically. Start with create_diagram or open_diagram, then use the edit tools (or batch_edit for many changes in one save), and call render to see the picture.
 Time is in cycles of a domain's clock; rows are addressed by name. Read waveformer://guide once for the wave string syntax.`
 
-export const GUIDE = `# Waveformer MCP guide
-
-## Model
-- A diagram is a file (.wavejson / .json). Every tool takes \`path\`. Relative paths start at the server's working directory.
-- A diagram has one or more **domains** (clock domains). Each domain has a period in ns and a list of **rows**: 1-bit signals, multi-bit buses, plus an automatic clock row (\`clock:<domain>\`) unless the domain is async.
-- The diagram length is \`cycles\` of the first (base) domain. Other domains cover the same time span with their own clock.
-- Cycle numbers are 0-based. Cycle 2 starts at the rising clock edge number 2. Half cycles are written 2.5.
-- Rows are named by their signal name ("req"). If two domains reuse a name, write "domain/name". Clock rows are "clock:<domain>".
-
-## Wave strings (set_wave, add_signal, add_bus, create_diagram)
+export const WAVE_STRINGS_GUIDE = `## Wave strings (set_wave, add_signal, add_bus, create_diagram)
 One character per time unit (a full cycle by default; pass unit "half" for half cycles):
 
 | char | meaning |
@@ -33,8 +24,18 @@ Examples
 - add_signal / add_bus / create_diagram: after the wave ends the last value holds to the end of the diagram. set_wave changes only the cells the string covers.
 - set_wave with from_cycle 4 and wave \`".1"\`: the "." continues the value that precedes cycle 4.
 
-describe_diagram prints rows in exactly this syntax, so you can read a row and write it back.
+describe_diagram prints rows in exactly this syntax, so you can read a row and write it back.`
 
+export const GUIDE = `# Waveformer MCP guide
+
+## Model
+- A diagram is a file (.wavejson / .json). Every tool takes \`path\`. Relative paths start at the server's working directory.
+- A diagram has one or more **domains** (clock domains). Each domain has a period in ns and a list of **rows**: 1-bit signals, multi-bit buses, plus an automatic clock row (\`clock:<domain>\`) unless the domain is async.
+- The diagram length is \`cycles\` of the first (base) domain. Other domains cover the same time span with their own clock.
+- Cycle numbers are 0-based. Cycle 2 starts at the rising clock edge number 2. Half cycles are written 2.5.
+- Rows are named by their signal name ("req"). If two domains reuse a name, write "domain/name". Clock rows are "clock:<domain>".
+
+${WAVE_STRINGS_GUIDE}
 ## Typical flow
 1. create_diagram (path, cycles, domains with signals) or open_diagram.
 2. set_wave / add_signal / add_bus / fill_range ... to draw. Use batch_edit to do many in one save.

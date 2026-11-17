@@ -159,9 +159,11 @@ function keyed(doc: WaveDoc): Keyed {
   const header = new Map<string, string>()
   const rows = new Map<string, string>()
   header.set('cycles', `${v.cycles} cycles, ${v.duration_ns} ns`)
+  if (typeof doc.nameWidth === 'number') header.set('nameWidth', `name column ${doc.nameWidth} px`)
   doc.domains.forEach((d, di) => {
     const dv = v.domains[di]!
     header.set(`domain:${d.id}`, `domain "${d.name}" ${dv.clocked ? `${dv.period_ns} ns clock` : `async ${dv.period_ns} ns grid`}, ${dv.cycles} cycles`)
+    if (d.rows.length > 1) header.set(`order:${d.id}`, `row order in "${d.name}": ${dv.rows.map((x) => x.name).join(', ')}`)
     d.rows.forEach((r, ri) => {
       const rv = dv.rows[ri]!
       rows.set(`${d.id}/${r.id}`, `${d.name === doc.domains[0]!.name && doc.domains.length === 1 ? '' : `${d.name}/`}${rv.name} [${rowDetail(rv)}]: ${waveText(rv)}`)

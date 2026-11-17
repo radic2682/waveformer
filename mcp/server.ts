@@ -6,7 +6,7 @@ import pkg from '../package.json'
 import { describeDoc, diffDocs, viewDoc } from './describe'
 import { ToolError } from './errors'
 import { GUIDE, SERVER_INSTRUCTIONS, drawProtocolPrompt, explainDiagramPrompt } from './guide'
-import { type OpContext, OPS, applyOps, batchOpSchema, buildDoc } from './ops'
+import { type OpContext, OPS, applyOps, batchOpSchema, buildDoc, domainsSchema } from './ops'
 import { renderPng, renderSvg } from './render'
 import { vcdListSignals, vcdToDiagram } from './vcd'
 import { exists, loadDoc, resolvePath, saveDoc, writeTextAtomic } from './store'
@@ -81,30 +81,7 @@ export function createServer(): ServerHandle {
       inputSchema: {
         path: pathArg,
         cycles: z.number().int().min(1).max(512).optional().describe('Length in cycles of the first domain (default 16).'),
-        domains: z
-          .array(
-            z.object({
-              name: z.string().optional().describe('Domain/clock name (default "clk").'),
-              period_ns: z.number().positive().optional().describe('Clock period in ns (default 10 for the first domain, twice the base for others).'),
-              async: z.boolean().optional().describe('true: no clock row, only a time grid.'),
-              signals: z
-                .array(
-                  z.object({
-                    name: z.string().describe('Row name, e.g. "req".'),
-                    kind: z.enum(['bit', 'bus', 'clock']).optional().describe('Default "bit". "bus" for multi-bit values.'),
-                    wave: z.string().optional().describe('Wave string, e.g. "0011100" or "x==.x" for a bus.'),
-                    values: z.array(z.string()).optional().describe('Bus values for each "=" in wave.'),
-                    unit: z.enum(['cycle', 'half']).optional(),
-                    width: z.number().int().min(1).max(256).optional().describe('Bus width in bits.'),
-                    radix: z.enum(['hex', 'dec', 'bin']).optional(),
-                    color: z.string().optional(),
-                  }),
-                )
-                .optional(),
-            }),
-          )
-          .optional()
-          .describe('Clock domains. Default: one domain "clk" at 10 ns with no rows.'),
+        domains: domainsSchema,
         overwrite: z.boolean().optional().describe('Replace an existing file (default false).'),
       },
     },

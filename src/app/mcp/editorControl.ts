@@ -1,0 +1,24 @@
+/**
+ * A handle on the open editor view (selection, scrolling, find) for the MCP server. WaveEditor registers it
+ * while it is mounted; it belongs to the active tab.
+ */
+import type { Selection } from '../../core/selection'
+
+export interface EditorControl {
+  getSelection(): Selection | null
+  select(sel: Selection | null): void
+  /** Scroll a row and/or a half-cycle slot into view. */
+  scrollTo(target: { rowId?: string; slot?: number }): void
+  find(query: string, opts?: { filter?: boolean }): { matches: string[] }
+  closeFind(): void
+}
+
+let current: EditorControl | null = null
+
+export function registerEditorControl(c: EditorControl | null): void {
+  current = c
+}
+
+export function getEditorControl(): EditorControl | null {
+  return current
+}
