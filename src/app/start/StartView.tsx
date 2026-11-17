@@ -1,8 +1,10 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { FilePlus, FileText, FolderOpen, Pulse } from '@phosphor-icons/react'
 import { EXAMPLES, type Example, loadExample } from '../../examples'
 import type { RecentFile } from '../shell/recent'
 import { Thumb } from './Thumb'
+import { Menu, type MenuEntry } from '../Floating'
+import { recentMenuItems } from '../edit/contextMenus'
 import { useT } from '../../i18n/react'
 
 function parentName(path: string): string {
@@ -21,6 +23,7 @@ export function StartView({
   onOpenVcd,
   onOpenRecent,
   onClearRecent,
+  onRemoveRecent,
   onExample,
 }: {
   recent: RecentFile[]
@@ -30,9 +33,11 @@ export function StartView({
   onOpenVcd: () => void
   onOpenRecent: (r: RecentFile) => void
   onClearRecent: () => void
+  onRemoveRecent: (r: RecentFile) => void
   onExample: (ex: Example) => void
 }) {
   const t = useT()
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
   const docs = useMemo(() => EXAMPLES.map((ex) => ({ ex, doc: loadExample(ex) })), [])
   return (
     <div className="start">
@@ -69,7 +74,28 @@ export function StartView({
             <ul className="start-recent">
               {recent.slice(0, 5).map((r) => (
                 <li key={`${r.path ?? ''}|${r.name}|${r.at}`}>
-                  <button type="button" onClick={() => onOpenRecent(r)} title={r.path ?? r.name}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenRecent(r)}
+                    title={r.path ?? r.name}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      setMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        items: recentMenuItems({
+                          hasPath: !!r.path,
+                          act: {
+                            open: () => onOpenRecent(r),
+                            remove: () => onRemoveRecent(r),
+                            copyPath: () => {
+                              if (r.path) void navigator.clipboard?.writeText(r.path).catch(() => undefined)
+                            },
+                          },
+                        }),
+                      })
+                    }}
+                  >
                     <FileText size={15} />
                     <span className="start-rname">{r.name}</span>
                     <span className="start-rdir">{r.path ? parentName(r.path) : t('start.thisBrowser')}</span>
@@ -96,6 +122,7 @@ export function StartView({
           </div>
         </section>
       </div>
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }
