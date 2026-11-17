@@ -44,7 +44,7 @@ import { Dialog, UnsavedDialog, type UnsavedChoice } from './shell/Dialog'
 import { SettingsDialog } from './shell/SettingsDialog'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight } from './shell/settings'
 import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
@@ -72,6 +72,7 @@ import { loadExportOptions } from './export/options'
 import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
+import { routeSave } from '../core/saveTarget'
 import { type AppApi, createAppHost, useMcpBridge } from './mcp/useMcpBridge'
 import { AiActivityPill } from './mcp/AiActivityPill'
 
@@ -474,7 +475,7 @@ export function App() {
   const openDoc = useCallback(async () => {
     let opened: Awaited<ReturnType<typeof openWaveFile>>
     try {
-      opened = await openWaveFile()
+      opened = await openWaveFile(loadSaveFolder())
     } catch (cause) {
       await showError(`${t('app.err.open')}\n${cause instanceof Error ? cause.message : String(cause)}`)
       return
@@ -505,12 +506,14 @@ export function App() {
       const current = history.present
       try {
         const text = serializeDoc(current)
-        const ref = await saveWaveFile(text, as ? { path: null, name: displayName(file) } : file)
+        const folder = loadSaveFolder()
+        const toFolder = isDesktop() && routeSave({ path: file.path, saveAs: as, folder }) === 'folder'
+        const ref = await saveWaveFile(text, as ? { path: null, name: displayName(file) } : { ...file, name: displayName(file) }, { saveAs: as, folder })
         if (!ref) return false
         setFile(ref)
         setSaved(current)
         setRecent(rememberRecent(ref, text))
-        flash(t('app.saved'))
+        flash(toFolder && ref.path ? t('app.savedAt', { path: ref.path }) : t('app.saved'))
         return true
       } catch (cause) {
         await showError(`${t('app.err.save')}\n${cause instanceof Error ? cause.message : String(cause)}`)
@@ -526,7 +529,7 @@ export function App() {
       try {
         const blob =
           kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle, undefined, { rowH })
-        const where = await saveImageFile(blob, kind, displayName(file))
+        const where = await saveImageFile(blob, kind, displayName(file), loadSaveFolder())
         if (where) flash(t('export.saved', { format: kind.toUpperCase(), note: '' }))
       } catch (cause) {
         await showError(`${t('export.err.save')}\n${cause instanceof Error ? cause.message : String(cause)}`)

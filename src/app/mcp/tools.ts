@@ -269,10 +269,10 @@ export function coreTools(): ToolSpec[] {
       await ctx.host.closeDoc(d.id)
       return `Closed ${ref(d)}${d.dirty ? ' and discarded its unsaved changes' : ''}.`
     }),
-    define('save', 'D', 'Save a document to its file (it must have one; otherwise use save_as). Overwrites the file with the current diagram.', { doc_id: docIdArg }, async (a, ctx) => {
+    define('save', 'D', 'Save a document to its file. Overwrites the file with the current diagram. A document with no file yet is saved into the default save folder from Settings when one is set (never overwriting: an existing name gets " 2", " 3"); otherwise use save_as.', { doc_id: docIdArg }, async (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
-      if (!d.path) throw new ToolError(`${ref(d)} has no file yet. Use save_as with a path, e.g. {"path": "C:/work/diagram.wavejson"}.`)
-      await ensureAllowed(ctx.host, d.path)
+      if (!d.path && !ctx.host.defaultSaveFolder()) throw new ToolError(`${ref(d)} has no file yet. Use save_as with a path, e.g. {"path": "C:/work/diagram.wavejson"}.`)
+      if (d.path) await ensureAllowed(ctx.host, d.path)
       const r = await ctx.host.saveDoc(d.id)
       return `Saved ${ref(d)} to ${r.path}.`
     }),

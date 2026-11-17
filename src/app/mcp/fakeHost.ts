@@ -24,6 +24,8 @@ export interface FakeHost extends McpHost {
   files: Map<string, string>
   binary: Map<string, Uint8Array>
   allowed: string[]
+  /** Default save folder from Settings (null = none). */
+  saveFolder: string | null
   selection: Selection | null
   zoomLog: (number | 'fit')[]
   scrolled: { rowId?: string; slot?: number }[]
@@ -43,6 +45,7 @@ export function createFakeHost(): FakeHost {
     files: new Map(),
     binary: new Map(),
     allowed: [],
+    saveFolder: null,
     selection: null,
     zoomLog: [],
     scrolled: [],
@@ -122,9 +125,16 @@ export function createFakeHost(): FakeHost {
       host.tabs = host.tabs.filter((t) => t.id !== id)
       if (active === id) active = host.tabs[0]?.id ?? null
     },
+    defaultSaveFolder: () => host.saveFolder,
     async saveDoc(id, path) {
       const t = host.tabs.find((x) => x.id === id)!
-      const p = path ?? t.path!
+      let p = path ?? t.path
+      if (!p && host.saveFolder) {
+        let n = 1
+        while (host.files.has(`${host.saveFolder}/${t.name}${n > 1 ? ' ' + n : ''}.wavejson`)) n += 1
+        p = `${host.saveFolder}/${t.name}${n > 1 ? ' ' + n : ''}.wavejson`
+      }
+      if (!p) throw new Error('no path')
       host.files.set(p, serializeDoc(t.doc))
       t.path = p
       t.name = p.split('/').pop()!

@@ -137,7 +137,9 @@ export interface McpHost {
   focusDoc(id: string): Promise<void>
   /** Close a tab without asking. The tool has already checked `confirm`. */
   closeDoc(id: string): Promise<void>
-  /** Write the document to `path` (or its own path), mark it saved. Returns the path written. */
+  /** The default save folder from Settings, or null. */
+  defaultSaveFolder(): string | null
+  /** Write the document to `path` (or its own path, or the default save folder for a never-saved one), mark it saved. Returns the path written. */
   saveDoc(id: string, path?: string): Promise<{ path: string; name: string }>
   fileExists(path: string): Promise<boolean>
   writeBinary(path: string, bytes: Uint8Array): Promise<void>

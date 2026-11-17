@@ -9,7 +9,7 @@ Workflow
 2. new_doc (a spec with domains and wave strings) or open_file / open_example. describe_diagram shows rows as wave strings you can write back.
 3. Draw with the edit tools (set_wave, add_signal, add_bus, add_arrow, add_dimension, add_marker, add_group ...) or batch_edit for many ops as ONE undo step.
 4. render_png and look at the picture. Fix what is wrong, render again.
-5. save (or save_as with a path). Closing or overwriting needs confirm: true.
+5. save (or save_as with a path). A new document goes to the person's default save folder when one is set in Settings, otherwise save needs save_as with a path. Closing or overwriting needs confirm: true.
 
 Time is in cycles of a domain clock, 0-based, halves as 2.5. Rows are addressed by name ("req", or "domain/name"). Wave strings: 0 1 x z = . p n; read resource waveformer://guide/wave-strings once.
 

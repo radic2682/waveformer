@@ -112,3 +112,33 @@ function subscribeCopyTheme(fn: () => void): () => void {
 export function useCopyTheme(): ExportStyleId {
   return useSyncExternalStore(subscribeCopyTheme, loadCopyTheme, () => 'paper')
 }
+
+/* ── 기본 저장 폴더 ── 정하면 저장 대화상자 없이 이 폴더에 바로 저장한다. 이 컴퓨터에 기억한다. */
+const SAVE_FOLDER_KEY = 'waveformer.saveFolder'
+const saveFolderListeners = new Set<() => void>()
+
+export function loadSaveFolder(): string | null {
+  try {
+    const v = localStorage.getItem(SAVE_FOLDER_KEY)
+    return v && v.trim() ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function saveSaveFolder(path: string | null): void {
+  try {
+    if (path) localStorage.setItem(SAVE_FOLDER_KEY, path)
+    else localStorage.removeItem(SAVE_FOLDER_KEY)
+  } catch {}
+  saveFolderListeners.forEach((fn) => fn())
+}
+
+function subscribeSaveFolder(fn: () => void): () => void {
+  saveFolderListeners.add(fn)
+  return () => saveFolderListeners.delete(fn)
+}
+
+export function useSaveFolder(): string | null {
+  return useSyncExternalStore(subscribeSaveFolder, loadSaveFolder, () => null)
+}

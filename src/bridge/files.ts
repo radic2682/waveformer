@@ -4,6 +4,8 @@
  */
 import { t } from '../i18n'
 import { isDesktop } from './window'
+import { firstFreeName, joinPath, routeSave, sanitizeFileName } from '../core/saveTarget'
+import { mcpAllowPath } from './mcp'
 
 export interface FileRef {
   /** 브라우저에서는 경로를 알 수 없어 null */
@@ -20,26 +22,56 @@ export function baseName(path: string): string {
 /** VCD 는 커서 글로 읽지 않는다. 부르는 쪽이 vcd 가 있으면 보기 화면으로 넘긴다. */
 export type OpenedFile = FileRef & { text: string; vcd?: { file?: File; path?: string } }
 
-export async function openWaveFile(): Promise<OpenedFile | null> {
+export async function openWaveFile(folder?: string | null): Promise<OpenedFile | null> {
   if (!isDesktop()) return browserPick('.json,.json5,.wavejson,.vcd')
   const { open } = await import('@tauri-apps/plugin-dialog')
-  const path = await open({ multiple: false, directory: false, filters: [{ name: 'Waveform (WaveJSON, VCD)', extensions: ['json', 'json5', 'wavejson', 'vcd'] }] })
+  const path = await open({ multiple: false, directory: false, ...(folder ? { defaultPath: folder } : {}), filters: [{ name: 'Waveform (WaveJSON, VCD)', extensions: ['json', 'json5', 'wavejson', 'vcd'] }] })
   if (typeof path !== 'string') return null
   if (/\.vcd$/i.test(path)) return { path, name: baseName(path), text: '', vcd: { path } }
   const { readTextFile } = await import('@tauri-apps/plugin-fs')
   return { path, name: baseName(path), text: await readTextFile(path) }
 }
 
-/** path 가 없으면 저장 대화상자를 띄운다. 취소하면 null. */
-export async function saveWaveFile(text: string, target: FileRef): Promise<FileRef | null> {
+/** 기본 저장 폴더를 고르는 대화상자. 데스크톱 전용. 취소하면 null. */
+export async function pickFolder(current?: string | null): Promise<string | null> {
+  if (!isDesktop()) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const path = await open({ directory: true, multiple: false, ...(current ? { defaultPath: current } : {}) })
+  return typeof path === 'string' ? path : null
+}
+
+/** 폴더 안에서 아직 없는 파일 경로. 있으면 "이름 2", "이름 3" 으로 번호를 붙인다. 덮어쓰지 않는다. */
+export async function freePathInFolder(folder: string, name: string, fallback: string): Promise<string> {
+  const stem = sanitizeFileName(name, fallback)
+  const fileName = await firstFreeName(stem, 'wavejson', async (n) => {
+    const p = joinPath(folder, n)
+    await mcpAllowPath(p) // 폴더 선택 권한은 이번 실행에서만 유효하므로 이 파일만 다시 허용한다
+    return pathExists(p)
+  })
+  return joinPath(folder, fileName)
+}
+
+export interface SaveOptions {
+  /** 다른 이름으로 저장 */
+  saveAs?: boolean
+  /** 기본 저장 폴더 */
+  folder?: string | null
+}
+
+/** 경로가 있으면 그대로, 없으면 기본 저장 폴더에, 폴더도 없으면 저장 대화상자를 띄운다. 취소하면 null. */
+export async function saveWaveFile(text: string, target: FileRef, opts: SaveOptions = {}): Promise<FileRef | null> {
   if (!isDesktop()) {
     download(new Blob([text], { type: 'application/json' }), withExt(target.name, 'json'))
     return { path: null, name: withExt(target.name, 'json') }
   }
-  let path = target.path
-  if (!path) {
+  const route = routeSave({ path: opts.saveAs ? null : target.path, saveAs: !!opts.saveAs, folder: opts.folder ?? null })
+  let path = opts.saveAs ? null : target.path
+  if (route === 'folder' && opts.folder) {
+    path = await freePathInFolder(opts.folder, target.name, t('untitled'))
+  } else if (!path) {
     const { save } = await import('@tauri-apps/plugin-dialog')
-    path = await save({ defaultPath: withExt(target.name, 'json'), filters: waveFilters() })
+    const name = withExt(target.name, 'json')
+    path = await save({ defaultPath: opts.folder ? joinPath(opts.folder, name) : name, filters: waveFilters() })
     if (!path) return null
   }
   const { writeTextFile } = await import('@tauri-apps/plugin-fs')
@@ -47,14 +79,14 @@ export async function saveWaveFile(text: string, target: FileRef): Promise<FileR
   return { path, name: baseName(path) }
 }
 
-export async function saveImageFile(data: Blob, kind: 'png' | 'svg', suggested: string): Promise<string | null> {
+export async function saveImageFile(data: Blob, kind: 'png' | 'svg', suggested: string, folder?: string | null): Promise<string | null> {
   const name = withExt(suggested, kind)
   if (!isDesktop()) {
     download(data, name)
     return name
   }
   const { save } = await import('@tauri-apps/plugin-dialog')
-  const path = await save({ defaultPath: name, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] })
+  const path = await save({ defaultPath: folder ? joinPath(folder, name) : name, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] })
   if (!path) return null
   const { writeFile } = await import('@tauri-apps/plugin-fs')
   await writeFile(path, new Uint8Array(await data.arrayBuffer()))

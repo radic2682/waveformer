@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Dialog } from './Dialog'
-import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles, saveRowDensity, useRowDensity } from './settings'
+import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles, saveRowDensity, saveSaveFolder, useRowDensity, useSaveFolder } from './settings'
 import type { ThemePreference } from '../../core/theme'
 import type { EdgeStyle, RowDensity } from '../../core/geometry'
 import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth } from '../../core/model'
 import { isDesktop } from '../../bridge/window'
+import { pickFolder } from '../../bridge/files'
 import { UpdateSettings, type UpdateSettingsProps } from './UpdateSettings'
 import { AiSettings } from './AiSettings'
 import { mcpAvailable } from '../../bridge/mcp'
@@ -123,6 +124,8 @@ export function SettingsDialog({
     ['en', t('set.language.en')],
   ]
   const density = useRowDensity()
+  const saveFolder = useSaveFolder()
+  const desktop = isDesktop()
   const densities: [RowDensity, string][] = [
     ['compact', t('set.density.compact')],
     ['normal', t('set.density.normal')],
@@ -185,6 +188,28 @@ export function SettingsDialog({
             </button>
           </div>
         </Row>
+        <div className="set-row">
+          <div className="set-text">
+            <div className="set-title">{t('set.saveFolder')}</div>
+            <div className="set-desc">{t('set.saveFolderDesc')}</div>
+            <div className={'set-path' + (saveFolder ? '' : ' none')} title={saveFolder ?? undefined}>
+              {saveFolder ?? t('set.saveFolderNone')}
+            </div>
+          </div>
+          <div className="set-ctl set-btns">
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!desktop}
+              onClick={() => void pickFolder(saveFolder).then((p) => p && saveSaveFolder(p), () => undefined)}
+            >
+              {t('set.saveFolderPick')}
+            </button>
+            <button type="button" className="btn sm" disabled={!saveFolder} onClick={() => saveSaveFolder(null)}>
+              {t('set.saveFolderClear')}
+            </button>
+          </div>
+        </div>
       </section>
       <section className="set-section">
         <h3>{t('set.rows')}</h3>

@@ -182,6 +182,16 @@ describe('tabs and state', () => {
     expect(id).not.toBe(other)
   })
 
+  it('save uses the default save folder for a never-saved document and never overwrites', async () => {
+    host.saveFolder = '/docs'
+    await open()
+    const first = await ok('save')
+    expect(textOf(first)).toContain('/docs/')
+    const other = await open()
+    await ok('save', { doc_id: other })
+    expect(host.files.size).toBe(2)
+  })
+
   it('close_tab refuses unsaved changes without confirm', async () => {
     const id = await open()
     await ok('add_signal', { name: 'x' })

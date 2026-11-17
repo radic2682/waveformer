@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom'
 import { ToolError } from '../../../mcp/errors'
 import type { WaveDoc } from '../../core/model'
 import { parseWaveFile, serializeDoc } from '../../core/wavedrom'
-import { loadRowDensity, saveRowDensity, type DocDefaults } from '../shell/settings'
+import { loadRowDensity, loadSaveFolder, saveRowDensity, type DocDefaults } from '../shell/settings'
 import { type EdgeStyle } from '../../core/geometry'
 import { type ThemePreference } from '../../core/theme'
 import { displayName, untitledFile } from '../../core/untitled'
@@ -23,7 +23,7 @@ import {
   type McpRequestEvent,
 } from '../../bridge/mcp'
 import { isDesktop } from '../../bridge/window'
-import { type FileRef, baseName, copyImageToClipboard, pathExists, readTextAt, readWaveFile, saveWaveFile, writeBytesAt, writeTextAt } from '../../bridge/files'
+import { type FileRef, baseName, freePathInFolder, copyImageToClipboard, pathExists, readTextAt, readWaveFile, saveWaveFile, writeBytesAt, writeTextAt } from '../../bridge/files'
 import { EXAMPLES, loadExample } from '../../examples'
 import { isWaveFileName } from '../shell/recent'
 import { createDocWithDefaults } from '../shell/settings'
@@ -201,7 +201,8 @@ export function createAppHost(getApi: () => AppApi): McpHost {
       const api = getApi()
       const info = host.docs().find((d) => d.id === id)
       if (!info) throw new ToolError(`No open document "${id}".`)
-      const target = path ?? info.path
+      const folder = loadSaveFolder()
+      const target = path ?? info.path ?? (folder ? await freePathInFolder(folder, info.name, 'Untitled') : null)
       if (!target) throw new ToolError(`${info.name} has no file yet. Use save_as with a path.`)
       const text = serializeDoc(info.doc)
       const ref = await saveWaveFile(text, { path: target, name: baseName(target) })
@@ -215,6 +216,7 @@ export function createAppHost(getApi: () => AppApi): McpHost {
       api.remember(ref, text)
       return { path: ref.path ?? target, name: ref.name }
     },
+    defaultSaveFolder: () => loadSaveFolder(),
     fileExists: (p) => pathExists(p),
     writeBinary: (p, bytes) => writeBytesAt(p, bytes),
     writeText: (p, text) => writeTextAt(p, text),

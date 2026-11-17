@@ -675,6 +675,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .set-title { color: var(--text-strong); font-size: 13px; }
 .set-desc { margin-top: 1px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
 .set-ctl { flex: 0 0 auto; }
+.set-btns { display: flex; gap: 6px; }
+.set-path { margin-top: 4px; color: var(--text-strong); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; user-select: text; }
+.set-path.none { color: var(--text-muted); }
 .set-num {
   display: inline-flex;
   align-items: center;
