@@ -383,6 +383,17 @@ export function App() {
     [stashActive, switchTo, okToDiscard, commitTabs, loadLive, resetLive],
   )
 
+  /** 탭 여러 개를 차례로 닫는다. 저장 여부를 묻는 창에서 취소하면 거기서 멈춘다. */
+  const closeMany = useCallback(
+    async (ids: string[]) => {
+      for (const id of ids) {
+        await closeTab(id)
+        if (tabsRef.current.tabs.some((x) => x.id === id)) return
+      }
+    },
+    [closeTab],
+  )
+
   /** 창을 닫기 전에 저장 안 한 탭을 하나씩 확인한다. 하나라도 취소하면 false */
   const okToQuit = useCallback(async () => {
     stashActive()
@@ -797,6 +808,11 @@ export function App() {
             switchTo(id)
           }}
           onClose={(id) => void closeTab(id)}
+          onCloseOthers={(id) => void closeMany(tabsRef.current.tabs.filter((x) => x.id !== id).map((x) => x.id))}
+          onCloseRight={(id) => {
+            const at = tabsRef.current.tabs.findIndex((x) => x.id === id)
+            void closeMany(tabsRef.current.tabs.slice(at + 1).map((x) => x.id))
+          }}
           onNew={() => void newDoc()}
           onReorder={(from, to) => commitTabs({ type: 'reorder', from, to })}
         />
@@ -815,6 +831,7 @@ export function App() {
           onOpenVcd={() => void pickVcd().then((x) => x && setVcd(x))}
           onOpenRecent={(r) => void openRecent(r)}
           onClearRecent={() => setRecent(clearRecent())}
+          onRemoveRecent={(r) => setRecent(forgetRecent(r))}
           onExample={openExample}
         />
       ) : (
@@ -990,6 +1007,8 @@ export function App() {
           edgeStyle={edgeStyle}
           zoom={zoom}
           onZoom={changeZoom}
+          onFitZoom={fitZoom}
+          onActualZoom={() => setZoom(DEFAULT_ZOOM)}
           apply={history.apply}
           begin={history.begin}
           end={history.end}

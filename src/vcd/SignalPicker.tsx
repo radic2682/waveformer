@@ -6,6 +6,8 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 're
 import { CaretDown, CaretRight, Check, MagnifyingGlass, Plus, X } from '@phosphor-icons/react'
 import type { VcdHeader } from './types'
 import { varPath } from './session'
+import { Menu, type MenuEntry } from '../app/Floating'
+import { scopeMenuItems, varMenuItems } from './menus'
 import { useT } from '../i18n/react'
 
 const ITEM_H = 24
@@ -67,6 +69,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
   const [open, setOpen] = useState<Set<number>>(() => new Set(index.rootScopes.slice(0, 1)))
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(400)
@@ -169,6 +172,7 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
 
   return (
     <div className="vp">
+      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
       <div className="vp-search">
         <MagnifyingGlass size={14} />
         <input
@@ -212,6 +216,24 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                   role="treeitem"
                   aria-expanded={it.open}
                   onClick={() => toggleScope(it.scope)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      items: scopeMenuItems({
+                        open: it.open,
+                        act: {
+                          toggle: () => toggleScope(it.scope),
+                          addAll: () => {
+                            const list: number[] = []
+                            collectVars(it.scope, list)
+                            onAdd(list.filter((v) => !shownVars.has(v)).slice(0, MAX_FOLDER_ADD))
+                          },
+                        },
+                      }),
+                    })
+                  }}
                   title={sc.name}
                 >
                   {it.open ? <CaretDown size={11} /> : <CaretRight size={11} />}
@@ -246,6 +268,32 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
                 aria-selected={picked.has(it.v)}
                 title={`${it.path ?? index.paths[it.v]}${c != null ? `\n${t('vcd.pick.changes', { n: c.toLocaleString() })}` : ''}`}
                 onClick={(e) => clickVar(e, flat, it.v)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  // 고른 줄 밖을 누르면 그 줄만 고른다
+                  const group = picked.has(it.v) ? picked : new Set([it.v])
+                  if (group !== picked) {
+                    setPicked(group)
+                    setAnchor(flat)
+                  }
+                  setMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: varMenuItems({
+                      shown,
+                      pickedCount: group.size,
+                      act: {
+                        add: () => onAdd([it.v]),
+                        addPicked: () => {
+                          const list = [...group].filter((x) => !shownVars.has(x)).sort((a, b) => a - b)
+                          if (list.length) onAdd(list)
+                          setPicked(new Set())
+                        },
+                        copyPath: () => void navigator.clipboard?.writeText(it.path ?? index.paths[it.v] ?? v.name).catch(() => undefined),
+                      },
+                    }),
+                  })
+                }}
                 onDoubleClick={() => {
                   if (!shown) onAdd([it.v])
                   setPicked(new Set())

@@ -35,6 +35,9 @@ import {
   valueAt,
   nameWidthOf,
   setNameWidth,
+  MAX_CYCLES,
+  MIN_CYCLES,
+  setCycles,
 } from '../core/model'
 import {
   type AnchorPoint,
@@ -63,11 +66,13 @@ import { deleteCycle, insertCycle } from '../core/cycles'
 import { nearestGapBoundary } from '../core/gaps'
 import { gapMenuItems } from './edit/gapMenu'
 import { RowStylePanel } from './edit/RowStylePanel'
-import { addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
+import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
 import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveBody, WaveDefs } from './WaveLayers'
 import { InlineText } from './InlineText'
 import { Floating, Menu, type MenuItem } from './Floating'
+import { isEditableTarget } from './contextBlock'
+import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
 import { type RowPick, canMoveRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
 import { type PatternSpec, applyPattern } from '../core/patterns'
@@ -102,6 +107,9 @@ interface Props {
   edgeStyle: EdgeStyle
   zoom: number
   onZoom: (zoom: number) => void
+  /** 오른쪽 클릭 메뉴의 확대 항목. 없으면 그 항목은 숨긴다. */
+  onFitZoom?: () => void
+  onActualZoom?: () => void
   apply: (fn: (doc: WaveDoc) => WaveDoc) => void
   begin: () => void
   end: () => void
@@ -118,7 +126,7 @@ interface Cell {
 
 export { freqLabel }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow }: Props) {
   const tr = useT()
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
@@ -165,6 +173,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
   const [selDim, setSelDim] = useState<string | null>(null)
   const [dimEdit, setDimEdit] = useState<{ dimId: string; x: number; y: number } | null>(null)
   const [editGroup, setEditGroup] = useState<string | null>(null)
+  const [editDomain, setEditDomain] = useState<string | null>(null)
 
   const svgW = layout.width + RIGHT_PAD
   /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
@@ -471,9 +480,30 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (cell) setBusEdit(cell)
   }
 
+  const zoomCtx: ZoomMenuCtx = {
+    onFit: onFitZoom,
+    onActual: onActualZoom,
+    onIn: () => onZoom(Math.min(ZOOM_MAX, Math.round(zoom * 1.2 * 10) / 10)),
+    onOut: () => onZoom(Math.max(ZOOM_MIN, Math.round((zoom / 1.2) * 10) / 10)),
+  }
+  const cycleCtx = (domainId: string, cycle: number, cycles: number): CycleMenuCtx => ({
+    cycles,
+    onInsert: () => {
+      changeSel(null)
+      apply((d) => insertCycle(d, domainId, cycle))
+    },
+    onDelete: () => {
+      changeSel(null)
+      apply((d) => deleteCycle(d, domainId, cycle))
+    },
+  })
+  const showMenu = (x: number, y: number, items: (MenuItem | 'sep')[]) => {
+    if (items.length) setMenu({ x, y, items })
+  }
+
+  /** 파형 영역(SVG)의 오른쪽 클릭: 눈금, 칸, 그룹 띠. 아무 데도 아니면 빈 캔버스 메뉴로 넘긴다. */
   function onContextMenu(e: React.MouseEvent<SVGSVGElement>) {
     e.preventDefault()
-    if (tool === 'point') return
     const p = local(e)
     const grp = groupAtY(layout, p.y)
     if (grp) return onGroupMenu(e, grp)
@@ -481,73 +511,157 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     if (!it) return
     const band = bandOf(layout, it.domain.id)
     if (!band) return
+    e.stopPropagation()
     const slotAt = Math.max(0, Math.min(band.slots - 1, Math.floor(p.x / band.slotW)))
     const cycle = Math.floor(slotAt / 2)
     const domainId = it.domain.id
     const cycles = Math.ceil(band.slots / 2)
     // 물결표: 클릭한 자리에서 가장 가까운 경계(1T 편집이면 사이클 경계)
-    const gapList = gapMenuItems({ doc, domainId, rowId: it.kind === 'row' ? it.id : null, b: nearestGapBoundary(p.x / band.slotW, band.slots, grain), apply })
-    const gapItems: (MenuItem | 'sep')[] = gapList.length ? ['sep', ...gapList] : []
-    const cycleItems: (MenuItem | 'sep')[] = [
-      { label: tr('cycle.insert'), onSelect: () => { changeSel(null); apply((d) => insertCycle(d, domainId, cycle)) } },
-      { label: tr('cycle.delete'), danger: true, disabled: cycles <= 1, onSelect: () => { changeSel(null); apply((d) => deleteCycle(d, domainId, cycle)) } },
-    ]
+    const gapItems = gapMenuItems({ doc, domainId, rowId: it.kind === 'row' ? it.id : null, b: nearestGapBoundary(p.x / band.slotW, band.slots, grain), apply })
+    const cyc = cycleCtx(domainId, cycle, cycles)
     if (it.kind === 'header') {
       const hit = markerAtX(p.x)
       const t = snapTime(domainId, p.x)
-      const mid = newId('m')
-      const items: (MenuItem | 'sep')[] = hit
-        ? [{ label: tr('marker.delete'), hint: 'Del', danger: true, onSelect: () => apply((d) => deleteMarker(d, hit.id)) }]
-        : [{ label: tr('marker.add'), onSelect: () => apply((d) => addMarker(d, t, mid)) }]
-      if (doc.markers.length > 1) items.push({ label: tr('marker.clearAll'), danger: true, onSelect: () => apply(clearMarkers) })
-      items.push(...gapItems, 'sep', ...cycleItems)
-      setMenu({ x: e.clientX, y: e.clientY, items })
+      if (hit) setSelMarker(hit.id)
+      showMenu(
+        e.clientX,
+        e.clientY,
+        rulerMenuItems({
+          onMarker: !!hit,
+          markerCount: doc.markers.length,
+          canAddMarker: doc.markers.length < MAX_MARKERS,
+          cycles: cyc,
+          zoom: zoomCtx,
+          canCyclesUp: doc.cycles < MAX_CYCLES,
+          canCyclesDown: doc.cycles > MIN_CYCLES,
+          extra: gapItems,
+          act: {
+            addMarker: () => apply((d) => addMarker(d, t, newId('m'))),
+            deleteMarker: () => hit && apply((d) => deleteMarker(d, hit.id)),
+            clearMarkers: () => apply(clearMarkers),
+            cyclesUp: () => apply((d) => setCycles(d, d.cycles + 1)),
+            cyclesDown: () => apply((d) => setCycles(d, d.cycles - 1)),
+          },
+        }),
+      )
       return
     }
     if (it.kind !== 'row') {
-      setMenu({ x: e.clientX, y: e.clientY, items: [...gapList, ...(gapList.length ? (['sep'] as const) : []), ...cycleItems] })
+      showMenu(e.clientX, e.clientY, joinMenu(gapItems, cycleMenuItems(cyc)))
       return
     }
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (!cell) return
     const inSel = !!sel && sel.domainId === domainId && it.index >= sel.r0 && it.index <= sel.r1 && cell.start >= sel.s0 && cell.start < sel.s1
+    let target: Selection | null = null
     if (inSel || tool === 'select') {
-      let target = sel
+      target = sel
       if (!inSel) {
         const corner = { row: it.index, slot: cell.start }
         target = makeSelection(domainId, corner, corner, grain, band.slots)
         changeSel(target)
       }
-      if (target) {
-        setMenu({
-          x: e.clientX,
-          y: e.clientY,
-          items: [...selectionItems(target, { domainId, row: it.index, slot: cell.start }, { x: e.clientX, y: e.clientY }), 'sep', ...cycleItems],
-        })
-        return
-      }
     }
-    const set = (v: Value) => () => apply((d) => setRange(d, cell.rowId, cell.start, cell.end, v))
-    const items: (MenuItem | 'sep')[] =
-      it.row.kind === 'bit'
-        ? [
-            { label: 'High', hint: '1', onSelect: set('1') },
-            { label: 'Low', hint: '0', onSelect: set('0') },
-            { label: 'X', hint: `Shift+${tr('sc.click')}`, onSelect: set('x') },
-            { label: 'Z', hint: `Alt+${tr('sc.click')}`, onSelect: set('z') },
-          ]
-        : it.row.kind === 'text'
-          ? [
-              { label: tr('cell.enterValue'), onSelect: () => setBusEdit(cell) },
-              { label: tr('edit.clear'), onSelect: set('') },
-            ]
-          : [
-              { label: tr('cell.enterValue'), onSelect: () => setBusEdit(cell) },
-              { label: 'X', onSelect: set('x') },
-              { label: 'Z', onSelect: set('z') },
-            ]
-    items.push(...gapItems, 'sep', ...cycleItems, 'sep', { label: tr('rowMenu.delete'), danger: true, onSelect: () => apply((d) => deleteRow(d, it.id)) })
-    setMenu({ x: e.clientX, y: e.clientY, items })
+    const at = { domainId, row: it.index, slot: cell.start }
+    const set = (v: Value) => apply((d) => setRange(d, cell.rowId, cell.start, cell.end, v))
+    const markerT = cell.start * (band.domain.period / 2)
+    showMenu(
+      e.clientX,
+      e.clientY,
+      cellMenuItems({
+        kind: it.row.kind,
+        extra: gapItems,
+        onSelection: !!target,
+        canPaste: !!clip,
+        hasBus: !!target && hasBusRow(doc, target),
+        canAddMarker: doc.markers.length < MAX_MARKERS,
+        cycles: cyc,
+        act: {
+          set,
+          enterValue: () => setBusEdit(cell),
+          copy: () => doCopy(target),
+          cut: () => doCut(target),
+          paste: () => doPaste(at),
+          clear: () => doClear(target),
+          fill: (v) => doFill(v, target),
+          invert: () => doInvert(target),
+          increment: () => doIncrement(target),
+          pattern: () => target && setPattern({ sel: target, x: e.clientX, y: e.clientY }),
+          group: () => doGroup([]),
+          selectRow: () => changeSel(makeSelection(domainId, { row: it.index, slot: 0 }, { row: it.index, slot: band.slots - 1 }, grain, band.slots)),
+          selectCycle: () =>
+            changeSel(makeSelection(domainId, { row: 0, slot: cycle * 2 }, { row: Math.max(0, it.domain.rows.length - 1), slot: cycle * 2 + 1 }, grain, band.slots)),
+          addMarker: () => apply((d) => addMarker(d, markerT, newId('m'))),
+          deleteRow: () => apply((d) => deleteRow(d, it.id)),
+        },
+      }),
+    )
+  }
+
+  /** 아무 항목도 없는 곳(빈 캔버스, 이름 열의 빈 자리)의 오른쪽 클릭 */
+  function onCanvasMenu(e: React.MouseEvent) {
+    if (isEditableTarget(e.target)) return
+    e.preventDefault()
+    if ((e.target as HTMLElement).closest('.edit-overlay, .floating, button, input')) return
+    const last = doc.domains[doc.domains.length - 1]
+    showMenu(
+      e.clientX,
+      e.clientY,
+      canvasMenuItems({
+        canPaste: !!clip && !!pasteTarget(),
+        canAddRow: !!last,
+        zoom: zoomCtx,
+        act: {
+          paste: () => doPaste(),
+          addRow: (preset) => last && insertAt(last.id, last.rows.length, preset),
+          addDomain: () => apply(addDomain),
+        },
+      }),
+    )
+  }
+
+  function onDomainMenu(e: React.MouseEvent, domainId: string) {
+    if (isEditableTarget(e.target)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const dom = doc.domains.find((d) => d.id === domainId)
+    if (!dom) return
+    showMenu(
+      e.clientX,
+      e.clientY,
+      domainMenuItems({
+        domainCount: doc.domains.length,
+        hasClock: hasClock(dom),
+        act: {
+          rename: () => setEditDomain(domainId),
+          editPeriod: () => focusPeriod(domainId),
+          toggleClock: () => apply((d) => setDomainClock(d, domainId, !hasClock(dom))),
+          addRow: (preset) => insertAt(domainId, dom.rows.length, preset),
+          delete: () => apply((d) => deleteDomain(d, domainId)),
+        },
+      }),
+    )
+  }
+  function onClockMenu(e: React.MouseEvent, domainId: string) {
+    if (isEditableTarget(e.target)) return
+    e.preventDefault()
+    e.stopPropagation()
+    showMenu(
+      e.clientX,
+      e.clientY,
+      clockRowMenuItems({
+        act: {
+          editPeriod: () => focusPeriod(domainId),
+          rename: () => setEditDomain(domainId),
+          makeAsync: () => apply((d) => setDomainClock(d, domainId, false)),
+        },
+      }),
+    )
+  }
+  function focusPeriod(domainId: string) {
+    const input = nameColRef.current?.querySelector<HTMLInputElement>(`[data-domain="${domainId}"] .nm-period input`)
+    input?.focus()
+    input?.select()
   }
 
   /* ── 선택 편집 ── */
@@ -669,20 +783,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     return g.domain.rows.slice(g.first, g.last + 1).map((r) => r.id)
   }
   function onGroupMenu(e: React.MouseEvent, g: GroupItem) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     const gid = g.group.id
-    setMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: g.collapsed ? tr('group.expand') : tr('group.collapse'), onSelect: () => apply((d) => setGroupCollapsed(d, gid, !g.collapsed)) },
-        { label: tr('group.rename'), onSelect: () => setEditGroup(gid) },
-        { label: tr('group.selectRows'), onSelect: () => setRowPick({ ids: groupRowIds(g), anchor: groupRowIds(g)[0] ?? null }) },
-        'sep',
-        { label: tr('group.ungroup'), onSelect: () => apply((d) => ungroup(d, gid)) },
-      ],
-    })
+    showMenu(
+      e.clientX,
+      e.clientY,
+      groupMenuItems({
+        collapsed: g.collapsed,
+        act: {
+          toggle: () => apply((d) => setGroupCollapsed(d, gid, !g.collapsed)),
+          rename: () => setEditGroup(gid),
+          selectRows: () => setRowPick({ ids: groupRowIds(g), anchor: groupRowIds(g)[0] ?? null }),
+          ungroup: () => apply((d) => ungroup(d, gid)),
+        },
+      }),
+    )
   }
 
   /* ── 시간 치수 ── */
@@ -713,17 +830,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       setSelDim(id)
       const dim = dimsOf(doc).find((n) => n.id === id)
       if (!dim) return
-      setMenu({
-        x: e.clientX,
-        y: e.clientY,
-        items: [
-          { label: tr('dim.edit'), onSelect: () => openDimEdit(id) },
-          { label: tr('dim.reset'), disabled: dim.override === null && !dim.name, onSelect: () => apply((d) => setDimText(d, id, '')) },
-          { label: dim.side === 'above' ? tr('dim.placeBelow') : tr('dim.placeAbove'), onSelect: () => apply((d) => updateDim(d, id, { side: dim.side === 'above' ? 'below' : 'above' })) },
-          'sep',
-          { label: tr('dim.delete'), hint: 'Del', danger: true, onSelect: () => { apply((d) => deleteDim(d, id)); setSelDim(null) } },
-        ],
-      })
+      showMenu(
+        e.clientX,
+        e.clientY,
+        dimMenuItems({
+          hasCustomText: dim.override !== null || !!dim.name,
+          above: dim.side === 'above',
+          act: {
+            edit: () => openDimEdit(id),
+            reset: () => apply((d) => setDimText(d, id, '')),
+            flip: () => apply((d) => updateDim(d, id, { side: dim.side === 'above' ? 'below' : 'above' })),
+            delete: () => {
+              apply((d) => deleteDim(d, id))
+              setSelDim(null)
+            },
+          },
+        }),
+      )
     },
   }
 
@@ -737,6 +860,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     setRowPick((p) => (!mod && p.ids.length === 1 && p.ids[0] === id ? EMPTY_PICK : pickRow(doc, p, id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })))
   }
   function onRowMenu(e: React.MouseEvent, id: string) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     const ids = rowPick.ids.includes(id) ? rowPick.ids : [id]
@@ -798,6 +922,77 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     })
     return () => registerEditorControl(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /**
+   * Shift+F10 / 메뉴 키: 골라 둔 것(화살표, 치수, 표지, 칸 범위, 행)의 메뉴를 그 자리에 연다.
+   * 마우스 처리기를 그대로 쓰도록 좌표만 있는 가짜 이벤트를 넘긴다.
+   */
+  function openMenuForSelection(): boolean {
+    const svg = svgRef.current?.getBoundingClientRect()
+    if (!svg) return false
+    const fake = (x: number, y: number) =>
+      ({ clientX: svg.left + x, clientY: svg.top + y, preventDefault() {}, stopPropagation() {} }) as unknown as React.MouseEvent<SVGSVGElement>
+    if (selectedArrow) {
+      const arrow = doc.arrows.find((a) => a.id === selectedArrow)
+      const p1 = arrow && anchorPoint(layout, arrow.from)
+      const p2 = arrow && anchorPoint(layout, arrow.to)
+      if (arrow && p1 && p2) {
+        const g = arrowGeom(p1, p2, arrow.shape === 'curve')
+        arrowHandlers.onContextMenu(arrow.id, fake(g.mid.x, g.mid.y))
+        return true
+      }
+    }
+    if (selDim) {
+      const dim = dimsOf(doc).find((n) => n.id === selDim)
+      const p1 = dim && anchorPoint(layout, dim.from)
+      const p2 = dim && anchorPoint(layout, dim.to)
+      if (dim && p1 && p2) {
+        const g = dimGeom(p1, p2, dim.side, 0)
+        dimHandlers.onContextMenu(dim.id, fake((g.x1 + g.x2) / 2, g.y))
+        return true
+      }
+    }
+    const marker = selMarker ? doc.markers.find((m) => m.id === selMarker) : undefined
+    if (marker) {
+      const head = layout.items.find((i) => i.kind === 'header')
+      if (head) {
+        onContextMenu(fake(marker.t * layout.pxPerNs, head.y + head.h / 2))
+        return true
+      }
+    }
+    if (sel) {
+      const band = bandOf(layout, sel.domainId)
+      const row = rowSpanY(layout, sel.domainId, sel.r0)
+      if (band && row) {
+        onContextMenu(fake(sel.s0 * band.slotW + band.slotW / 2, row.y + row.h / 2))
+        return true
+      }
+    }
+    if (rowPick.ids.length) {
+      const id = rowPick.ids[0]!
+      const it = itemById(layout, id)
+      const col = nameColRef.current?.getBoundingClientRect()
+      if (it && col) {
+        onRowMenu({ clientX: col.left + 40, clientY: svg.top + it.y + it.h / 2, preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent, id)
+        return true
+      }
+    }
+    return false
+  }
+  const kbMenuRef = useRef(openMenuForSelection)
+  kbMenuRef.current = openMenuForSelection
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const isMenuKey = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)
+      if (!isMenuKey || isEditableTarget(e.target)) return
+      // 버튼이나 탭처럼 초점이 있는 요소는 웹뷰가 contextmenu 이벤트를 따로 보낸다
+      if ((e.target as HTMLElement | null)?.closest?.('button, [role="tab"], a')) return
+      if (kbMenuRef.current()) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   const actionsRef = useRef({ doCopy, doCut, doClear, doPaste, doFill, doInvert, doDuplicate, doGroup, selectAll, hasSel: false, canPaste: false, selMarker: null as string | null, selDim: null as string | null })
@@ -873,19 +1068,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
       onSelectArrow(id)
       const arrow = doc.arrows.find((a) => a.id === id)
       if (!arrow) return
-      setMenu({
-        x: e.clientX,
-        y: e.clientY,
-        items: [
-          { label: tr('arrow.editLabel'), onSelect: () => openLabelEdit(id) },
-          {
-            label: arrow.shape === 'curve' ? tr('arrow.toStraight') : tr('arrow.toCurved'),
-            onSelect: () => apply((d) => updateArrow(d, id, { shape: arrow.shape === 'curve' ? 'straight' : 'curve' })),
+      showMenu(
+        e.clientX,
+        e.clientY,
+        arrowMenuItems({
+          curved: arrow.shape === 'curve',
+          act: {
+            editLabel: () => openLabelEdit(id),
+            toggleShape: () => apply((d) => updateArrow(d, id, { shape: arrow.shape === 'curve' ? 'straight' : 'curve' })),
+            delete: () => apply((d) => deleteArrow(d, id)),
           },
-          'sep',
-          { label: tr('arrow.delete'), hint: 'Del', danger: true, onSelect: () => apply((d) => deleteArrow(d, id)) },
-        ],
-      })
+        }),
+      )
     },
   }
 
@@ -1013,6 +1207,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     <div
       className={`wave-scroll tool-${tool}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
+      onContextMenu={onCanvasMenu}
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
@@ -1027,11 +1222,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
           {layout.items.map((it) => {
             if (it.kind === 'header') {
               return (
-                <div key={it.id} className="nm-head" style={{ top: it.y, height: it.h }}>
+                <div key={it.id} className="nm-head" data-domain={it.domain.id} style={{ top: it.y, height: it.h }} onContextMenu={(e) => onDomainMenu(e, it.domain.id)}>
                   <InlineText
                     className="nm-domain"
                     value={it.domain.name}
                     title={tr('domain.renameTip')}
+                    editing={editDomain === it.domain.id}
+                    onEditingChange={(v) => !v && setEditDomain(null)}
                     onCommit={(v) => v && apply((d) => updateDomain(d, it.domain.id, { name: v }))}
                   />
                   <PeriodInput
@@ -1067,7 +1264,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             }
             if (it.kind === 'clock') {
               return (
-                <div key={it.id} className="nm-row nm-clock" style={{ top: it.y, height: it.h }}>
+                <div key={it.id} className="nm-row nm-clock" data-domain={it.domain.id} style={{ top: it.y, height: it.h }} onContextMenu={(e) => onClockMenu(e, it.domain.id)}>
                   <ClockGlyph />
                   <span className="nm-clkfreq">{freqLabel(it.domain.period)}</span>
                   <button
@@ -1083,7 +1280,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
             }
             if (it.kind === 'empty') {
               return (
-                <div key={it.id} className="nm-row nm-empty" style={{ top: it.y, height: it.h }}>
+                <div key={it.id} className="nm-row nm-empty" style={{ top: it.y, height: it.h }} onContextMenu={(e) => onDomainMenu(e, it.domain.id)}>
                   <span>{tr('domain.noSignals')}</span>
                   <button type="button" title={tr('domain.addSignalTip')} onClick={() => insertAt(it.domain.id, 0, 'bit')}>
                     <Plus size={10} weight="bold" /> {tr('bulk.signal')}

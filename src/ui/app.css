@@ -467,7 +467,8 @@ img { -webkit-user-drag: none; }
 .menu-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .menu-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-check { display: inline-flex; align-items: center; justify-content: center; width: 14px; flex: 0 0 auto; color: var(--accent); }
-.floating.menu { max-width: 360px; }
+.floating.menu { max-width: 360px; max-height: calc(100vh - 12px); overflow-y: auto; }
+.menu-box { outline: none; }
 .menu-hint { flex: 0 0 auto; }
 .menu-item:disabled { opacity: .4; }
 .menu-hint { color: var(--text-dim); font-size: 11.5px; }

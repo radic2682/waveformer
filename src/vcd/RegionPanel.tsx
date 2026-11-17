@@ -1,7 +1,8 @@
 /** 구간과 표지 목록. 이름 바꾸기, 색 바꾸기, 이동, 지우기. */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Crosshair, Trash } from '@phosphor-icons/react'
-import { Floating } from '../app/Floating'
+import { Floating, Menu, type MenuEntry } from '../app/Floating'
+import { markerItemMenuItems, regionItemMenuItems } from './menus'
 import { COLOR_KEY } from './WaveViewer'
 import { HIGHLIGHT_KEYS, type HighlightKey, type VcdMarker, type VcdRegion } from './session'
 import { formatTime } from './query'
@@ -21,16 +22,43 @@ export interface RegionPanelProps {
 export function RegionPanel(p: RegionPanelProps) {
   const t = useT()
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const patch = (id: string, change: Partial<VcdRegion>) => p.onRegions(p.regions.map((r) => (r.id === id ? { ...r, ...change } : r)))
   const fmt = (t: number) => formatTime(t, p.secondsPerTick)
 
   return (
-    <div className="vr">
+    <div className="vr" ref={rootRef}>
       <div className="vr-sec">
         <h3>{t('vcd.regions.count', { n: p.regions.length })}</h3>
         {p.regions.length === 0 ? <div className="vr-empty">{t('vcd.regions.empty')}</div> : null}
         {p.regions.map((r) => (
-          <div key={r.id} className={`vr-item${p.selected === r.id ? ' sel' : ''}`} onClick={() => p.onSelect(r.id)}>
+          <div
+            key={r.id}
+            className={`vr-item${p.selected === r.id ? ' sel' : ''}`}
+            onClick={() => p.onSelect(r.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              const row = e.currentTarget as HTMLElement
+              p.onSelect(r.id)
+              setMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: regionItemMenuItems({
+                  color: r.color,
+                  act: {
+                    goTo: () => p.onJump(r.t0, r.t1),
+                    rename: () => row.querySelector<HTMLInputElement>('.vr-name')?.focus(),
+                    setColor: (k) => patch(r.id, { color: k }),
+                    delete: () => {
+                      p.onRegions(p.regions.filter((x) => x.id !== r.id))
+                      if (p.selected === r.id) p.onSelect(null)
+                    },
+                  },
+                }),
+              })
+            }}
+          >
             <button
               type="button"
               className={`vw-swatch hl-${r.color}`}
@@ -91,7 +119,18 @@ export function RegionPanel(p: RegionPanelProps) {
         <h3>{t('vcd.markers.count', { n: p.markers.length })}</h3>
         {p.markers.length === 0 ? <div className="vr-empty">{t('vcd.markers.empty')}</div> : null}
         {p.markers.map((m, i) => (
-          <div key={m.id} className="vr-item">
+          <div
+            key={m.id}
+            className="vr-item"
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: markerItemMenuItems({ act: { goTo: () => p.onJump(m.t - 40, m.t + 40), delete: () => p.onMarkers(p.markers.filter((x) => x.id !== m.id)) } }),
+              })
+            }}
+          >
             <span className="vr-mk">M{i + 1}</span>
             <div className="vr-main">
               <div className="vr-time strong">{fmt(m.t)}</div>
@@ -118,6 +157,7 @@ export function RegionPanel(p: RegionPanelProps) {
           </div>
         ))}
       </div>
+      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
           <div className="pop-title">{t('vcd.region.color')}</div>

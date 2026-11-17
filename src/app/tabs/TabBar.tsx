@@ -3,6 +3,8 @@ import { Plus } from '@phosphor-icons/react'
 import { dropIndex } from './tabsState'
 import { useT } from '../../i18n/react'
 import { displayName } from '../../core/untitled'
+import { Menu, type MenuEntry } from '../Floating'
+import { tabMenuItems } from '../edit/contextMenus'
 
 export interface TabItem {
   id: string
@@ -34,6 +36,8 @@ export function TabBar({
   onClose,
   onNew,
   onReorder,
+  onCloseOthers,
+  onCloseRight,
 }: {
   tabs: TabItem[]
   activeId: string | null
@@ -41,9 +45,12 @@ export function TabBar({
   onClose: (id: string) => void
   onNew: () => void
   onReorder: (from: number, to: number) => void
+  onCloseOthers?: (id: string) => void
+  onCloseRight?: (id: string) => void
 }) {
   const tr = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const refs = useRef(new Map<string, HTMLDivElement>())
 
@@ -51,6 +58,28 @@ export function TabBar({
   useEffect(() => {
     if (activeId) refs.current.get(activeId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [activeId, tabs.length])
+
+  const openMenu = (e: React.MouseEvent, tab: TabItem, index: number) => {
+    e.preventDefault()
+    setDrag(null)
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: tabMenuItems({
+        index,
+        count: tabs.length,
+        hasPath: !!tab.path,
+        act: {
+          close: () => onClose(tab.id),
+          closeOthers: () => onCloseOthers?.(tab.id),
+          closeRight: () => onCloseRight?.(tab.id),
+          copyPath: () => {
+            if (tab.path) void navigator.clipboard?.writeText(tab.path).catch(() => undefined)
+          },
+        },
+      }),
+    })
+  }
 
   const onWheel = (e: React.WheelEvent) => {
     const el = scroller.current
@@ -110,6 +139,7 @@ export function TabBar({
               className={`tab${on ? ' on' : ''}${t.dirty ? ' dirty' : ''}${dragging ? ' dragging' : ''}`}
               title={t.path ?? t.name}
               style={dragging ? { transform: `translateX(${drag.dx}px)` } : shiftOf(i) ? { transform: `translateX(${shiftOf(i)}px)` } : undefined}
+              onContextMenu={(e) => openMenu(e, t, i)}
               onPointerDown={(e) => startDrag(e, t.id, i)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
@@ -151,6 +181,7 @@ export function TabBar({
       <button type="button" className="tab-new" title={tr('tabs.newTip')} aria-label={tr('tabs.new')} onClick={onNew}>
         <Plus size={14} weight="bold" />
       </button>
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </>
   )
 }

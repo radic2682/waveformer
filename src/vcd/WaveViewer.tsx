@@ -10,7 +10,8 @@ import { type VecRadix, formatTime, indexAt, valueText } from './query'
 import { type TimeRange, type View, clampPan, fitView, panBy, timeAtX, viewOfSpan, zoomAt } from './view'
 import { HIGHLIGHT_KEYS, type HighlightKey, type ShownRow, type VcdMarker, type VcdRegion, varPath } from './session'
 import { type DrawRow, type Palette, ROW_H, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
-import { Floating } from '../app/Floating'
+import { Floating, Menu, type MenuEntry } from '../app/Floating'
+import { plotMenuItems, viewerRowMenuItems } from './menus'
 import { useLang, useT } from '../i18n/react'
 import type { MessageKey } from '../i18n'
 
@@ -426,10 +427,81 @@ export function WaveViewer(props: WaveViewerProps) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [setView])
 
+  /* ── 오른쪽 클릭 메뉴 ── */
+  const openPlotMenu = (clientX: number, clientY: number, time: number) => {
+    const p = propsRef.current
+    const scale = viewRef.current.scale
+    const t = Math.round(time)
+    const region = p.regions.find((r) => t >= r.t0 && t <= r.t1)
+    const marker = p.markers.find((m) => Math.abs(m.t - t) * scale <= 5)
+    const w = sizeRef.current.w
+    const items = plotMenuItems({
+      inRegion: !!region,
+      onMarker: !!marker,
+      canFit: true,
+      act: {
+        addMarker: () => p.onMarkers([...p.markers, { id: newVid('m'), t }]),
+        addRegion: () => {
+          const half = (w / scale) * 0.05
+          commitRegion(Math.max(p.range.start, t - half), Math.min(p.range.end, t + half))
+        },
+        zoomRegion: () => {
+          if (!region) return
+          userMoved.current = true
+          animateTo(viewOfSpan(region.t0, region.t1, w))
+        },
+        deleteRegion: () => {
+          if (!region) return
+          p.onRegions(p.regions.filter((r) => r.id !== region.id))
+          if (p.selectedRegion === region.id) p.onSelectRegion(null)
+        },
+        deleteMarker: () => marker && p.onMarkers(p.markers.filter((m) => m.id !== marker.id)),
+        fit: () => fit(true),
+        zoomIn: () => zoomStep(1.6),
+        zoomOut: () => zoomStep(1 / 1.6),
+      },
+    })
+    setMenu({ x: clientX, y: clientY, items })
+  }
+  const onPlotMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    openPlotMenu(e.clientX, e.clientY, timeOf(e))
+  }
+  const openRowMenu = (e: { clientX: number; clientY: number }, r: ShownRow) => {
+    const v = header.vars[r.varIndex]
+    if (!v) return
+    const patchRow = (change: Partial<ShownRow>) => props.onRows(rowsRef.current.map((x) => (x.id === r.id ? { ...x, ...change } : x)))
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: viewerRowMenuItems({
+        radix: r.radix,
+        color: r.color,
+        isBus: v.kind !== 'bit' && v.kind !== 'real',
+        act: {
+          setRadix: (radixValue) => patchRow({ radix: radixValue }),
+          setColor: (k) => patchRow({ color: k }),
+          remove: () => props.onRows(rowsRef.current.filter((x) => x.id !== r.id)),
+          copyPath: () => void navigator.clipboard?.writeText(varPath(header, v)).catch(() => undefined),
+        },
+      }),
+    })
+  }
+
   /* ── 키보드 ── */
   const onKeyDown = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement
     if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      const box = wrapRef.current?.getBoundingClientRect()
+      if (!box) return
+      const tm = cursorRef.current ?? Math.round(timeAtX(viewRef.current, sizeRef.current.w / 2))
+      const x = Math.max(0, Math.min(sizeRef.current.w, (tm - viewRef.current.t0) * viewRef.current.scale))
+      openPlotMenu(box.left + x, box.top + 40, tm)
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     const k = e.key.toLowerCase()
     const w = sizeRef.current.w
     const pan = (frac: number) => setView(panBy(viewRef.current, frac * w, propsRef.current.range, w))
@@ -477,6 +549,7 @@ export function WaveViewer(props: WaveViewerProps) {
 
   const [dragRow, setDragRow] = useState<{ id: string; over: number } | null>(null)
   const [palette, setPalette] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null)
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
@@ -567,6 +640,10 @@ export function WaveViewer(props: WaveViewerProps) {
                 className={`vw-name${dragRow?.id === r.id ? ' dragging' : ''}`}
                 style={{ top: i * ROW_H - scrollTop, height: ROW_H }}
                 title={path}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  openRowMenu(e, r)
+                }}
               >
                 <span className="vw-handle" title={t('vcd.view.reorderTip')} onPointerDown={(e) => startRowDrag(e, r.id)}>
                   <DotsSixVertical size={14} />
@@ -611,12 +688,14 @@ export function WaveViewer(props: WaveViewerProps) {
           onPointerMove={onRulerMove}
           onPointerUp={onRulerUp}
           onPointerLeave={() => !drag.current && updateHover(null)}
+          onContextMenu={onPlotMenu}
         />
         <div className="vw-body">
         <div
           ref={wrapRef}
           className="vw-canvas-wrap"
           style={{ cursor: cursorStyle }}
+          onContextMenu={onPlotMenu}
           onPointerDown={onPlotDown}
           onPointerMove={onPlotMove}
           onPointerUp={onPlotUp}
@@ -643,6 +722,7 @@ export function WaveViewer(props: WaveViewerProps) {
         </div>
       </div>
 
+      {menu ? <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">
           <div className="pop-title">{t('vcd.rowHighlight')}</div>
