@@ -581,13 +581,18 @@ export const OPS: OpDef[] = [
   ),
   defineOp(
     'paste_range',
-    'Paste the clipboard (from copy_range) with its first row landing on `row` at at_cycle. Extra clipboard rows go to the rows below, in the same domain. Parts past the end are cut off.',
-    { row: rowArg, at_cycle: cycleNum('Cycle where the pasted range starts.') },
+    'Paste the clipboard (from copy_range) with its first row landing on `row` at at_cycle. Extra clipboard rows go to the rows below, in the same domain. Parts past the end are cut off. Signal values paste into bus rows as 0/1 values; bus values cannot go into a signal row (an error). Pasting into another clock domain goes by cycle.',
+    {
+      row: rowArg,
+      at_cycle: cycleNum('Cycle where the pasted range starts.'),
+      mode: z.enum(['overwrite', 'insert']).optional().describe('overwrite (default) replaces the cells under the paste. insert puts the cells in and shifts the later cells of those rows to the right; what is pushed past the end is cut off.'),
+    },
     (doc, a, ctx) => {
       if (!ctx.clipboard) throw new ToolError('The clipboard is empty. Call copy_range first (in the same session or the same batch_edit).')
       const ref = resolveSignalRow(doc, a.row)
       const slot = cycleToBoundary(a.at_cycle, 'at_cycle')
-      const r = pasteClip(doc, ref.domain.id, ref.index, slot, ctx.clipboard)
+      const r = pasteClip(doc, ref.domain.id, ref.index, slot, ctx.clipboard, a.mode ?? 'overwrite')
+      if (r.refused === 'busToBit') throw new ToolError('Bus values cannot be pasted into a signal row. Paste into a bus row, or copy from a signal row.')
       if (!r.sel) throw new ToolError(`Nothing could be pasted at "${a.row}" cycle ${a.at_cycle}; check it is inside the diagram.`)
       return { doc: r.doc, note: `Pasted ${plural(r.sel.r1 - r.sel.r0 + 1, 'row')} x ${(r.sel.s1 - r.sel.s0) / 2} cycles at cycle ${a.at_cycle}.` }
     },

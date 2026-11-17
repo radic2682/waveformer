@@ -58,9 +58,8 @@ import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } f
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { FormatBar } from './edit/FormatBar'
-import type { EditorCommands } from './edit/editorCommands'
-import type { EditorTool, SelectionInfo } from './edit/selectionInfo'
-import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
+import { type EditorCommands, type EditorTool, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
+import { RIGHT_PAD, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
@@ -132,19 +131,13 @@ export function App() {
   const tabsRef = useRef(tabsState)
   const [startOpen, setStartOpen] = useState(false)
   const [draftAt, setDraftAt] = useState<number | null>(null)
-  const [editorTool, setEditorTool] = useState<EditorTool>('draw')
-  // WaveEditor still knows three tools until the editor work takes EditorTool directly
-  const tool: Tool = editorTool === 'draw' ? 'hand' : editorTool === 'link' ? 'point' : 'select'
+  const { tool, painterSticky, setTool } = useEditorTool('draw')
   const commandsRef = useRef<EditorCommands | null>(null)
   const [selInfo, setSelInfo] = useState<SelectionInfo>({ kind: 'none', domainId: null })
   const [pinNone, setPinNone] = useState(false)
   const onSelectionInfo = useCallback((info: SelectionInfo) => {
     setPinNone(false)
     setSelInfo(info)
-  }, [])
-  const pickTool = useCallback((next: EditorTool, opts?: { sticky?: boolean }) => {
-    setEditorTool(next)
-    commandsRef.current?.setTool?.(next, opts)
   }, [])
   const [grain, setGrain] = useState<Grain>('full')
   const [edgeStyle, setEdgeStyleState] = useState<EdgeStyle>(loadEdgeStyle)
@@ -202,7 +195,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight, vcd !== null, editorTool !== 'feedback')
+  useWindowFit(contentHeight, vcd !== null, tool !== 'feedback')
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -769,11 +762,11 @@ export function App() {
         e.preventDefault()
         return
       }
-      if (k === 'v') pickTool('select')
-      else if (k === 'b') pickTool('draw')
-      else if (k === 'l') pickTool('link')
-      else if (k === 'p') pickTool('painter')
-      else if (k === 'f') pickTool('feedback')
+      if (k === 'v') setTool('select')
+      else if (k === 'b') setTool('draw')
+      else if (k === 'l') setTool('link')
+      else if (k === 'p') setTool('painter', { sticky: tool === 'painter' })
+      else if (k === 'f') setTool('feedback')
       else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow) {
@@ -786,7 +779,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, selectedArrow, pickTool])
+  }, [history, selectedArrow, setTool, tool])
 
   // Shift·Alt 를 누르고 있는지 — 상태 표시줄 도움말이 따라 바뀐다
   useEffect(() => {
@@ -949,12 +942,12 @@ export function App() {
             <button
               key={b.tool}
               type="button"
-              className={editorTool === b.tool ? 'on' : ''}
-              aria-pressed={editorTool === b.tool}
+              className={tool === b.tool ? 'on' : ''}
+              aria-pressed={tool === b.tool}
               aria-label={t(b.label)}
               title={t(b.tip)}
-              onClick={() => pickTool(b.tool)}
-              onDoubleClick={b.tool === 'painter' ? () => pickTool('painter', { sticky: true }) : undefined}
+              onClick={() => setTool(b.tool)}
+              onDoubleClick={b.tool === 'painter' ? () => setTool('painter', { sticky: true }) : undefined}
             >
               {b.icon} {!tiny && t(b.label)}
             </button>
@@ -1071,7 +1064,7 @@ export function App() {
         </button>
       </div>
 
-      {editorTool !== 'feedback' && (
+      {tool !== 'feedback' && (
         <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={history.apply} commands={commandsRef.current} />
       )}
 
@@ -1095,13 +1088,16 @@ export function App() {
           onToggleOverview={toggleOverview}
           onSelectionInfo={onSelectionInfo}
           commandsRef={commandsRef}
+          onTool={setTool}
+          painterSticky={painterSticky}
+          onNotice={flash}
         />
         {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
 
       <StatusBar
         tool={tool}
-        onToggleTool={() => pickTool(editorTool === 'draw' ? 'link' : 'draw')}
+        onToggleTool={() => setTool(tool === 'draw' ? 'link' : 'draw')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
@@ -1119,7 +1115,7 @@ export function App() {
         }}
         domains={doc.domains.length}
         arrows={doc.arrows.length}
-        onArrows={() => pickTool('link')}
+        onArrows={() => setTool('link')}
         markers={markerSummary(doc)}
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}

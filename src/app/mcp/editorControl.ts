@@ -7,6 +7,8 @@ import type { Selection } from '../../core/selection'
 export interface EditorControl {
   getSelection(): Selection | null
   select(sel: Selection | null): void
+  /** Select bus segments (objects), like clicking them in the editor. */
+  selectSegments(domainId: string, items: { rowId: string; start: number; end: number }[]): void
   /** Scroll a row and/or a half-cycle slot into view. */
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }

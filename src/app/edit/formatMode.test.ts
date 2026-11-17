@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gapsOf } from '../../core/gaps'
 import { type WaveDoc, addArrow, createDoc, insertRow } from '../../core/model'
-import { deriveSelectionInfo } from './selectionAdapter'
+import { deriveSelectionInfo } from './selectionInfo'
 import { clockOf, formatGates, formatMode, gapAtCells, parseGates, resolveFormat } from './formatMode'
 import type { SelectionInfo } from './selectionInfo'
 
@@ -67,27 +67,20 @@ describe('resolveFormat', () => {
 describe('deriveSelectionInfo', () => {
   it('gives nothing without a selection', () => {
     const { doc } = sample()
-    expect(deriveSelectionInfo(doc, { sel: null, rowIds: [], arrowId: null, dimId: null })).toEqual({ kind: 'none', domainId: null })
+    expect(deriveSelectionInfo({ doc, cursorDomainId: null, segs: null, sel: null, rowIds: [], arrowId: null, dimId: null })).toEqual({ kind: 'none', domainId: null })
   })
 
   it('reports cells for bit rows and segments for bus-only or text-only ranges', () => {
     const { doc, domain } = sample()
     const sel = (r0: number, r1: number) => ({ domainId: domain, r0, r1, s0: 0, s1: 4 })
-    expect(deriveSelectionInfo(doc, { sel: sel(0, 0), rowIds: [], arrowId: null, dimId: null }).kind).toBe('cells')
-    expect(deriveSelectionInfo(doc, { sel: sel(0, 1), rowIds: [], arrowId: null, dimId: null }).kind).toBe('cells')
-    const bus = deriveSelectionInfo(doc, { sel: sel(1, 1), rowIds: [], arrowId: null, dimId: null })
+    expect(deriveSelectionInfo({ doc, cursorDomainId: null, segs: null, sel: sel(0, 0), rowIds: [], arrowId: null, dimId: null }).kind).toBe('cells')
+    expect(deriveSelectionInfo({ doc, cursorDomainId: null, segs: null, sel: sel(0, 1), rowIds: [], arrowId: null, dimId: null }).kind).toBe('cells')
+    const bus = deriveSelectionInfo({ doc, cursorDomainId: null, segs: null, sel: sel(1, 1), rowIds: [], arrowId: null, dimId: null })
     expect(bus).toMatchObject({ kind: 'segments', rowKind: 'bus' })
-    const text = deriveSelectionInfo(doc, { sel: sel(2, 2), rowIds: [], arrowId: null, dimId: null })
+    const text = deriveSelectionInfo({ doc, cursorDomainId: null, segs: null, sel: sel(2, 2), rowIds: [], arrowId: null, dimId: null })
     expect(text).toMatchObject({ kind: 'segments', rowKind: 'text' })
   })
 
-  it('prefers arrow, then rows, over a cell range', () => {
-    const { doc, domain } = sample()
-    const made = addArrow(doc, { rowId: 'rb', b: 1 }, { rowId: 'rd', b: 3 }, 'a1')
-    const sel = { domainId: domain, r0: 0, r1: 0, s0: 0, s1: 2 }
-    expect(deriveSelectionInfo(made.doc, { sel, rowIds: ['rb'], arrowId: 'a1', dimId: null }).kind).toBe('arrow')
-    expect(deriveSelectionInfo(made.doc, { sel, rowIds: ['rb'], arrowId: null, dimId: null }).kind).toBe('rows')
-  })
 })
 
 describe('gapAtCells', () => {

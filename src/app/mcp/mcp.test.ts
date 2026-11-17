@@ -429,6 +429,18 @@ describe('view tools', () => {
     expect(await fail('select', {})).toContain('rows')
   })
 
+  it('select with segments picks the filled runs of bus rows', async () => {
+    await open({ cycles: 8, domains: [{ name: 'clk', signals: [{ name: 'req', wave: '0011100' }, { name: 'data', kind: 'bus', wave: 'x==.x', values: ['A5', '3C'] }] }] })
+    await ok('select', { rows: 'data', segments: true })
+    expect(host.segments?.items).toEqual([
+      { rowId: expect.any(String), start: 2, end: 4 },
+      { rowId: expect.any(String), start: 4, end: 8 },
+    ])
+    expect(await fail('select', { rows: 'req', segments: true })).toContain('No bus segments')
+    await ok('select', { clear: true })
+    expect(host.segments?.items).toEqual([])
+  })
+
   it('scroll_to, find, set_zoom, show_dialog never touch the document', async () => {
     const id = await open()
     const doc = host.tabs[0]!.doc

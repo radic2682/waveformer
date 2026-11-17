@@ -154,6 +154,7 @@ export interface McpHost {
   /** Zoom so that base-domain cycles [from, to] fill the wave area. */
   zoomToCycles(from: number, to: number): void
   select(sel: Selection | null): void
+  selectSegments(domainId: string, items: { rowId: string; start: number; end: number }[]): void
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }
   closeFind(): void

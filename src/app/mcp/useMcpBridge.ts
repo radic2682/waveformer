@@ -262,6 +262,9 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     select(sel) {
       editorOrThrow().select(sel)
     },
+    selectSegments(domainId, items) {
+      editorOrThrow().selectSegments(domainId, items)
+    },
     scrollTo(target) {
       editorOrThrow().scrollTo(target)
     },

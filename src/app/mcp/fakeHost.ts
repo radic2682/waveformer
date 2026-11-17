@@ -27,6 +27,7 @@ export interface FakeHost extends McpHost {
   /** Default save folder from Settings (null = none). */
   saveFolder: string | null
   selection: Selection | null
+  segments: { domainId: string; items: { rowId: string; start: number; end: number }[] } | null
   zoomLog: (number | 'fit')[]
   scrolled: { rowId?: string; slot?: number }[]
   dialogs: string[]
@@ -47,6 +48,7 @@ export function createFakeHost(): FakeHost {
     allowed: [],
     saveFolder: null,
     selection: null,
+    segments: null,
     zoomLog: [],
     scrolled: [],
     dialogs: [],
@@ -167,6 +169,7 @@ export function createFakeHost(): FakeHost {
     setZoom: (z) => void host.zoomLog.push(z),
     zoomToCycles: (a) => void host.zoomLog.push(a),
     select: (s) => void (host.selection = s),
+    selectSegments: (domainId, items) => void (host.segments = { domainId, items }),
     scrollTo: (t) => void host.scrolled.push(t),
     find(q) {
       const t = host.tabs.find((x) => x.id === active)

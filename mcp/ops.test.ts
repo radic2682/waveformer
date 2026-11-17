@@ -123,6 +123,24 @@ describe('wave tools', () => {
     expect(c.clipboard?.width).toBe(6)
     expect(() => applyOps(handshake(), [{ op: 'paste_range', row: 'ack', at_cycle: 0 }], ctx())).toThrow(/clipboard is empty/)
   })
+
+  it('paste_range can insert and shifts the later cells, and refuses a bus into a signal row', () => {
+    const r = applyOps(
+      handshake(),
+      [
+        { op: 'copy_range', rows: 'req', from_cycle: 2, to_cycle: 4 },
+        { op: 'paste_range', row: 'ack', at_cycle: 0, mode: 'insert' },
+      ],
+      ctx(),
+    )
+    expect(wave(r.doc, 'ack').wave).toBe('11000011')
+    expect(() =>
+      applyOps(handshake(), [{ op: 'copy_range', rows: 'data', from_cycle: 1, to_cycle: 3 }, { op: 'paste_range', row: 'ack', at_cycle: 0 }], ctx()),
+    ).toThrow(/signal row/)
+    // a signal copied into a bus row becomes 0/1 values
+    const b = applyOps(handshake(), [{ op: 'copy_range', rows: 'req', from_cycle: 2, to_cycle: 4 }, { op: 'paste_range', row: 'data', at_cycle: 5 }], ctx())
+    expect(wave(b.doc, 'data').values).toContain('1')
+  })
 })
 
 describe('cycles', () => {

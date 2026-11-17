@@ -11,6 +11,7 @@ export function InlineText({
   onEditingChange,
   onEnter,
   title,
+  startOn = 'click',
 }: {
   value: string
   onCommit: (value: string) => void
@@ -22,6 +23,8 @@ export function InlineText({
   /** Called after Enter committed the text (not after Esc or a click elsewhere). */
   onEnter?: () => void
   title?: string
+  /** 한 번 누를 때 고칠지, 더블클릭할 때 고칠지 */
+  startOn?: 'click' | 'dblclick'
 }) {
   const t = useT()
   const [editing, setEditing] = useState(false)
@@ -84,7 +87,7 @@ export function InlineText({
     )
   }
   return (
-    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={start}>
+    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={startOn === 'click' ? start : undefined} onDoubleClick={startOn === 'dblclick' ? start : undefined}>
       {value || placeholder}
     </span>
   )

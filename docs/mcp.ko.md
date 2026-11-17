@@ -151,7 +151,7 @@ Changes:
 | `fill_range` | `rows`, `from_cycle`, `to_cycle?`, `value` (`to_cycle`은 포함하지 않음) |
 | `invert_range` | `rows`, `from_cycle`, `to_cycle?` (bit 행) |
 | `copy_range` | `rows`, `from_cycle`, `to_cycle` (서버 클립보드에 담음, 파일은 그대로) |
-| `paste_range` | `row`, `at_cycle` (`copy_range`로 담은 내용. 행이 여럿이면 아래 행으로 이어 붙임) |
+| `paste_range` | `row`, `at_cycle`, `mode?` (`overwrite` 또는 `insert`. `copy_range`로 담은 내용. 행이 여럿이면 아래 행으로 이어 붙임. 버스 값은 신호 행에 붙일 수 없음) |
 | `insert_cycles` | `domain?`, `at_cycle`, `count?` (새 사이클은 앞 값을 이어 가고, 화살표와 표지는 밀림) |
 | `delete_cycles` | `domain?`, `at_cycle`, `count?` |
 | `set_cycles` | `cycles` (1~512. 끝을 넘는 화살표와 표지는 지우고 알려 줌) |

@@ -10,6 +10,7 @@ import { OPS, applyOps, batchOpSchema, buildDoc, domainsSchema } from '../../../
 import { resolveSignalRow } from '../../../mcp/refs'
 import { MAX_CYCLES, type WaveDoc, slotCount, trimDoc } from '../../core/model'
 import { clampSelection, type Selection } from '../../core/selection'
+import { segmentRuns } from '../../core/segments'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../../core/wavedrom'
 import { EXAMPLES } from '../../examples'
 import { type ExportOptions, normalizeOptions } from '../export/options'
@@ -417,12 +418,13 @@ export function coreTools(): ToolSpec[] {
     define(
       'select',
       'Ui',
-      'Select a block of cells in the editor so the person sees it (like dragging with the Select tool). Rows must be in one domain. Clear the selection with clear: true. View only; changes no document. Switches to that document\'s tab.',
+      'Select a block of cells in the editor so the person sees it (like dragging with the Select tool), or with segments: true select the bus segments (the filled runs of a bus row) inside the range, like clicking them. Rows must be in one domain. Clear the selection with clear: true. View only; changes no document. Switches to that document\'s tab.',
       {
         doc_id: docIdArg,
         rows: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional().describe('Row name or list of row names (consecutive rows of one domain are selected from the first to the last).'),
         from_cycle: z.number().min(0).optional().describe('First cycle (default 0).'),
         to_cycle: z.number().min(0).optional().describe('End cycle, exclusive (default: the end).'),
+        segments: z.boolean().optional().describe('Select the bus segments that overlap the cycle range (bus rows only) instead of a block of cells.'),
         clear: z.boolean().optional().describe('Clear the selection instead.'),
       },
       async (a, ctx) => {
@@ -430,6 +432,7 @@ export function coreTools(): ToolSpec[] {
         if (!d.active) await ctx.host.focusDoc(d.id)
         if (a.clear) {
           ctx.host.select(null)
+          ctx.host.selectSegments('', [])
           return 'Selection cleared.'
         }
         if (a.rows === undefined) throw new ToolError('Give rows (names) to select, or clear: true.')
@@ -441,6 +444,15 @@ export function coreTools(): ToolSpec[] {
         const s0 = Math.round((a.from_cycle ?? 0) * 2)
         const s1 = a.to_cycle === undefined ? n : Math.round(a.to_cycle * 2)
         if (!(s1 > s0) || s1 > n) throw new ToolError(`The cycle range must satisfy 0 <= from_cycle < to_cycle <= ${n / 2} (domain "${domain.name}").`)
+        if (a.segments) {
+          const items = found
+            .filter((f) => f.row.kind === 'bus')
+            .flatMap((f) => segmentRuns(f.row.values, n).filter((r) => r.end > s0 && r.start < s1).map((r) => ({ rowId: f.row.id, start: r.start, end: r.end })))
+          if (items.length === 0) throw new ToolError('No bus segments in that range. segments: true needs bus rows with values in the cycle range.')
+          ctx.host.selectSegments(domain.id, items)
+          ctx.host.scrollTo({ rowId: items[0]!.rowId, slot: items[0]!.start })
+          return `Selected ${items.length} bus segment${items.length === 1 ? '' : 's'} in "${domain.name}".`
+        }
         const sel: Selection | null = clampSelection(d.doc, {
           domainId: domain.id,
           r0: Math.min(...found.map((f) => f.index)),
