@@ -84,6 +84,7 @@
   --lane-teal: #1293a8;
   --lane-olive: #5f9a1e;
   --lane-red: #cf4a3c;
+  --lane-grey: #757575;
   --ochre: #9a6700;
 
   /* Waveform */
@@ -170,6 +171,7 @@
   --lane-teal: #56cfe1;
   --lane-olive: #9bcf5a;
   --lane-red: #f2776b;
+  --lane-grey: #a8a8a8;
   --ochre: #f2cc60;
 
   --wave: #e1e1e1;
@@ -242,6 +244,7 @@
     --lane-teal: #56cfe1;
     --lane-olive: #9bcf5a;
     --lane-red: #f2776b;
+    --lane-grey: #a8a8a8;
     --ochre: #f2cc60;
 
     --wave: #e1e1e1;
