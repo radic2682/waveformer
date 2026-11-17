@@ -655,7 +655,7 @@ export const ko = {
   'ai.set.loading': '불러오는 중…',
   'ai.set.failed': '연결 설정을 바꾸지 못했습니다. {detail}',
   'ai.pill.reading': 'AI가 읽는 중…',
-  'ai.pill.editing': 'AI가 {name@을/를} 고치는 중 ({n}개 변경)',
+  'ai.pill.editing': 'AI가 {name}{name@을/를} 고치는 중 ({n}개 변경)',
   'ai.pill.editingAny': 'AI가 고치는 중 ({n}개 변경)',
   'ai.pill.idle': 'AI가 한 변경 {n}개',
   'ai.list.title': 'AI가 한 변경',

@@ -19,7 +19,10 @@ import {
   mcpReply,
   listenMcpActivity,
   listenMcpRequest,
+  type McpActivityEvent,
+  type McpRequestEvent,
 } from '../../bridge/mcp'
+import { isDesktop } from '../../bridge/window'
 import { type FileRef, baseName, copyImageToClipboard, pathExists, readTextAt, readWaveFile, saveWaveFile, writeBytesAt, writeTextAt } from '../../bridge/files'
 import { EXAMPLES, loadExample } from '../../examples'
 import { isWaveFileName } from '../shell/recent'
@@ -320,12 +323,30 @@ export function useMcpBridge(host: McpHost): void {
       }),
     )
     track(listenMcpActivity((e) => applyActivityEvent(e)))
+    // Browser preview only: drive the server by DOM events, since there is no Rust side to send them.
+    //   window.dispatchEvent(new CustomEvent('wf-mcp-request', { detail: { requestId, kind, name, args } }))
+    //   window.addEventListener('wf-mcp-reply', (e) => e.detail)
+    const onDevRequest = (e: Event) => {
+      const req = (e as CustomEvent<McpRequestEvent>).detail
+      applyActivityEvent({ phase: 'begin', name: req.name, class: 'W' })
+      void mcp.handle(req).then((reply) => {
+        applyActivityEvent({ phase: 'end', name: req.name, class: 'W' })
+        window.dispatchEvent(new CustomEvent('wf-mcp-reply', { detail: reply }))
+      })
+    }
+    const onDevActivity = (e: Event) => applyActivityEvent((e as CustomEvent<McpActivityEvent>).detail)
+    if (import.meta.env.DEV && !isDesktop()) {
+      window.addEventListener('wf-mcp-request', onDevRequest)
+      window.addEventListener('wf-mcp-activity', onDevActivity)
+    }
     // Vite hot reload swaps this module's tool table; tell Rust about the new catalogue.
     import.meta.hot?.on('vite:afterUpdate', register)
     return () => {
       alive = false
       for (const s of stops) s()
       import.meta.hot?.off('vite:afterUpdate', register)
+      window.removeEventListener('wf-mcp-request', onDevRequest)
+      window.removeEventListener('wf-mcp-activity', onDevActivity)
     }
   }, [host])
 }

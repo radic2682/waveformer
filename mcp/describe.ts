@@ -206,5 +206,6 @@ export function diffDocs(before: WaveDoc, after: WaveDoc): string[] {
   diffMap('arrow ', a.arrows, b.arrows, out)
   diffMap('dimension ', a.dims, b.dims, out)
   diffMap('', a.markers, b.markers, out)
-  return out
+  // adding or removing a row shifts the order; the + / - line already says so
+  return out.some((l) => /^[+-] row /.test(l)) ? out.filter((l) => !l.startsWith('~ row order')) : out
 }

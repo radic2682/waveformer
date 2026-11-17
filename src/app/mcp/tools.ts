@@ -71,9 +71,15 @@ export function commit(ctx: ToolCtx, d: DocInfo, next: WaveDoc, summary?: string
   if (!changes.length) return []
   const r = ctx.host.applyDoc(d.id, next)
   if (!r) throw new ToolError(`${ref(d)} was closed while editing. Nothing was changed.`)
-  recordChange({ docId: d.id, docName: d.name, tool: ctx.tool, summary: summary ?? `${ctx.tool}: ${changes[0]}`, count: changes.length, before: r.before, after: r.after })
+  recordChange({ docId: d.id, docName: d.name, tool: ctx.tool, summary: summary ?? `${ctx.tool}: ${shortChange(changes)}`, count: changes.length, before: r.before, after: r.after })
   activityNote(d.name, changes.length)
   return changes
+}
+
+/** First line of the most telling change, without the diff marker. */
+function shortChange(changes: string[]): string {
+  const c = changes.find((x) => !x.startsWith('~ row order')) ?? changes[0] ?? ''
+  return (c.split('\n')[0] ?? '').replace(/^[+~-] /, '')
 }
 
 function editResult(d: DocInfo, changes: string[], notes: string[]): string {
@@ -91,7 +97,7 @@ function runOps(ctx: ToolCtx, docId: string | undefined, ops: { op: string; [k: 
 }
 
 function changes0(a: WaveDoc, b: WaveDoc): string {
-  return diffDocs(trimDoc(a), trimDoc(b))[0] ?? 'no change'
+  return shortChange(diffDocs(trimDoc(a), trimDoc(b))) || 'no change'
 }
 
 function define<S extends z.ZodRawShape>(
