@@ -558,11 +558,15 @@ describe('VCD tools', () => {
     await ok('vcd_save_session', { path: '/w/s.json' })
     expect(await fail('vcd_save_session', { path: '/w/s.json' })).toContain('confirm')
     expect(textOf(await ok('vcd_load_session', { path: '/w/s.json' }))).toContain('1 signal')
-    const imp = textOf(await ok('vcd_import', { region: 'x', clock: 'top.clk' }))
+    const imp = textOf(await ok('vcd_import', { region: 'x', clock: 'top.clk', stay: true }))
     expect(imp).toContain('doc_id')
     expect(host.tabs).toHaveLength(1)
     expect(calls).toContain('view:undefined-undefined')
     expect(textOf(await ok('get_state'))).toContain('VCD viewer open')
+    // Without stay, importing closes the viewer and shows the new tab, like the viewer button
+    await ok('vcd_import', { region: 'x', clock: 'top.clk' })
+    expect(host.tabs).toHaveLength(2)
+    expect(textOf(await ok('get_state'))).not.toContain('VCD viewer open')
   })
 })
 

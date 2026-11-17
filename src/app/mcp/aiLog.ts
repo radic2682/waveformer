@@ -30,6 +30,7 @@ export interface AiChangeView {
   doc: string
   tool: string
   summary: string
+  count: number
   at: string
   undone: boolean
   edited_since: boolean
@@ -105,6 +106,7 @@ export function viewChanges(host: Pick<McpHost, 'docs'>, limit = 50): AiChangeVi
       doc: c.docName,
       tool: c.tool,
       summary: c.summary,
+      count: c.count,
       at: c.at,
       undone: c.undone,
       edited_since: !c.undone && !ok.has(c.seq) && open.has(c.docId),

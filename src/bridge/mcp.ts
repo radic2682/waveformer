@@ -12,6 +12,8 @@ export interface McpStatus {
   token: string
   error?: string | null
   clients: number
+  /** Path of the running executable (desktop only). */
+  exe?: string
 }
 
 export interface McpRequestEvent {

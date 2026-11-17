@@ -7,6 +7,7 @@ import { trimDoc } from '../../core/model'
 import { HIGHLIGHT_KEYS } from '../../vcd/session'
 import type { VcdControl } from '../../vcd/control'
 import { activityNote } from './aiLog'
+import { normPath } from './paths'
 import type { McpHost, ToolCtx, ToolResult, ToolSpec } from './types'
 
 const text = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }] })
@@ -40,7 +41,7 @@ const rangeShape = {
 
 export function vcdTools(): ToolSpec[] {
   return [
-    define('vcd_open', 'Ui', 'Open a VCD (value change dump) file in the VCD viewer screen. It indexes in the background; the header is ready quickly. Shows a different screen; no document changes.', { path: z.string().min(1).describe('Absolute path of the .vcd file.') }, async (a, ctx) => {
+    define('vcd_open', 'Ui', 'Open a VCD (value change dump) file in the VCD viewer screen. It indexes in the background; the header is ready quickly. Shows a different screen; no document changes.', { path: z.string().min(1).transform(normPath).describe('Absolute path of the .vcd file.') }, async (a, ctx) => {
       await ctx.host.allowPath(a.path).catch((cause) => {
         throw new ToolError(`Cannot use the path ${a.path}: ${cause instanceof Error ? cause.message : String(cause)}. Check that the file exists and the path is absolute.`)
       })
@@ -62,7 +63,7 @@ export function vcdTools(): ToolSpec[] {
       'vcd_list_signals',
       'R',
       'List signals of a VCD: hierarchical path, width, type. Without path it lists the open viewer\'s file. With path it reads only the header of that file (fast on huge files), no need to open it. filter: case-insensitive substring or glob with * ("clk", "top.cpu.*", "*valid*").',
-      { path: z.string().min(1).optional().describe('VCD file path. Omit for the file open in the viewer.'), filter: z.string().optional(), limit: z.number().int().min(1).max(2000).optional().describe('Default 200.') },
+      { path: z.string().min(1).transform(normPath).optional().describe('VCD file path. Omit for the file open in the viewer.'), filter: z.string().optional(), limit: z.number().int().min(1).max(2000).optional().describe('Default 200.') },
       async (a, ctx) => {
         const limit = a.limit ?? 200
         if (a.path === undefined) {
@@ -131,7 +132,7 @@ export function vcdTools(): ToolSpec[] {
       v.setView(a.t0_ns, a.t1_ns)
       return a.t0_ns === undefined ? 'View fitted to the whole dump.' : `View set to ${a.t0_ns}..${a.t1_ns} ns.`
     }),
-    define('vcd_save_session', 'W', 'Save the viewer state (rows, regions, markers, radix, zoom) as a small JSON file. Without path the JSON text is returned instead. Overwriting needs confirm: true.', { path: z.string().min(1).optional().describe('Absolute path, e.g. "C:/work/dump.wfview.json".'), confirm: z.boolean().optional() }, async (a, ctx) => {
+    define('vcd_save_session', 'W', 'Save the viewer state (rows, regions, markers, radix, zoom) as a small JSON file. Without path the JSON text is returned instead. Overwriting needs confirm: true.', { path: z.string().min(1).transform(normPath).optional().describe('Absolute path, e.g. "C:/work/dump.wfview.json".'), confirm: z.boolean().optional() }, async (a, ctx) => {
       const v = viewer(ctx.host)
       await v.ready()
       const s = v.saveSession()
@@ -141,7 +142,7 @@ export function vcdTools(): ToolSpec[] {
       await ctx.host.writeText(a.path, s)
       return `Saved the view to ${a.path}.`
     }),
-    define('vcd_load_session', 'Ui', 'Restore a saved viewer state, from a file path or from JSON text. Signals missing from this dump are skipped and counted.', { path: z.string().min(1).optional(), json: z.string().min(2).optional() }, async (a, ctx) => {
+    define('vcd_load_session', 'Ui', 'Restore a saved viewer state, from a file path or from JSON text. Signals missing from this dump are skipped and counted.', { path: z.string().min(1).transform(normPath).optional(), json: z.string().min(2).optional() }, async (a, ctx) => {
       const v = viewer(ctx.host)
       await v.ready()
       if ((a.path === undefined) === (a.json === undefined)) throw new ToolError('Give either path or json.')
@@ -157,11 +158,12 @@ export function vcdTools(): ToolSpec[] {
       'vcd_import',
       'W',
       'Turn a time range of the open VCD into a NEW editable diagram tab (the viewer\'s "Import to diagram"): one row per shown signal, sampled once per clock cycle. The window is a region (id or label), "view" (what is visible), or from_ns/to_ns. Give clock (a signal path) or period_ns. Then render_png / edit it like any document.',
-      { ...rangeShape, region: z.string().optional().describe('Region id or label, or "view" for the visible range.'), signals: z.array(z.string().min(1)).max(256).optional().describe('Signals to include (added to the viewer first). Default: the rows shown.') },
-      async (a, ctx) => {
+      { ...rangeShape, region: z.string().optional().describe('Region id or label, or "view" for the visible range.'), signals: z.array(z.string().min(1)).max(256).optional().describe('Signals to include (added to the viewer first). Default: the rows shown.'), stay: z.boolean().optional().describe('Keep the VCD viewer open (to import more ranges). Default: close it and show the new tab, like the viewer button does.') },
+      async ({ stay, ...a }, ctx) => {
         const v = viewer(ctx.host)
         await v.ready()
         const r = await v.importRange(a)
+        if (!stay) ctx.host.closeVcd()
         const id = ctx.host.newDoc(r.doc, r.name)
         const d = ctx.host.docs().find((x) => x.id === id)
         activityNote(d?.name ?? r.name, 1)
@@ -173,7 +175,7 @@ export function vcdTools(): ToolSpec[] {
       'vcd_to_diagram',
       'W',
       'Turn a window of a VCD FILE into an editable diagram in a new tab without opening the viewer. Streams the file from disk; keep the window and signal list small. Give clock (a signal) or period_ns.',
-      { path: z.string().min(1).describe('VCD file path.'), signals: sigList.describe('Signal paths or unique names, e.g. ["top.req", "data"]. Buses become bus rows.'), ...rangeShape, name: z.string().max(80).optional().describe('Tab name.') },
+      { path: z.string().min(1).transform(normPath).describe('VCD file path.'), signals: sigList.describe('Signal paths or unique names, e.g. ["top.req", "data"]. Buses become bus rows.'), ...rangeShape, name: z.string().max(80).optional().describe('Tab name.') },
       async (a, ctx) => {
         await ctx.host.allowPath(a.path)
         const f = await ctx.host.vcdChunks(a.path)

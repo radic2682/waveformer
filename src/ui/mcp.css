@@ -73,7 +73,9 @@
   border-radius: var(--radius-control);
   background: var(--field);
   color: var(--text-strong);
-  font: 11.5px/1.5 'Cascadia Mono', Consolas, monospace;
+  /* Consolas first: Cascadia Mono draws '--' as one unbroken line, which reads as a long dash */
+  font: 400 11.5px/1.5 Consolas, 'Cascadia Mono', monospace;
+  font-variant-ligatures: none;
   resize: none;
   user-select: text;
   white-space: pre-wrap;
@@ -86,3 +88,4 @@
 .ai-set-note { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .ai-set-err { margin: 8px 0 0; color: var(--danger-text); font-size: 12px; line-height: 1.5; }
 .ai-set-status.on { color: var(--success); }
+.ai-list-tool { padding: 0 4px; border-radius: 4px; background: var(--chrome-hover); color: var(--text-dim); font: 11px/16px 'Cascadia Mono', Consolas, monospace; font-variant-ligatures: none; }

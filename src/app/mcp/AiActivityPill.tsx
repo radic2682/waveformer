@@ -38,11 +38,13 @@ export function AiActivityPill({ host }: { host: McpHost }) {
   if (!act.active && !open) return null
   const changes = viewChanges(host, 50)
   const label = act.active
-    ? act.writing || act.changes > 0
+    ? act.changes > 0
       ? act.target
         ? t('ai.pill.editing', { name: act.target, n: act.changes })
         : t('ai.pill.editingAny', { n: act.changes })
-      : t('ai.pill.reading')
+      : act.writing
+        ? t('ai.pill.working')
+        : t('ai.pill.reading')
     : t('ai.pill.idle', { n: changes.filter((c) => !c.undone).length })
 
   return (
@@ -63,7 +65,9 @@ export function AiActivityPill({ host }: { host: McpHost }) {
                 <li key={c.seq} className={c.undone ? 'undone' : ''}>
                   <span className="ai-list-text">
                     <span className="ai-list-doc">{c.doc}</span>
-                    <span className="ai-list-sum">{c.summary}</span>
+                    <span className="ai-list-sum" title={c.summary}>
+                      <code className="ai-list-tool">{c.tool}</code> {t('ai.list.count', { n: Math.max(1, c.count) })}
+                    </span>
                   </span>
                   {c.undone ? <span className="ai-tag">{t('ai.list.undone')}</span> : c.edited_since ? <span className="ai-tag warn">{t('ai.list.edited')}</span> : null}
                 </li>

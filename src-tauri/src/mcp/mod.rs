@@ -38,6 +38,8 @@ pub struct Status {
     pub error: Option<String>,
     /// `initialize` handshakes in the last ten minutes.
     pub clients: usize,
+    /// This executable, for the `--mcp` stdio command shown in settings.
+    pub exe: String,
 }
 
 struct Inner {
@@ -94,6 +96,7 @@ impl McpState {
             token: inner.config.token.clone(),
             error: inner.error.clone(),
             clients: self.bridge.clients(),
+            exe: std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "waveformer.exe".into()),
         }
     }
 
@@ -214,7 +217,7 @@ mod tests {
 
     #[test]
     fn status_serializes_with_camel_case_and_omits_a_missing_error() {
-        let status = Status { enabled: true, running: false, port: 47831, token: "t".into(), error: None, clients: 0 };
-        assert_eq!(serde_json::to_value(&status).unwrap(), serde_json::json!({"enabled": true, "running": false, "port": 47831, "token": "t", "clients": 0}));
+        let status = Status { enabled: true, running: false, port: 47831, token: "t".into(), error: None, clients: 0, exe: "waveformer.exe".into() };
+        assert_eq!(serde_json::to_value(&status).unwrap(), serde_json::json!({"enabled": true, "running": false, "port": 47831, "token": "t", "clients": 0, "exe": "waveformer.exe"}));
     }
 }

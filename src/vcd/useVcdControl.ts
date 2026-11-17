@@ -221,7 +221,7 @@ export function useVcdControl(input: VcdBridgeInput): void {
           markers: now.markers.map((m) => m.t),
         })
         if (!r.doc) throw new ToolError(r.message ?? 'Could not convert this range.')
-        if (r.message) notes.push(r.message)
+        // r.message is the UI-language version of the truncation note; tool output stays English
         if (r.truncated) notes.push('The range was cut to the maximum diagram length; narrow the window.')
         return { doc: r.doc as WaveDoc, notes, name: `${now.source.name.replace(/\.vcd$/i, '')}.json` }
       },

@@ -614,6 +614,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-width: 72px;
   height: 30px;
   padding: 0 14px;

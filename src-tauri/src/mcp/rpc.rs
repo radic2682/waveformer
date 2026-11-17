@@ -112,7 +112,16 @@ impl Catalogue {
         }
         let mut resources = Vec::new();
         let mut templates = list("resourceTemplates")?;
-        for resource in list("resources")? {
+        for mut resource in list("resources")? {
+            // The webview marks templates as `{ uri, template: true }`; MCP lists them with `uriTemplate`.
+            if resource.get("template").and_then(Value::as_bool) == Some(true) {
+                if let Some(obj) = resource.as_object_mut() {
+                    obj.remove("template");
+                    if let Some(uri) = obj.remove("uri") {
+                        obj.entry("uriTemplate").or_insert(uri);
+                    }
+                }
+            }
             if resource.get("uriTemplate").is_some() {
                 templates.push(resource);
             } else {

@@ -25,6 +25,11 @@ export function clientJson(client: JsonClient, port: number, token: string): str
 
 export const STDIO_COMMAND = 'waveformer.exe --mcp'
 
+/** The stdio relay line, with the real executable path when the app knows it. */
+export function stdioCommand(exe?: string): string {
+  return exe ? `"${exe}" --mcp` : STDIO_COMMAND
+}
+
 export const portIsValid = (n: number) => Number.isInteger(n) && n >= 1024 && n <= 65535
 
 function CodeBlock({ label, text, onCopy }: { label: string; text: string; onCopy: () => void }) {
@@ -182,7 +187,7 @@ export function AiSettings({ onNotify }: { onNotify: (msg: string) => void }) {
       <div className="ai-set-block">
         <div className="set-title">{t('ai.set.stdio')}</div>
         <div className="set-desc">{t('ai.set.stdioDesc')}</div>
-        <CodeBlock label={t('ai.set.stdioLabel')} text={STDIO_COMMAND} onCopy={() => copy(STDIO_COMMAND)} />
+        <CodeBlock label={t('ai.set.stdioLabel')} text={stdioCommand(status.exe)} onCopy={() => copy(stdioCommand(status.exe))} />
       </div>
 
       <div className="ai-set-actions">

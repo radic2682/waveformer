@@ -3,6 +3,7 @@
  * the same op table the Node server uses (mcp/ops.ts), so both behave identically.
  */
 import { z } from 'zod'
+import { normPath } from './paths'
 import { ToolError } from '../../../mcp/errors'
 import { describeDoc, diffDocs, viewDoc } from '../../../mcp/describe'
 import { OPS, applyOps, batchOpSchema, buildDoc, domainsSchema } from '../../../mcp/ops'
@@ -26,7 +27,7 @@ export function asResult(r: ToolResult | string): ToolResult {
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
 const docIdArg = z.string().min(1).optional().describe('Document id from get_state. Omit to use the active tab.')
-const pathArg = (what: string) => z.string().min(1).describe(`${what} Absolute path, e.g. "C:/work/handshake.wavejson".`)
+const pathArg = (what: string) => z.string().min(1).transform(normPath).describe(`${what} Absolute path, e.g. "C:/work/handshake.wavejson".`)
 
 export function ref(d: Pick<DocInfo, 'id' | 'name'>): string {
   return `"${d.name}" (doc_id ${d.id})`
@@ -374,12 +375,13 @@ export function coreTools(): ToolSpec[] {
       'Export a document as PNG or SVG to a file path or to the clipboard, with every option of the Export image dialog. Overwriting an existing file needs confirm: true.',
       {
         ...exportShape,
-        format: z.enum(['png', 'svg']).describe('Image format.'),
-        path: z.string().min(1).optional().describe('Write the image to this absolute path (.png or .svg).'),
+        format: z.enum(['png', 'svg']).optional().describe('Image format. Default: from the path extension, otherwise png.'),
+        path: z.string().min(1).transform(normPath).optional().describe('Write the image to this absolute path (.png or .svg).'),
         clipboard: z.boolean().optional().describe('Put a PNG on the clipboard instead of writing a file.'),
         confirm: z.boolean().optional().describe('Allow overwriting an existing file.'),
       },
-      async (a, ctx) => {
+      async (args, ctx) => {
+        const a = { ...args, format: args.format ?? (args.path && /\.svg$/i.test(args.path) ? ('svg' as const) : ('png' as const)) }
         if ((a.path === undefined) === (a.clipboard !== true)) throw new ToolError('Give exactly one destination: path (a file) or clipboard: true.')
         if (a.clipboard && a.format === 'svg') throw new ToolError('The clipboard takes PNG only. Use format "png", or give a path for SVG.')
         const { d, o, shot } = await shoot(ctx.host, a, a.format)
@@ -486,7 +488,7 @@ export function coreTools(): ToolSpec[] {
         default_period_ns: z.number().min(0.1).max(100000).optional().describe('Base clock period of a new document.'),
         default_name_width: z.number().int().min(140).max(520).optional().describe('Name column width of a new document, in px.'),
       },
-      (a, ctx) => {
+      async (a, ctx) => {
         const patch: Parameters<McpHost['setSettings']>[0] = {}
         if (a.theme) patch.theme = a.theme
         if (a.language) patch.language = a.language
@@ -499,6 +501,8 @@ export function coreTools(): ToolSpec[] {
         if (Object.keys(dflt).length) patch.defaults = dflt
         if (!Object.keys(patch).length) throw new ToolError('Nothing to change. Pass at least one of theme, language, edge_style, row_height, default_cycles, default_period_ns, default_name_width.')
         ctx.host.setSettings(patch)
+        // Settings live in React state; let it commit before reading them back
+        await new Promise((r) => setTimeout(r, 60))
         return `Settings updated.\n${JSON.stringify(ctx.host.settings(), null, 2)}`
       },
     ),
