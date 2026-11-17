@@ -16,8 +16,11 @@ Files are saved as WaveJSON, so WaveDrom opens them as they are.
 - Rows are signals, buses, or clocks. Reorder them by dragging.
 - Arrows between transitions, also across clock domains, with labels and straight or curved shapes.
 - Square or slanted transitions (simulator style or datasheet style).
-- Export to PNG or SVG, or copy a PNG to the clipboard.
-- Undo and redo, zoom, light and dark theme.
+- Group rows, add timing annotations (setup, hold and other spans), fill patterns, and edit many rows at once.
+- Export to PNG or SVG in document, screen or dark style, or copy a PNG to the clipboard.
+- Open large VCD dumps (hundreds of MB) in a fast viewer. Highlight regions, drop markers, and bring a time range into an editable diagram.
+- Tabs, find, a WaveJSON source pane, and a start screen with examples.
+- Undo and redo, zoom, light and dark theme, Korean and English UI, automatic updates.
 - Your work is kept on this computer while you edit, so closing the app does not lose it.
 - Opens plain WaveDrom files (JSON5 syntax too).
 
