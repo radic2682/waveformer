@@ -618,6 +618,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, onFitZoo
   }
 
   function onDomainMenu(e: React.MouseEvent, domainId: string) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     const dom = doc.domains.find((d) => d.id === domainId)
@@ -639,6 +640,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, onFitZoo
     )
   }
   function onClockMenu(e: React.MouseEvent, domainId: string) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     showMenu(
@@ -778,6 +780,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, onFitZoo
     return g.domain.rows.slice(g.first, g.last + 1).map((r) => r.id)
   }
   function onGroupMenu(e: React.MouseEvent, g: GroupItem) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     const gid = g.group.id
@@ -854,6 +857,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, onFitZoo
     setRowPick((p) => (!mod && p.ids.length === 1 && p.ids[0] === id ? EMPTY_PICK : pickRow(doc, p, id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })))
   }
   function onRowMenu(e: React.MouseEvent, id: string) {
+    if (isEditableTarget(e.target)) return
     e.preventDefault()
     e.stopPropagation()
     const ids = rowPick.ids.includes(id) ? rowPick.ids : [id]
