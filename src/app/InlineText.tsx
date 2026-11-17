@@ -10,6 +10,7 @@ export function InlineText({
   editing: editingProp,
   onEditingChange,
   title,
+  startOn = 'click',
 }: {
   value: string
   onCommit: (value: string) => void
@@ -19,6 +20,8 @@ export function InlineText({
   editing?: boolean
   onEditingChange?: (editing: boolean) => void
   title?: string
+  /** 한 번 누를 때 고칠지, 더블클릭할 때 고칠지 */
+  startOn?: 'click' | 'dblclick'
 }) {
   const t = useT()
   const [editing, setEditing] = useState(false)
@@ -75,7 +78,7 @@ export function InlineText({
     )
   }
   return (
-    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={start}>
+    <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={startOn === 'click' ? start : undefined} onDoubleClick={startOn === 'dblclick' ? start : undefined}>
       {value || placeholder}
     </span>
   )

@@ -2,7 +2,8 @@
  * 파형 칸 범위 선택과 그 위의 편집(복사·붙여넣기·채우기·반전·자동 증가).
  * 선택은 한 도메인 안의 직사각형이다: 행 번호 r0..r1(둘 다 포함)과 반주기 칸 s0..s1(s1 은 포함 안 함).
  */
-import { formatBusValue, incrementValue, parseBusValue } from './busvalue'
+import { formatBusValue, incrementValue } from './busvalue'
+import { copyName } from './rowops'
 import {
   type Grain,
   type RowKind,
@@ -12,6 +13,7 @@ import {
   defaultValue,
   grainRange,
   mapDomain,
+  newId,
   rowValues,
   slotCount,
 } from './model'
@@ -28,7 +30,14 @@ export interface Clip {
   /** 칸 수 */
   width: number
   rows: { kind: RowKind; values: Value[] }[]
+  /** 행 통째로 복사한 클립이면 그 행들(이름, 색, 폭 포함). 붙여넣기는 새 행이 된다. */
+  whole?: SignalRow[]
 }
+
+/** 붙여넣기 방식: 덮어쓰기, 또는 끼워 넣고 뒤의 칸을 오른쪽으로 밀기 */
+export type PasteMode = 'overwrite' | 'insert'
+/** 붙여넣기를 거절한 까닭. bus 값은 bit 행에 넣을 수 없다. */
+export type PasteRefusal = 'busToBit'
 
 /** 두 모서리 칸(행 번호, 칸 번호)에서 편집 단위에 맞춘 선택 범위를 만든다. */
 export function makeSelection(
@@ -166,14 +175,16 @@ export function copySelection(doc: WaveDoc, sel: Selection): Clip | null {
 
 function asKind(v: Value, from: RowKind, to: RowKind): Value {
   if (from === to || v === 'x' || v === 'z') return v
-  if (to === 'bus') return v
-  // bus → bit: 0 이면 Low, 아니면 High
-  return parseBusValue(v) === 0n ? '0' : '1'
+  // bit → bus: 0 과 1 이 그대로 값이 된다. bus → bit 는 pasteClip 이 거절한다.
+  return v
 }
 
 /**
  * 클립을 (rowIndex, slot) 에 붙인다. 문서 끝(칸)과 도메인의 마지막 행을 넘는 부분은 잘린다.
- * 붙인 영역을 선택으로 함께 돌려준다. 붙일 곳이 없으면 doc 그대로, sel 은 null.
+ * 칸은 도메인마다 반주기이므로 다른 도메인에 붙여도 사이클 기준으로 들어간다.
+ * mode 'insert' 는 덮어쓰지 않고 그 자리에 끼워 넣어 뒤의 칸을 오른쪽으로 민다(밀려난 끝은 잘린다).
+ * bus 값을 bit 행에 붙이는 것은 거절한다(refused). 붙인 영역을 선택으로 함께 돌려준다.
+ * 붙일 곳이 없으면 doc 그대로, sel 은 null.
  */
 export function pasteClip(
   doc: WaveDoc,
@@ -181,7 +192,8 @@ export function pasteClip(
   rowIndex: number,
   slot: number,
   clip: Clip,
-): { doc: WaveDoc; sel: Selection | null } {
+  mode: PasteMode = 'overwrite',
+): { doc: WaveDoc; sel: Selection | null; refused?: PasteRefusal } {
   const domain = doc.domains.find((d) => d.id === domainId)
   if (!domain || clip.rows.length === 0 || clip.width === 0) return { doc, sel: null }
   const slots = slotCount(doc, domain)
@@ -189,15 +201,76 @@ export function pasteClip(
   const width = Math.min(clip.width, slots - s0)
   const rowCount = Math.min(clip.rows.length, domain.rows.length - rowIndex)
   if (width <= 0 || rowCount <= 0 || rowIndex < 0) return { doc, sel: null }
+  for (let k = 0; k < rowCount; k += 1) {
+    if (clip.rows[k]!.kind === 'bus' && domain.rows[rowIndex + k]!.kind === 'bit') return { doc, sel: null, refused: 'busToBit' }
+  }
   const next = mapDomain(doc, domainId, (d) => ({
     ...d,
     rows: d.rows.map((row, i) => {
       const src = clip.rows[i - rowIndex]
       if (i < rowIndex || i >= rowIndex + rowCount || !src) return row
-      const values = rowValues(row, Math.max(s0 + width, row.values.length))
-      for (let k = 0; k < width; k += 1) values[s0 + k] = asKind(src.values[k]!, src.kind, row.kind)
+      const values = rowValues(row, Math.max(slots, row.values.length))
+      const put = src.values.slice(0, width).map((v) => asKind(v, src.kind, row.kind))
+      if (mode === 'insert') {
+        const n = values.length
+        values.splice(s0, 0, ...put)
+        values.length = n
+      } else for (let k = 0; k < width; k += 1) values[s0 + k] = put[k]!
       return values.length === row.values.length && values.every((v, k) => v === row.values[k]) ? row : { ...row, values }
     }),
   }))
   return { doc: next, sel: { domainId, r0: rowIndex, r1: rowIndex + rowCount - 1, s0, s1: s0 + width } }
+}
+
+/** 행을 통째로 복사한다(이름, 색, 폭, 진법과 값). ids 는 문서 순서로 정리된다. */
+export function copyRows(doc: WaveDoc, ids: readonly string[]): Clip | null {
+  const want = new Set(ids)
+  const rows: SignalRow[] = []
+  for (const d of doc.domains) for (const r of d.rows) if (want.has(r.id)) rows.push({ ...r, values: r.values.slice() })
+  if (rows.length === 0) return null
+  const width = Math.max(...rows.map((r) => r.values.length))
+  return { width, rows: rows.map((r) => ({ kind: r.kind, values: rowValues(r, width) })), whole: rows }
+}
+
+/**
+ * 통째로 복사한 행을 domainId 의 index 자리에 새 행으로 붙인다. newIds 는 바깥에서 만들어 넘긴다.
+ * 이름이 겹치면 _2, _3 을 붙이고, 값은 도메인 길이에 맞춰 늘이거나 자른다(사이클 기준).
+ * 화살표는 따라가지 않는다. 붙은 행 id 를 함께 돌려준다.
+ */
+export function pasteRows(doc: WaveDoc, domainId: string, index: number, clip: Clip, newIds: readonly string[] = []): { doc: WaveDoc; ids: string[] } {
+  const domain = doc.domains.find((d) => d.id === domainId)
+  if (!domain || !clip.whole || clip.whole.length === 0) return { doc, ids: [] }
+  const slots = slotCount(doc, domain)
+  const used = new Set<string>()
+  for (const d of doc.domains) {
+    used.add(d.name)
+    for (const r of d.rows) used.add(r.name)
+  }
+  const at = Math.max(0, Math.min(index, domain.rows.length))
+  const before = domain.rows[at - 1]?.group ?? null
+  const after = domain.rows[at]?.group ?? null
+  const group = before !== null && before === after ? before : null
+  const ids: string[] = []
+  const made: SignalRow[] = clip.whole.map((r, k) => {
+    const id = newIds[k] ?? newId('r')
+    ids.push(id)
+    const name = used.has(r.name) ? copyName(r.name, used) : r.name
+    used.add(name)
+    return { ...r, id, name, values: rowValues(r, slots), group }
+  })
+  const next = mapDomain(doc, domainId, (d) => {
+    const rows = d.rows.slice()
+    rows.splice(at, 0, ...made)
+    return { ...d, rows }
+  })
+  return { doc: next, ids }
+}
+
+/** 선택한 칸에 같은 값을 넣는다. bit 행은 0·1·x·z 만 받고, bus 행은 x·z 나 쓴 값을 그대로 받는다. */
+export function setSelectionValue(doc: WaveDoc, sel: Selection, value: Value): WaveDoc {
+  const v = value.trim()
+  return editSelection(doc, sel, (row, from) => {
+    if (row.kind === 'bit') return v === '0' || v === '1' || v === 'x' || v === 'z' ? from.map(() => v) : null
+    return from.map(() => (v === '' ? 'z' : v))
+  })
 }

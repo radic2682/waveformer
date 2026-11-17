@@ -147,7 +147,7 @@ describe('selection edits', () => {
     expect(vals(pasteClip(doc, d, 1, 6, bitClip).doc, 1).slice(6, 8)).toBe('11')
     doc = setRange(doc, b.id, 0, 2, 'A5')
     const busClip = copySelection(doc, makeSelection(d, { row: 1, slot: 0 }, { row: 1, slot: 1 }, 'half', 12))!
-    expect(rowsOf(pasteClip(doc, d, 2, 0, busClip).doc)[2]!.values.slice(0, 2)).toEqual(['1', '1'])
+    expect(pasteClip(doc, d, 2, 0, busClip).refused).toBe('busToBit')
   })
 
   it('clamps stale selections', () => {

@@ -1,0 +1,74 @@
+/* 편집기 상호작용: 버스 구간 선택, 커서 선, 붙여넣기 미리보기, 서식 붓 */
+
+/* 구간 선택 */
+.seg-hover { fill: var(--cell-hover); stroke: var(--accent); stroke-opacity: 0.45; stroke-width: 1; pointer-events: none; }
+.seg-outline { fill: var(--cell-select); stroke: var(--accent); stroke-width: 1.75; pointer-events: none; }
+.seg-handle { fill: var(--paper); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+
+.wave-scroll.hz-move .wave-svg { cursor: move; }
+.wave-scroll.hz-resize .wave-svg { cursor: ew-resize; }
+.wave-scroll.hz-text .wave-svg { cursor: text; }
+
+/* 마지막으로 누른 칸의 가는 세로선 */
+.cell-cursor {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+/* 붙여넣은 자리를 잠깐 보여 주는 점선 상자 */
+.paste-flash {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+  animation: paste-flash 1.1s ease-out forwards;
+}
+@keyframes paste-flash {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paste-flash { animation-duration: 0.01s; animation-fill-mode: forwards; opacity: 1; }
+}
+
+/* 서식 붓: 붓 모양 커서(끝이 왼쪽 아래) */
+.wave-scroll.tool-painter .wave-svg,
+.wave-scroll.tool-painter .nm-row,
+.wave-scroll.tool-painter .arrow-hit,
+.wave-scroll.tool-painter .dim-hit {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 2.5c-1-1-2.6-.9-3.6.1L9 10.5l4.5 4.5 7.9-7.9c1-1 1.1-2.6.1-3.6z' fill='%23fff' stroke='%23161616' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 11.5c-2.5 0-4 1.6-4 3.8 0 1.6-.8 2.7-1.8 3.4 3.8 1.6 8.8.6 8.8-3.4z' fill='%232f7be6' stroke='%23161616' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 21, copy;
+}
+.painter-pill {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 40px);
+  padding: 6px 12px;
+  border: 1px solid var(--control-border-floating);
+  border-radius: var(--radius-lg);
+  background: var(--control-surface-expanded);
+  box-shadow: 0 6px 18px var(--shadow-floating);
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.painter-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.wave-scroll.painter-armed .painter-dot { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* 피드백 모드: 편집이 잠긴다 */
+.wave-scroll.tool-feedback .wave-svg { cursor: default; }
+.wave-scroll.tool-feedback .name-col button,
+.wave-scroll.tool-feedback .name-col .inline-text,
+.wave-scroll.tool-feedback .name-col .nm-handle,
+.wave-scroll.tool-feedback .ins-zone { pointer-events: none; }

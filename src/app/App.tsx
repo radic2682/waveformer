@@ -59,7 +59,8 @@ import type { UpdateCheckState } from './shell/UpdateSettings'
 import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
-import { RIGHT_PAD, type Tool, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
+import { RIGHT_PAD, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
+import { type EditorCommands, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
 import { WindowControls } from './WindowControls'
 import { Menu } from './Floating'
 import { buildPng, buildSvg } from './exportImage'
@@ -117,7 +118,9 @@ export function App() {
   const tabsRef = useRef(tabsState)
   const [startOpen, setStartOpen] = useState(false)
   const [draftAt, setDraftAt] = useState<number | null>(null)
-  const [tool, setTool] = useState<Tool>('hand')
+  const { tool, painterSticky, setTool } = useEditorTool('draw')
+  const [selInfo, setSelInfo] = useState<SelectionInfo>({ kind: 'none', domainId: null })
+  const editorCommands = useRef<EditorCommands | null>(null)
   const [grain, setGrain] = useState<Grain>('full')
   const [edgeStyle, setEdgeStyleState] = useState<EdgeStyle>(loadEdgeStyle)
   const setEdgeStyle = (s: EdgeStyle) => {
@@ -692,9 +695,11 @@ export function App() {
         e.preventDefault()
         return
       }
-      if (k === 'h' || k === 'v') setTool('hand')
-      else if (k === 'p' || k === 'a') setTool('point')
-      else if (k === 's') setTool('select')
+      if (k === 'v') setTool('select')
+      else if (k === 'b') setTool('draw')
+      else if (k === 'l') setTool('link')
+      else if (k === 'p') setTool('painter')
+      else if (k === 'f') setTool('feedback')
       else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow) {
@@ -707,7 +712,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, selectedArrow])
+  }, [history, selectedArrow, setTool])
 
   // Shift·Alt 를 누르고 있는지 — 상태 표시줄 도움말이 따라 바뀐다
   useEffect(() => {
@@ -850,10 +855,10 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className="seg" role="group" aria-label={t('tb.tools')}>
-          <button type="button" className={tool === 'hand' ? 'on' : ''} aria-pressed={tool === 'hand'} title={t('tb.drawTip')} onClick={() => setTool('hand')}>
+          <button type="button" className={tool === 'draw' ? 'on' : ''} aria-pressed={tool === 'draw'} title={t('tb.drawTip')} onClick={() => setTool('draw')}>
             <Hand size={16} /> {t('tool.draw')}
           </button>
-          <button type="button" className={tool === 'point' ? 'on' : ''} aria-pressed={tool === 'point'} title={t('tb.linkTip')} onClick={() => setTool('point')}>
+          <button type="button" className={tool === 'link' ? 'on' : ''} aria-pressed={tool === 'link'} title={t('tb.linkTip')} onClick={() => setTool('link')}>
             <LineSegment size={16} /> {t('tool.link')}
           </button>
           <button type="button" className={tool === 'select' ? 'on' : ''} aria-pressed={tool === 'select'} title={t('tb.selectTip')} onClick={() => setTool('select')}>
@@ -963,7 +968,7 @@ export function App() {
         </button>
       </div>
 
-      <main className="editor" onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
+      <main className="editor" data-selection={selInfo.kind} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         <WaveEditor
           key={tabsState.activeId ?? 'none'}
           doc={doc}
@@ -977,13 +982,18 @@ export function App() {
           end={history.end}
           selectedArrow={selectedArrow}
           onSelectArrow={setSelectedArrow}
+          onSelectionInfo={setSelInfo}
+          commandsRef={editorCommands}
+          onTool={setTool}
+          painterSticky={painterSticky}
+          onNotice={flash}
         />
         {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
 
       <StatusBar
         tool={tool}
-        onToggleTool={() => setTool((t) => (t === 'hand' ? 'point' : 'hand'))}
+        onToggleTool={() => setTool(tool === 'draw' ? 'link' : 'draw')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
@@ -997,7 +1007,7 @@ export function App() {
         }}
         domains={doc.domains.length}
         arrows={doc.arrows.length}
-        onArrows={() => setTool('point')}
+        onArrows={() => setTool('link')}
         markers={markerSummary(doc)}
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}

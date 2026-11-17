@@ -1,4 +1,4 @@
-import { Hand, Keyboard, LineSegment, Selection as SelectionIcon } from '@phosphor-icons/react'
+import { Hand, Keyboard, LineSegment, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
 import type { Grain } from '../../core/model'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
@@ -47,7 +47,9 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
   }
   if (o.arrowSelected) return t('hint.arrowSelected')
   if (o.tool === 'select') return t('hint.select')
-  if (o.tool === 'point') return o.alt ? t('hint.pointAlt') : t('hint.point')
+  if (o.tool === 'painter') return t('ed.hint.painter')
+  if (o.tool === 'feedback') return t('ed.hint.feedback')
+  if (o.tool === 'link') return o.alt ? t('hint.pointAlt') : t('hint.point')
   if (o.shift) return t('hint.shift')
   if (o.alt) return t('hint.alt')
   return t('hint.draw')
@@ -90,9 +92,9 @@ export function StatusBar({
   const t = useT()
   return (
     <footer className="statusbar">
-      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'hand' ? t('status.toLinkTip') : t('status.toDrawTip')} onClick={onToggleTool}>
-        {tool === 'hand' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
-        {tool === 'hand' ? t('tool.draw') : tool === 'select' ? t('tool.select') : t('tool.link')}
+      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'draw' ? t('status.toLinkTip') : t('status.toDrawTip')} onClick={onToggleTool}>
+        {tool === 'draw' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'feedback' ? <PencilSimpleLine size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
+        {tool === 'draw' ? t('tool.draw') : tool === 'select' ? t('tool.select') : tool === 'painter' ? t('ed.tool.painter') : tool === 'feedback' ? t('ed.tool.feedback') : t('tool.link')}
       </button>
       <span className="status-hint" title={hint}>
         {hint}
