@@ -698,7 +698,7 @@ export function App() {
       if (k === 'v') setTool('select')
       else if (k === 'b') setTool('draw')
       else if (k === 'l') setTool('link')
-      else if (k === 'p') setTool('painter')
+      else if (k === 'p') setTool('painter', { sticky: tool === 'painter' })
       else if (k === 'f') setTool('feedback')
       else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
@@ -712,7 +712,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, selectedArrow, setTool])
+  }, [history, selectedArrow, setTool, tool])
 
   // Shift·Alt 를 누르고 있는지 — 상태 표시줄 도움말이 따라 바뀐다
   useEffect(() => {

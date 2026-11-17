@@ -1780,7 +1780,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
               ))}
             </g>
           ))}
-          {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x} y={pasteRect.y + 1.5} width={pasteRect.w} height={pasteRect.h - 3} rx={3} />}
+          {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x - 2.5} y={pasteRect.y - 0.5} width={pasteRect.w + 5} height={pasteRect.h + 1} rx={4} />}
           {cursorLine && tool !== 'feedback' && <line className="cell-cursor" x1={cursorLine.x} x2={cursorLine.x} y1={cursorLine.y + 2} y2={cursorLine.y + cursorLine.h - 2} />}
           <GroupsBody layout={layout} pal={SCREEN_PAL} />
           <ArrowsBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
