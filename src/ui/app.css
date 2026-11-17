@@ -296,7 +296,8 @@ img { -webkit-user-drag: none; }
   border-radius: 50%;
 }
 .nm-color:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent); }
-.nm-name { flex: 1 1 auto; min-width: 0; }
+/* Names sit right-aligned against their chip, like the name column of an exported image. */
+.nm-name { flex: 1 1 0; min-width: 0; margin-right: 4px; text-align: right; }
 /* Chips sit against the right end of the name column; the fixed minimum width keeps every right edge on one line. */
 .nm-kind {
   flex: 0 0 auto;
