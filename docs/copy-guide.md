@@ -42,7 +42,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 | ruler | 눈금 | ruler | cycle numbers on the header row |
 | gap (time break) | 물결표 | gap | double wavy line for skipped time |
 | text row | 텍스트 | text | a label lane, spans with free text and no bit width |
-| insert / delete cycle | 사이클 삽입 / 사이클 삭제 | Insert cycle / Delete cycle | delete a row or item is `삭제`, clear cell values is `지우기` |
+| insert / delete cycle | 사이클 삽입 / 사이클 지우기 | Insert cycle / Delete cycle | menus: removing an object is `지우기`, emptying cell values is `비우기` |
 | settings | 설정 | Settings | |
 | shortcut sheet | 단축키 | Shortcuts | |
 | square / slanted transition | 직각 / 사선 | Square / Slanted | |
@@ -53,6 +53,30 @@ Keep these terms fixed everywhere (UI, README, manual).
 | WaveJSON, WaveDrom | WaveJSON, WaveDrom | WaveJSON, WaveDrom | proper nouns |
 
 Extra English terms: dimension (치수, a measured time between two transitions), group (그룹), region (구간, VCD viewer), marker (표지), step (편집 단위, 1T or ½T), Draw / Link / Select (그리기 / 연결 / 선택, the tools).
+
+### Menu vocabulary
+
+Right-click menus follow docs/design/context-menus.md. One name per action everywhere; name the object when an action is on an object.
+
+| Action | Korean | English | Notes |
+|---|---|---|---|
+| remove an object | `{object} 지우기` | Delete {object} | 화살표 지우기, 행 지우기, 구간 지우기, 표지 지우기, 치수 지우기, 도메인 지우기, 사이클 지우기. Always the last group, red text |
+| empty cell values | 칸 비우기 | Clear cells | the cells stay, only values go |
+| take out of a list or view | 빼기 | Remove | 신호 빼기, 목록에서 빼기. The source is untouched |
+| rename | 이름 바꾸기 | Rename | same words for domain, group, region |
+| change a setting | `{thing} 바꾸기` | Change {thing} | 주기 바꾸기, 색 바꾸기…, 레이블 바꾸기… |
+| convert | `{kind}로 바꾸기` | Make {kind} / Convert to {kind} | 신호로 바꾸기, 직선으로 바꾸기. A toggle shows only the other state |
+| add | `{object} 추가` | Add {object} | 신호 추가, 버스 추가, 도메인 추가, 표지 추가, 구간 추가 |
+| fill values | 채우기 | Fill | inline row: High, Low, X, Z |
+| select | `{object} 선택` | Select {object} | 행 선택, 사이클 선택 |
+| group / ungroup | 그룹으로 묶기 / 그룹 풀기 | Group rows / Ungroup | |
+| move | 위로 옮기기 / 아래로 옮기기 | Move up / Move down | |
+| expand / collapse | 펼치기 / 접기 | Expand / Collapse | toggles flip the label |
+| show / hide | 보이기 / 숨기기 | Show / Hide | 개요 보이기 / 개요 숨기기 |
+| copy a path | 경로 복사 | Copy path | |
+| gap | 물결표 넣기 (행) / (도메인) | Add gap (row) / (domain) | the parenthesis says how far the gap reaches; same for 지우기 |
+
+`…` only when a box or window that needs more input follows (값 입력…, 패턴 채우기…, 색 바꾸기…). Actions that run at once or only start in-place editing have none. No explanation tails, and a parenthesis only to remove ambiguity.
 
 ## English style
 
