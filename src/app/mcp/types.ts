@@ -148,6 +148,7 @@ export interface McpHost {
   editor(): EditorView | null
   setZoom(zoom: number | 'fit'): void
   select(sel: Selection | null): void
+  selectSegments(domainId: string, items: { rowId: string; start: number; end: number }[]): void
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }
   closeFind(): void

@@ -151,7 +151,7 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 | `fill_range` | `rows`, `from_cycle`, `to_cycle?`, `value` (`to_cycle` is exclusive) |
 | `invert_range` | `rows`, `from_cycle`, `to_cycle?` (bit rows) |
 | `copy_range` | `rows`, `from_cycle`, `to_cycle` (to the server clipboard; no change to the file) |
-| `paste_range` | `row`, `at_cycle` (clipboard from `copy_range`; extra rows go to the rows below) |
+| `paste_range` | `row`, `at_cycle`, `mode?` (`overwrite` or `insert`; clipboard from `copy_range`; extra rows go to the rows below; bus values are refused in a signal row) |
 | `insert_cycles` | `domain?`, `at_cycle`, `count?` (new cycles hold the previous value; arrows and markers shift) |
 | `delete_cycles` | `domain?`, `at_cycle`, `count?` |
 | `set_cycles` | `cycles` (1 to 512; arrows and markers past the end are removed and reported) |

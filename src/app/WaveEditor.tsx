@@ -1239,6 +1239,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
     registerEditorControl({
       getSelection: () => mcpRef.current.sel,
       select: (s) => changeSel(s),
+      selectSegments: (domainId, items) => {
+        changeSel(null)
+        setSegSel(items.length ? { domainId, items } : null)
+      },
       scrollTo: ({ rowId, slot }) => {
         const el = scrollRef.current
         const { layout: lay, doc: d } = mcpRef.current
