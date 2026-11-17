@@ -12,6 +12,7 @@ import './ui/context-menu.css'
 import './ui/groups-annotations.css'
 import './ui/mcp.css'
 import './ui/overview.css'
+import './ui/toolbar.css'
 
 installContextBlocker()
 const root = document.getElementById('root')

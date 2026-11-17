@@ -1,0 +1,527 @@
+import { DotsThree, Minus, Plus } from '@phosphor-icons/react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
+import { setBusRadix, normalizeForRow } from '../../core/busvalue'
+import { type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
+import { deleteDim, updateDim } from '../../core/annotations'
+import { groupRows, ungroup } from '../../core/groups'
+import { RADIUS_MAX, rowStyleOf, setRowStyle } from '../../core/rowstyle'
+import { setRowsColor, setRowsKind } from '../../core/rowops'
+import type { RowDensity } from '../../core/geometry'
+import { saveRowDensity, useRowDensity } from '../shell/settings'
+import { useT } from '../../i18n/react'
+import { ColorPop } from './RowTools'
+import { Floating } from '../Floating'
+import { ROW_COLORS } from '../WaveEditor'
+import type { EditorCommands } from './editorCommands'
+import { type FormatTarget, clockOf, formatGates, gapAtCells, parseGates, resolveFormat } from './formatMode'
+import type { SelectionInfo } from './selectionInfo'
+
+type Apply = (fn: (doc: WaveDoc) => WaveDoc) => void
+
+export interface FormatBarProps {
+  doc: WaveDoc
+  info: SelectionInfo
+  grain: Grain
+  apply: Apply
+  commands: EditorCommands | null
+}
+
+interface Item {
+  key: string
+  node: ReactNode
+}
+
+/** Common value of a property over several rows: the value, or undefined when they differ. */
+function common<T, K>(list: readonly T[], pick: (x: T) => K): K | undefined {
+  if (!list.length) return undefined
+  const first = pick(list[0]!)
+  return list.every((x) => pick(x) === first) ? first : undefined
+}
+
+export function FormatBar(props: FormatBarProps) {
+  const t = useT()
+  const target = resolveFormat(props.doc, props.info)
+  const items = itemsFor(target, props, t)
+  return <Bar items={items} resetKey={`${target.mode}`} label={t('fb.bar')} />
+}
+
+/* ── 막대: 넘치는 항목은 "…" 로 접는다 ─────────────────────────────── */
+
+function Bar({ items, resetKey, label }: { items: Item[]; resetKey: string; label: string }) {
+  const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  const [cut, setCut] = useState(0)
+  const [width, setWidth] = useState(0)
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(() => setCut(0), [resetKey, width, items.length])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el && cut < items.length && el.scrollWidth > el.clientWidth + 1) setCut(cut + 1)
+  })
+
+  const shown = items.slice(0, items.length - cut)
+  const hidden = items.slice(items.length - cut)
+  return (
+    <div className="fmtbar" ref={ref} role="toolbar" aria-label={label}>
+      {shown.map((it) => (
+        <div className="fb-item" key={it.key}>
+          {it.node}
+        </div>
+      ))}
+      <div className="fb-fill" />
+      {hidden.length > 0 && (
+        <button
+          type="button"
+          className="tb-btn sm fb-more-btn"
+          title={t('tb.more')}
+          aria-label={t('tb.more')}
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setMore({ x: r.right - 260, y: r.bottom + 4 })
+          }}
+        >
+          <DotsThree size={18} weight="bold" />
+        </button>
+      )}
+      {more && hidden.length > 0 && (
+        <Floating x={more.x} y={more.y} onClose={() => setMore(null)} className="fb-more">
+          {hidden.map((it) => (
+            <div className="fb-item" key={it.key}>
+              {it.node}
+            </div>
+          ))}
+        </Floating>
+      )}
+    </div>
+  )
+}
+
+/* ── 작은 부품 ─────────────────────────────────────────────────────── */
+
+function Label({ children }: { children: ReactNode }) {
+  return <span className="fb-label">{children}</span>
+}
+
+function Btn({ children, on, disabled, title, danger, onClick }: { children: ReactNode; on?: boolean; disabled?: boolean; title?: string; danger?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
+  return (
+    <button type="button" className={`fb-btn${on ? ' on' : ''}${danger ? ' danger' : ''}`} aria-pressed={on} disabled={disabled} title={title} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+function Seg<V extends string | number>({ value, options, onPick, label, title }: { value: V | undefined; options: { value: V; label: ReactNode; title?: string; disabled?: boolean }[]; onPick: (v: V) => void; label: string; title?: string }) {
+  return (
+    <div className="seg fb-seg" role="group" aria-label={label} title={title}>
+      {options.map((o) => (
+        <button key={String(o.value)} type="button" className={value === o.value ? 'on' : ''} aria-pressed={value === o.value} title={o.title} disabled={o.disabled} onClick={() => onPick(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** A text box that commits on Enter or blur and reverts on Escape. */
+function Field({ value, onCommit, width = 72, placeholder, title, label, mono, align, suffix, className = '', inputMode }: { value: string; onCommit: (v: string) => void; width?: number; placeholder?: string; title?: string; label: string; mono?: boolean; align?: 'center'; suffix?: string; className?: string; inputMode?: 'numeric' | 'decimal' }) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = () => {
+    if (draft !== value) onCommit(draft)
+  }
+  const input = (
+    <input
+      className={`fb-input${mono ? ' mono' : ''}${align === 'center' ? ' center' : ''} ${className}`}
+      style={{ width }}
+      value={draft}
+      placeholder={placeholder}
+      title={title}
+      aria-label={label}
+      inputMode={inputMode}
+      spellCheck={false}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (e.key === 'Escape') {
+          setDraft(value)
+          ;(e.target as HTMLInputElement).blur()
+        }
+      }}
+    />
+  )
+  return suffix ? (
+    <span className="fb-suffixed">
+      {input}
+      <span className="fb-suffix">{suffix}</span>
+    </span>
+  ) : (
+    input
+  )
+}
+
+function Sep() {
+  return <span className="fb-sep" aria-hidden="true" />
+}
+
+/* ── 모드별 항목 ───────────────────────────────────────────────────── */
+
+type Tr = ReturnType<typeof useT>
+
+function itemsFor(target: FormatTarget, p: FormatBarProps, t: Tr): Item[] {
+  switch (target.mode) {
+    case 'none':
+      return noneItems(target, p, t)
+    case 'cells':
+      return cellItems(target, p, t)
+    case 'bus':
+    case 'text':
+      return segmentItems(target, p, t)
+    case 'rows':
+      return rowItems(target, p, t)
+    case 'arrow':
+      return arrowItems(target, p, t)
+    case 'dimension':
+      return dimItems(target, p, t)
+    case 'clock':
+      return clockItems(target, p, t)
+  }
+}
+
+function noneItems(target: Extract<FormatTarget, { mode: 'none' }>, { doc, apply }: FormatBarProps, t: Tr): Item[] {
+  const d = target.domain
+  const list: Item[] = []
+  if (d) {
+    list.push({
+      key: 'period',
+      node: (
+        <>
+          {doc.domains.length > 1 && <Label>{d.name}</Label>}
+          <Label>{t('fb.period')}</Label>
+          <Field label={t('fb.period')} title={d.clock ? t('domain.periodTip') : t('domain.gridTip')} value={String(d.period)} width={64} suffix="ns" inputMode="decimal" align="center" onCommit={(v) => {
+            const n = Number(v)
+            if (Number.isFinite(n) && n > 0) apply((x) => updateDomain(x, d.id, { period: Math.round(n * 1000) / 1000 }))
+          }} />
+        </>
+      ),
+    })
+  }
+  list.push({
+    key: 'cycles',
+    node: (
+      <>
+        <Label>{t('tb.cycles')}</Label>
+        <span className="fb-stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
+          <button type="button" className="tb-btn sm" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={doc.cycles <= MIN_CYCLES} onClick={() => apply((x) => setCycles(x, x.cycles - 1))}>
+            <Minus size={13} />
+          </button>
+          <Field className="fb-cycles" label={t('tb.cyclesGroup')} value={String(doc.cycles)} width={44} align="center" inputMode="numeric" onCommit={(v) => {
+            const n = Math.round(Number(v))
+            if (Number.isFinite(n) && n >= MIN_CYCLES && n <= MAX_CYCLES) apply((x) => setCycles(x, n))
+          }} />
+          <button type="button" className="tb-btn sm" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={doc.cycles >= MAX_CYCLES} onClick={() => apply((x) => setCycles(x, x.cycles + 1))}>
+            <Plus size={13} />
+          </button>
+        </span>
+      </>
+    ),
+  })
+  list.push({ key: 'density', node: <DensityControl t={t} /> })
+  return list
+}
+
+function DensityControl({ t }: { t: Tr }) {
+  const density = useRowDensity()
+  const opts: RowDensity[] = ['compact', 'normal', 'roomy']
+  return (
+    <>
+      <Label>{t('fb.rowHeight')}</Label>
+      <Seg<RowDensity> label={t('fb.rowHeight')} value={density} onPick={saveRowDensity} options={opts.map((o) => ({ value: o, label: t(`set.density.${o}`) }))} />
+    </>
+  )
+}
+
+function selectionOf(domain: { id: string; rows: SignalRow[] }, rows: SignalRow[], s0: number, s1: number) {
+  const idx = rows.map((r) => domain.rows.findIndex((x) => x.id === r.id)).filter((i) => i >= 0)
+  return { domainId: domain.id, r0: Math.min(...idx), r1: Math.max(...idx), s0, s1 }
+}
+
+function cellItems(target: Extract<FormatTarget, { mode: 'cells' }>, { apply, commands }: FormatBarProps, t: Tr): Item[] {
+  const { domain, rows, s0, s1 } = target
+  const sel = selectionOf(domain, rows, s0, s1)
+  const hasBit = rows.some((r) => r.kind === 'bit')
+  const fill = (v: '0' | '1' | 'x' | 'z') => () => (commands?.setValueOnSelection ? commands.setValueOnSelection(v) : apply((d) => fillSelection(d, sel, v)))
+  return [
+    {
+      key: 'fill',
+      node: (
+        <div className="seg fb-seg" role="group" aria-label={t('fb.value')}>
+          <button type="button" className="mono" disabled={!hasBit} title={t('fb.lowTip')} onClick={fill('0')}>0</button>
+          <button type="button" className="mono" disabled={!hasBit} title={t('fb.highTip')} onClick={fill('1')}>1</button>
+          <button type="button" className="mono" title={t('fb.xTip')} onClick={fill('x')}>X</button>
+          <button type="button" className="mono" title={t('fb.zTip')} onClick={fill('z')}>Z</button>
+        </div>
+      ),
+    },
+    { key: 'invert', node: <Btn disabled={!hasBit} title={t('fb.invertTip')} onClick={() => (commands?.invertSelection ? commands.invertSelection() : apply((d) => invertSelection(d, sel)))}>{t('fb.invert')}</Btn> },
+    {
+      key: 'pattern',
+      node: (
+        <Btn
+          disabled={!commands?.openPattern}
+          title={t('fb.patternTip')}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            commands?.openPattern?.({ x: r.left, y: r.bottom + 4 })
+          }}
+        >
+          {t('fb.pattern')}
+        </Btn>
+      ),
+    },
+    { key: 'wavy', node: wavyButton(t, apply, commands, () => apply((d) => gapAtCells(d, domain, rows, s0, s1))) },
+  ]
+}
+
+function wavyButton(t: Tr, _apply: Apply, commands: EditorCommands | null, fallback: () => void): ReactNode {
+  return <Btn title={t('fb.wavyTip')} onClick={() => (commands?.insertGapAtSelection ? commands.insertGapAtSelection() : fallback())}>{t('fb.wavy')}</Btn>
+}
+
+function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, { apply, grain, commands }: FormatBarProps, t: Tr): Item[] {
+  const { domain, rows, items, mode } = target
+  const rowOf = (id: string) => domain.rows.find((r) => r.id === id)!
+  const values = items.map((it) => valueAt(rowOf(it.rowId), it.start))
+  const value = common(values, (v) => v)
+  const commitValue = (text: string) =>
+    apply((d) => {
+      let next = d
+      for (const it of items) {
+        const row = rowOf(it.rowId)
+        next = setRange(next, it.rowId, it.start, it.end, mode === 'bus' ? normalizeForRow(text.trim() || 'x', row) : text.trim())
+      }
+      return next
+    })
+  const style = rows.map((r) => rowStyleOf(r))
+  const shape = common(style, (s) => s.shape)
+  const radius = common(style, (s) => s.radius)
+  const fill = common(style, (s) => s.fill)
+  const border = common(style, (s) => s.border)
+  const align = common(style, (s) => s.align)
+  const setStyle = (patch: Partial<RowStyle>) => apply((d) => rows.reduce((acc, r) => setRowStyle(acc, r.id, patch), d))
+  const first = items[0]!
+  const wavy = wavyButton(t, apply, commands, () => apply((d) => gapAtCells(d, domain, rows, first.start, first.end)))
+
+  const valueItem: Item = {
+    key: 'value',
+    node: (
+      <>
+        <Label>{mode === 'bus' ? t('fb.value') : t('fb.text')}</Label>
+        <Field label={mode === 'bus' ? t('fb.value') : t('fb.text')} title={mode === 'bus' ? t('fb.valueTip') : t('fb.textTip')} value={value ?? ''} placeholder={value === undefined ? t('fb.mixed') : ''} width={mode === 'bus' ? 96 : 132} mono={mode === 'bus'} onCommit={commitValue} />
+      </>
+    ),
+  }
+  const shapeItem: Item = {
+    key: 'shape',
+    node: (
+      <>
+        <Label>{t('fb.shape')}</Label>
+        <Seg<SegShape> label={t('fb.shape')} value={shape} onPick={(s) => setStyle({ shape: s })} options={(['hex', 'rect', 'round'] as SegShape[]).map((s) => ({ value: s, label: t(`rowType.shape.${s}`) }))} />
+        {shape === 'round' && (
+          <Field label={t('fb.radius')} title={t('fb.radius')} value={String(radius ?? '')} width={34} align="center" inputMode="numeric" onCommit={(v) => {
+            const n = Math.round(Number(v))
+            if (Number.isFinite(n)) setStyle({ radius: Math.max(0, Math.min(RADIUS_MAX, n)) })
+          }} />
+        )}
+      </>
+    ),
+  }
+  const alignItem: Item = {
+    key: 'align',
+    node: (
+      <>
+        <Label>{t('fb.align')}</Label>
+        <Seg<SegAlign> label={t('fb.align')} value={align} onPick={(a) => setStyle({ align: a })} options={(['center', 'left'] as SegAlign[]).map((a) => ({ value: a, label: t(`rowType.align.${a}`) }))} />
+      </>
+    ),
+  }
+  if (mode === 'text') return [valueItem, shapeItem, alignItem, { key: 'wavy', node: wavy }]
+
+  const radix = common(rows, (r) => r.radix ?? null)
+  return [
+    valueItem,
+    {
+      key: 'radix',
+      node: (
+        <>
+          <Label>{t('fb.radix')}</Label>
+          <Seg<string> label={t('fb.radix')} value={radix === undefined ? undefined : (radix ?? 'raw')} onPick={(v) => apply((d) => rows.reduce((acc, r) => setBusRadix(acc, r.id, v === 'raw' ? null : (v as Radix)), d))} options={[{ value: 'raw', label: t('rowType.asTyped'), title: t('rowType.asTypedTip') }, { value: 'hex', label: 'hex' }, { value: 'dec', label: 'dec' }, { value: 'bin', label: 'bin' }]} />
+        </>
+      ),
+    },
+    {
+      key: 'inc',
+      node: (
+        <Btn
+          title={t('fb.incrementTip')}
+          onClick={() =>
+            apply((d) => {
+              let next = d
+              for (const it of items) {
+                const idx = domain.rows.findIndex((r) => r.id === it.rowId)
+                next = autoIncrement(next, { domainId: domain.id, r0: idx, r1: idx, s0: it.start, s1: it.end }, grain === 'full' ? 2 : 1)
+              }
+              return next
+            })
+          }
+        >
+          {t('fb.increment')}
+        </Btn>
+      ),
+    },
+    shapeItem,
+    {
+      key: 'fill',
+      node: (
+        <>
+          <Label>{t('fb.fill')}</Label>
+          <Seg<SegFill> label={t('fb.fill')} value={fill} onPick={(f) => setStyle({ fill: f })} options={(['none', 'tint', 'solid'] as SegFill[]).map((f) => ({ value: f, label: t(`rowType.fill.${f}`) }))} />
+        </>
+      ),
+    },
+    { key: 'border', node: <Btn on={border === true} onClick={() => setStyle({ border: !border })}>{t('fb.border')}</Btn> },
+    { key: 'wavy', node: wavy },
+  ]
+}
+
+function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, { apply }: FormatBarProps, t: Tr): Item[] {
+  const { domain, rows } = target
+  const ids = rows.map((r) => r.id)
+  const kind = common(rows, (r) => r.kind)
+  const color = common(rows, (r) => r.color)
+  const groupId = common(rows, (r) => r.group ?? null)
+  const textOnly = kind === 'text'
+  const bits = common(rows, (r) => (r.kind === 'bit' ? 1 : r.width))
+  const idx = rows.map((r) => domain.rows.findIndex((x) => x.id === r.id))
+  const canGroup = rows.length >= 2 && groupId === null
+  const list: Item[] = [
+    {
+      key: 'name',
+      node:
+        rows.length === 1 ? (
+          <>
+            <Label>{t('fb.name')}</Label>
+            <Field label={t('fb.name')} title={t('fb.nameTip')} value={rows[0]!.name} width={132} onCommit={(v) => v.trim() && apply((d) => updateRow(d, rows[0]!.id, { name: v.trim() }))} />
+          </>
+        ) : (
+          <Label>{t('fb.rowsCount', { n: rows.length })}</Label>
+        ),
+    },
+    { key: 'color', node: <ColorButton t={t} color={color} onPick={(c) => apply((d) => setRowsColor(d, ids, c))} /> },
+    {
+      key: 'kind',
+      node: (
+        <>
+          <Label>{t('fb.kind')}</Label>
+          <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={[{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }]} />
+          {!textOnly && (
+            <Field label={t('fb.bits')} title={t('fb.bitsTip')} value={bits === undefined ? '' : String(bits)} width={40} align="center" inputMode="numeric" onCommit={(v) => {
+              const n = Math.round(Number(v))
+              if (!Number.isFinite(n) || n < 1) return
+              const w = Math.min(n, 256)
+              apply((d) => {
+                let next = d
+                for (const id of ids) {
+                  next = setRowsKind(next, [id], w === 1 ? 'bit' : 'bus')
+                  if (w > 1) next = updateRow(next, id, { width: w })
+                }
+                return next
+              })
+            }} />
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'group',
+      node: groupId ? (
+        <Btn onClick={() => apply((d) => ungroup(d, groupId))}>{t('fb.ungroup')}</Btn>
+      ) : (
+        <Btn disabled={!canGroup} onClick={() => apply((d) => groupRows(d, domain.id, Math.min(...idx), Math.max(...idx)).doc)}>{t('fb.group')}</Btn>
+      ),
+    },
+  ]
+  return list
+}
+
+function ColorButton({ t, color, onPick }: { t: Tr; color: string | null | undefined; onPick: (c: string | null) => void }) {
+  const [pop, setPop] = useState<{ x: number; y: number } | null>(null)
+  return (
+    <>
+      <Label>{t('fb.color')}</Label>
+      <button
+        type="button"
+        className="fb-color"
+        title={t('fb.colorTip')}
+        aria-label={t('fb.color')}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setPop({ x: r.left, y: r.bottom + 4 })
+        }}
+      >
+        <span className="fb-dot" style={{ background: color ?? 'var(--wave)' }} />
+      </button>
+      {pop && (
+        <ColorPop
+          x={pop.x}
+          y={pop.y}
+          colors={ROW_COLORS}
+          onPick={(c) => {
+            onPick(c)
+            setPop(null)
+          }}
+          onClose={() => setPop(null)}
+        />
+      )}
+    </>
+  )
+}
+
+function arrowItems(target: Extract<FormatTarget, { mode: 'arrow' }>, { apply }: FormatBarProps, t: Tr): Item[] {
+  const a = target.arrow
+  return [
+    { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={a.label} width={132} onCommit={(v) => apply((d) => updateArrow(d, a.id, { label: v.trim() }))} /></>) },
+    { key: 'shape', node: <Seg<string> label={t('fb.shape')} value={a.shape} onPick={(s) => apply((d) => updateArrow(d, a.id, { shape: s as 'straight' | 'curve' }))} options={[{ value: 'straight', label: t('fb.straight') }, { value: 'curve', label: t('fb.curve') }]} /> },
+    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('fb.delete')}</Btn> },
+  ]
+}
+
+function dimItems(target: Extract<FormatTarget, { mode: 'dimension' }>, { apply }: FormatBarProps, t: Tr): Item[] {
+  const dim = target.dim
+  return [
+    { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={dim.name} width={132} onCommit={(v) => apply((d) => updateDim(d, dim.id, { name: v.trim() }))} /></>) },
+    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteDim(d, dim.id))}>{t('fb.delete')}</Btn> },
+  ]
+}
+
+/** Clock row: the fields live on the row (`div`, `phase`, `gates`) once the clock-row kind lands. */
+function clockItems(target: Extract<FormatTarget, { mode: 'clock' }>, { apply }: FormatBarProps, t: Tr): Item[] {
+  const row = target.row
+  const c = clockOf(row)
+  const patch = (p: Record<string, unknown>) => apply((d) => ({ ...d, domains: d.domains.map((dm) => (dm.id === target.domain.id ? { ...dm, rows: dm.rows.map((r) => (r.id === row.id ? ({ ...r, ...p } as SignalRow) : r)) } : dm)) }))
+  return [
+    { key: 'div', node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={[1, 2, 4, 8].map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
+    { key: 'phase', node: (<><Label>{t('fb.phase')}</Label><Seg<number> label={t('fb.phase')} value={c.phase} onPick={(v) => patch({ phase: v })} options={[{ value: 0, label: '0' }, { value: 0.5, label: '½T' }]} /></>) },
+    { key: 'gates', node: (<><Label>{t('fb.gates')}</Label><Field label={t('fb.gates')} title={t('fb.gatesTip')} value={formatGates(c.gates)} placeholder="2-4, 8-10" width={132} mono onCommit={(v) => { const g = parseGates(v); if (g) patch({ gates: g }) }} /></>) },
+  ]
+}

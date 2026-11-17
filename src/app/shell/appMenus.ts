@@ -1,7 +1,7 @@
 /**
  * 위쪽 도구 줄 단추에서 여는 메뉴의 항목 목록. 오른쪽 클릭 메뉴와 같은 틀(`menu/model`)로 만든다.
  */
-import { FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
+import { FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
 import { t } from '../../i18n'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
@@ -27,12 +27,19 @@ export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; o
   )
 }
 
-export function recentFilesMenuItems(c: { files: { key: string; name: string; folder: string; onOpen: () => void }[]; onClear: () => void }): MenuEntry[] {
-  if (!c.files.length) return [{ note: t('ctx.noRecent') }]
+export function recentFilesMenuItems(c: { files: { key: string; name: string; folder: string; onOpen: () => void }[]; onClear: () => void; onVcd: () => void }): MenuEntry[] {
   return joinMenu(
-    c.files.map((f) => ({ key: f.key, icon: FileText, label: f.name, detail: f.folder, onSelect: f.onOpen })),
-    [{ key: 'clear', icon: MinusCircle, label: t('start.clear'), danger: true, onSelect: c.onClear }],
+    [{ key: 'vcd', icon: Waveform, label: t('tb.vcd'), onSelect: c.onVcd }],
+    c.files.length ? c.files.map((f) => ({ key: f.key, icon: FileText, label: f.name, detail: f.folder, onSelect: f.onOpen })) : [{ note: t('ctx.noRecent') }],
+    c.files.length > 0 && [{ key: 'clear', icon: MinusCircle, label: t('start.clear'), danger: true, onSelect: c.onClear }],
   )
+}
+
+export function saveMenuItems(c: { onSave: () => void; onSaveAs: () => void }): MenuEntry[] {
+  return [
+    { key: 'save', icon: FloppyDisk, label: t('tb.save'), shortcut: 'Ctrl+S', onSelect: c.onSave },
+    { key: 'save-as', icon: FloppyDiskBack, label: t('tb.saveAs'), shortcut: 'Ctrl+Shift+S', onSelect: c.onSaveAs },
+  ]
 }
 
 /** 좁은 창에서 도구 줄에 다 못 들어간 항목들 */

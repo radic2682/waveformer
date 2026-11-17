@@ -1,0 +1,114 @@
+/* Top toolbar groups, split buttons and the format bar under it. Tokens only. */
+
+/* ── Split buttons (icon + caret) ─────────────────────────────────── */
+.tb-split { display: inline-flex; align-items: center; }
+.tb-split > .tb-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tb-split > .tb-btn.caret { min-width: 15px; width: 15px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--text-dim); }
+.tb-split:hover > .tb-btn { background: var(--chrome-hover); color: var(--ink); }
+.tb-split > .tb-btn:active { background: var(--divider); }
+
+/* ── Tool group: icon and label, labels drop when the bar is tight ── */
+.seg.tools button { gap: 5px; }
+.seg.tools button svg { flex: 0 0 auto; }
+.seg.tools.icons button { padding: 0 8px; }
+
+/* ── Format bar ───────────────────────────────────────────────────── */
+.fmtbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 10px;
+  overflow: hidden;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+}
+.fmtbar > * { flex-shrink: 0; white-space: nowrap; }
+.fb-item { display: inline-flex; align-items: center; gap: 6px; }
+.fb-fill { flex: 1 1 auto; min-width: 0; }
+.fb-label { color: var(--text-muted); font-size: 12px; }
+.fb-sep { width: 1px; height: 16px; background: var(--divider); }
+
+.fb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px var(--control-border-floating);
+}
+.fb-btn:hover:not(:disabled):not(.on) { background: var(--chrome-hover); color: var(--ink); }
+.fb-btn:active:not(:disabled) { background: var(--divider); }
+.fb-btn.on { background: var(--accent-soft); color: var(--accent-text); }
+.fb-btn.danger { color: var(--danger-text); }
+.fb-btn:disabled { opacity: .4; }
+.fmtbar .tb-btn.sm { color: var(--text-muted); }
+
+.fmtbar .seg { padding: 1px; gap: 1px; border-radius: 7px; }
+.fmtbar .seg button { height: 22px; padding: 0 8px; font-size: 12px; border-radius: 5px; }
+.fmtbar .seg button:disabled { opacity: .4; }
+.fmtbar .seg button.mono, .fb-input.mono { font-family: var(--font-mono); }
+.fmtbar .seg button.mono { min-width: 24px; justify-content: center; padding: 0 6px; }
+
+.fb-input {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text);
+  font-size: 12px;
+}
+.fb-input.center { text-align: center; padding: 0 3px; font-variant-numeric: tabular-nums; }
+.fb-input:hover { border-color: var(--divider-strong); }
+.fb-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.fb-input::placeholder { color: var(--text-faint); }
+.fb-suffixed { display: inline-flex; align-items: center; gap: 4px; }
+.fb-suffix { color: var(--text-muted); }
+.fb-stepper { display: inline-flex; align-items: center; gap: 2px; }
+
+.fb-color {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--control-border-floating);
+}
+.fb-color:hover { background: var(--chrome-hover); }
+.fb-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+.floating.fb-more { display: grid; gap: 8px; padding: 8px 10px; width: max-content; max-width: min(360px, calc(100vw - 12px)); }
+.floating.fb-more .fb-item { flex-wrap: wrap; }
+.floating.fb-more .seg { padding: 1px; gap: 1px; border-radius: 7px; }
+.floating.fb-more .seg button { height: 22px; padding: 0 8px; font-size: 12px; }
+
+/* ── Add-row chips at the end of the name column ──────────────────── */
+.add-chips { position: absolute; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
+.add-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px 0 4px;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.add-chip:hover { border-color: var(--accent); color: var(--accent); }
+.add-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
