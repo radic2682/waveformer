@@ -50,7 +50,7 @@ export function ClockSettings({ spec, cycles, onChange }: { spec: ClockSpec; cyc
       <div className="seg seg-wide">
         {CLOCK_DIVS.map((n) => (
           <button key={n} type="button" className={spec.div === n ? 'on' : ''} onClick={() => onChange({ div: n })}>
-            ÷{n}
+            {`÷${n}`}
           </button>
         ))}
       </div>

@@ -108,6 +108,7 @@
 
 /* 클럭 행 설정 */
 .clk-set { display: flex; flex-direction: column; gap: 4px; }
+.clk-set .seg button { padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .clk-gates { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .clk-gate { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
 .clk-gate input {

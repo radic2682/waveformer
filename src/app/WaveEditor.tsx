@@ -1014,7 +1014,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom, onZoom, apply, b
         return cellRect({ rowId: busSel.rowId, domainId: busSel.domainId, start: lo, end: hi })
       })()
     : null
-  const hoverRect = hoverCell && !busSel && !busEdit ? cellRect(hoverCell) : null
+  const hoverRect = hoverCell && !busSel && !busEdit && !feedbackOn ? cellRect(hoverCell) : null
   const selRect = (() => {
     if (!sel) return null
     const band = bandOf(layout, sel.domainId)
