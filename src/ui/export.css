@@ -4,7 +4,7 @@
   grid-template-columns: minmax(0, 1fr) 404px;
   gap: 16px;
   height: min(640px, calc(100vh - 156px));
-  min-height: 270px;
+  min-height: 200px;
 }
 .ex-preview-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ex-preview-bar { display: flex; align-items: center; justify-content: space-between; height: 32px; flex: 0 0 auto; }

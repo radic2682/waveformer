@@ -44,6 +44,7 @@
   --accent-fill: #1a69c2;
   --on-accent: #ffffff;
   --accent-soft: rgb(31 122 224 / 12%);
+  --accent-text: #1a69c2;
   --selection: rgb(111 189 255 / 25%);
 
   /* Status */
@@ -135,6 +136,7 @@
   --accent-fill: #6fbdff;
   --on-accent: #0c1118;
   --accent-soft: rgb(111 189 255 / 16%);
+  --accent-text: #6fbdff;
   --selection: rgb(76 143 208 / 34%);
 
   --success: #5fc98b;
@@ -206,6 +208,7 @@
     --accent-fill: #6fbdff;
     --on-accent: #0c1118;
     --accent-soft: rgb(111 189 255 / 16%);
+    --accent-text: #6fbdff;
     --selection: rgb(76 143 208 / 34%);
 
     --success: #5fc98b;
