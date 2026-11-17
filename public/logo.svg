@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1d2024"/>
-  <path d="M10 42 H20 L23 22 H35 L38 42 H44 L47 22 H54" fill="none" stroke="#79addd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="21.5" cy="32" r="0" fill="none"/>
-  <path d="M12 52 H52" stroke="#525b66" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3D3D3F"/>
+      <stop offset="1" stop-color="#2A2A2C"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="url(#tile)"/>
+  <polyline points="4.5,10.5 7.5,10.5 7.5,21.5 12.5,21.5 12.5,10.5 19.5,10.5 19.5,21.5 24.5,21.5 24.5,10.5 27.5,10.5"
+            fill="none" stroke="#7FBBEE" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
