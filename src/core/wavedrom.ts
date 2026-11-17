@@ -10,6 +10,9 @@ import JSON5 from 'json5'
 import {
   type Anchor,
   type Arrow,
+  type ClockSpec,
+  MAX_CLOCK_DIV,
+  normalizeClock,
   type Dimension,
   type Domain,
   type SignalRow,
@@ -18,6 +21,7 @@ import {
   type WaveDoc,
   clockRowId,
   coerceDoc,
+  clockOf,
   hasClock,
   isClockRowId,
   newId,
@@ -51,11 +55,30 @@ function gcd(a: number, b: number): number {
   return a
 }
 
+/**
+ * 클럭 행을 WaveDrom 클럭 글자(p, n, l)로 쓸 수 있으면 그 글자와, 글자 하나가 몇 사이클인지(mult).
+ * 분주만 있는 행은 p(또는 n) 하나 뒤에 점을 붙이고 period 를 div 배로 한다. div 1 이고 게이트가 사이클 단위면 게이트 사이클을 l 로 쓴다.
+ * 그 밖(반 칸 위상, 분주+게이트 등)은 null — 값을 그대로 펼쳐 내보낸다.
+ */
+export function clockWave(r: SignalRow, cycles: number): { wave: string; mult: number } | null {
+  const c = clockOf(r)
+  const letter = c.phase === 0 ? 'p' : c.phase * 2 === c.div ? 'n' : null
+  if (!letter) return null
+  if (c.gates.length === 0) return { wave: letter + '.'.repeat(Math.max(0, Math.ceil(cycles / c.div) - 1)), mult: c.div }
+  if (c.div !== 1 || c.gates.some(([a, b]) => a % 1 !== 0 || b % 1 !== 0)) return null
+  const chars = new Array<string>(cycles).fill(letter)
+  for (const [a, b] of c.gates) for (let i = a; i < Math.min(b, cycles); i += 1) chars[i] = 'l'
+  return { wave: compress(chars), mult: 1 }
+}
+
 /** 반주기 전이가 하나라도 있으면 글자 하나 = 반주기로 내보낸다. 없으면 글자 하나 = 한 사이클. */
 function needsHalf(doc: WaveDoc): boolean {
   for (const d of doc.domains) {
     const n = slotCount(doc, d)
-    for (const r of d.rows) if (transitions(rowValues(r, n)).some((b) => b % 2 === 1)) return true
+    for (const r of d.rows) {
+      if (r.kind === 'clock' && clockWave(r, Math.ceil(n / 2))) continue
+      if (transitions(rowValues(r, n)).some((b) => b % 2 === 1)) return true
+    }
   }
   for (const a of doc.arrows) {
     for (const end of [a.from, a.to]) if (!isClockRowId(end.rowId) && end.b % 2 === 1) return true
@@ -118,10 +141,19 @@ export function toWaveJson(doc: WaveDoc): WaveJson {
     if (clockNode) clock.node = clockNode
 
     const rows = d.rows.map((r) => {
+      const cw = r.kind === 'clock' ? clockWave(r, cycles) : null
+      if (cw) {
+        const sig: WaveSignal = { name: r.name, wave: cw.wave }
+        const per = (half ? factor * 2 : factor) * cw.mult
+        if (per !== 1) sig.period = per
+        const node = nodeString(r.id, cycles, (b) => Math.floor(b / 2))
+        if (node) sig.node = node
+        return sig
+      }
       const all = rowValues(r, slots)
       const values = half ? all : all.filter((_, i) => i % 2 === 0)
       const sig: WaveSignal = { name: r.name, wave: '' }
-      if (r.kind === 'bit') {
+      if (r.kind === 'bit' || r.kind === 'clock') {
         sig.wave = compress(values.map((v) => (v === '1' || v === '0' || v === 'x' || v === 'z' ? v : 'x')))
       } else {
         const chars: string[] = []
@@ -230,6 +262,7 @@ export function parseWaveFile(text: string): WaveDoc {
   if (embedded) {
     carryColors(embedded, imported)
     imported.markers = embedded.markers
+    if (embedded.ink?.length) imported.ink = embedded.ink
   }
   return imported
 }
@@ -370,6 +403,36 @@ function expandWave(sig: RawSig): { first: Value; second: Value }[] {
   return out
 }
 
+/**
+ * 도메인 클럭이 아닌 p/n 행이 도메인 클럭의 정수배 period 이고 p(또는 n)와 점뿐이면 분주 클럭 행으로 읽는다.
+ * period 가 같고 p/n 과 l 이 섞여 있으면 l 사이클은 게이트. 그 밖에는 null(그냥 신호 행으로 읽는다).
+ */
+function importClockRow(s: RawSig, domainClock: RawSig): ClockSpec | null {
+  if (s.phase !== 0 || !/^[pPnN]/.test(s.wave)) return null
+  const ratio = s.period / domainClock.period
+  if (!Number.isInteger(ratio) || ratio < 1 || ratio > MAX_CLOCK_DIV) return null
+  const letter = /^[pP]/.test(s.wave) ? 'p' : 'n'
+  const phase = letter === 'p' ? 0 : ratio / 2
+  if (/^[pPnN]\.*$/.test(s.wave)) return normalizeClock({ div: ratio, phase, gates: [] })
+  if (ratio !== 1 || !/^[pPnNlL.]+$/.test(s.wave)) return null
+  const gates: [number, number][] = []
+  let prev = ''
+  let open = -1
+  for (let i = 0; i <= s.wave.length; i += 1) {
+    const raw = i < s.wave.length ? s.wave[i]! : 'p'
+    const ch = raw === '.' ? prev : raw
+    const low = ch === 'l' || ch === 'L'
+    if (i < s.wave.length && !low && ch.toLowerCase() !== letter) return null
+    if (low && open < 0) open = i
+    if (!low && open >= 0) {
+      gates.push([open, i])
+      open = -1
+    }
+    if (i < s.wave.length) prev = ch
+  }
+  return normalizeClock({ div: 1, phase, gates })
+}
+
 function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
   const groups = collectGroups(signal)
   if (groups.length === 0) throw new Error(t('wave.err.noSignals'))
@@ -403,6 +466,12 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
         if (ch !== '.' && ch !== ' ') nodeAt.set(ch, { rowId, b: Math.max(0, Math.round((i * charNs + offset) / slotNs)) })
       })
       if (si === clockIdx) return
+
+      const cr = clock ? importClockRow(s, clock) : null
+      if (cr) {
+        domain.rows.push({ id: rowId, name: s.name, kind: 'clock', width: 1, color: null, values: [], clock: cr, ...(s.group ? { group: s.group } : {}) })
+        return
+      }
 
       const cells = expandWave(s)
       const slots = Math.max(1, Math.ceil((s.wave.length * charNs + offset) / slotNs))

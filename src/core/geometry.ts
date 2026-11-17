@@ -322,7 +322,8 @@ export function busSlopeOf(slotW: number, _style: EdgeStyle = 'slope'): number {
  * 플롭 출력은 edge 직후에 바뀌므로(clk-to-q) edge 순간에는 이전 값이 그대로 보여야 한다 —
  * edge 에 전이를 걸쳐 그리면 setup/hold 를 어긴 것처럼 읽힌다. 그림에만 적용되고 데이터는 그대로다.
  */
-export function dataOffset(slotW: number, kind: 'bit' | 'bus', style: EdgeStyle): number {
+export function dataOffset(slotW: number, kind: 'bit' | 'bus' | 'clock', style: EdgeStyle): number {
+  if (kind === 'clock') return 0
   if (style === 'square') return 0
   const gap = Math.min(4, slotW * 0.12)
   return gap + (kind === 'bit' ? slopeOf(slotW) : busSlopeOf(slotW))
@@ -584,4 +585,34 @@ export function dimGeom(p1: { x: number; y: number }, p2: { x: number; y: number
   const tx = (x1 + x2) / 2
   const ty = inside ? y : side === 'above' ? y - 11 : y + 11
   return { x1, x2, y, ext, line, heads, tx, ty, inside, boxW }
+}
+
+/* ── 클럭 행 ────────────────────────────────────────────────────────── */
+
+export interface ClockRowShape {
+  /** 선 경로 (도메인 클럭과 같은 직각 모양) */
+  d: string
+  /** High 구간을 옅게 채우는 사각형들 */
+  highs: string
+  /** rising edge 의 작은 화살촉(칸이 넉넉할 때만) */
+  marks: string
+}
+
+/** 값에서 만든 클럭 행 모양. 도메인 클럭 행과 같은 높이·직각 모서리·화살촉을 쓴다. */
+export function clockRowShape(values: readonly Value[], slotW: number, top: number, bottom: number): ClockRowShape {
+  const mid = (top + bottom) / 2
+  const d = bitShape(values, slotW, top, bottom, 'square').d
+  const highs: string[] = []
+  const marks: string[] = []
+  const withMarks = slotW * 2 >= 30
+  for (const seg of segments(values)) {
+    if (seg.value !== '1') continue
+    const w = (seg.end - seg.start) * slotW
+    highs.push(`M${f(seg.start * slotW)} ${f(top)}h${f(w)}V${f(bottom)}h${f(-w)}Z`)
+    if (withMarks && seg.start > 0) {
+      const x = seg.start * slotW
+      marks.push(`M${f(x - 3)} ${f(mid + 2.5)}L${f(x)} ${f(mid - 2.5)}L${f(x + 3)} ${f(mid + 2.5)}Z`)
+    }
+  }
+  return { d, highs: highs.join(''), marks: marks.join('') }
 }

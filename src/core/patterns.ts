@@ -64,6 +64,7 @@ export function patternError(spec: PatternSpec): string | null {
  * before 는 선택 범위의 원래 값이다(적용하지 않는 칸에 쓴다).
  */
 export function patternValues(spec: PatternSpec, row: Pick<SignalRow, 'kind' | 'radix' | 'width'>, length: number, unit: number): Value[] | null {
+  if (row.kind === 'clock') return null
   const u = positive(unit)
   const out: Value[] = []
   switch (spec.kind) {
@@ -113,7 +114,7 @@ export function applyPattern(doc: WaveDoc, sel: Selection, spec: PatternSpec, un
   return mapDomain(doc, checked.domainId, (domain) => {
     let changed = false
     const rows = domain.rows.map((row, i) => {
-      if (i < checked.r0 || i > checked.r1) return row
+      if (i < checked.r0 || i > checked.r1 || row.kind === 'clock') return row
       const fill = patternValues(spec, row, length, unit)
       if (!fill) return row
       const all = rowValues(row, Math.max(checked.s1, row.values.length))

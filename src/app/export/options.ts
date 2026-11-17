@@ -10,6 +10,7 @@ import {
   baseDomain,
   clockRowId,
   duration,
+  normalizeClock,
   rowValues,
   slotCount,
 } from '../../core/model'
@@ -39,6 +40,8 @@ export interface ExportOptions {
   caption: string
   /** 한 사이클의 가로 px. null 이면 화면 확대와 같게 */
   cycleW: number | null
+  /** 피드백 잉크를 그림에 넣는다. 기본은 끔이고 기억하지 않는다. */
+  ink: boolean
 }
 
 export const DEFAULT_OPTIONS: ExportOptions = {
@@ -57,6 +60,7 @@ export const DEFAULT_OPTIONS: ExportOptions = {
   title: '',
   caption: '',
   cycleW: null,
+  ink: false,
 }
 
 export const PAD_MIN = 0
@@ -92,6 +96,7 @@ export function normalizeOptions(raw: Partial<Record<keyof ExportOptions, unknow
   if (typeof raw.selectedOnly === 'boolean') o.selectedOnly = raw.selectedOnly
   if (typeof raw.title === 'string') o.title = raw.title.slice(0, 200)
   if (typeof raw.caption === 'string') o.caption = raw.caption.slice(0, 400)
+  if (typeof raw.ink === 'boolean') o.ink = raw.ink
   o.cycleW = raw.cycleW == null ? null : clampInt(raw.cycleW, CYCLE_W_MIN, CYCLE_W_MAX, 48)
   return o
 }
@@ -155,6 +160,12 @@ export interface CropResult {
 
 /** 칸 수가 부족한 행은 마지막 값이 이어진다고 보고 채워 자른다. */
 function sliceRow(row: SignalRow, total: number, off: number, n: number): SignalRow {
+  if (row.kind === 'clock') {
+    // 클럭 행은 규칙을 옮긴다: off 칸만큼 앞으로 당기면 위상과 게이트가 off/2 사이클 이동한다
+    const c = normalizeClock(row.clock)
+    const dc = off / 2
+    return { ...row, clock: normalizeClock({ div: c.div, phase: c.phase - dc, gates: c.gates.map(([a, b]) => [a - dc, b - dc] as [number, number]) }) }
+  }
   const all = rowValues(row, total)
   return { ...row, values: all.slice(off, off + n) }
 }

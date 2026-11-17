@@ -12,9 +12,11 @@ import {
   MIN_CYCLES,
   type WaveDoc,
   baseDomain,
+  clockOf,
   clockRowId,
   mapDomain,
   rowValues,
+  shiftClockGates,
   slotCount,
   valueAt,
 } from './model'
@@ -56,6 +58,7 @@ export function insertCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
   let next = mapDomain(doc, domainId, (d) => ({
     ...d,
     rows: d.rows.map((row) => {
+      if (row.kind === 'clock') return { ...row, clock: shiftClockGates(clockOf(row), c, 1) }
       const values = rowValues(row, Math.max(n, row.values.length))
       const at = Math.min(s, values.length)
       const hold = valueAt(row, Math.max(0, at - 1))
@@ -89,6 +92,7 @@ export function deleteCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
   let next = mapDomain(doc, domainId, (d) => ({
     ...d,
     rows: d.rows.map((row) => {
+      if (row.kind === 'clock') return { ...row, clock: shiftClockGates(clockOf(row), cycle, -1) }
       const values = rowValues(row, Math.max(n, row.values.length))
       values.splice(s, 2)
       return { ...row, values }

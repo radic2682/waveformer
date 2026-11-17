@@ -197,7 +197,7 @@ describe('repair and load', () => {
     const back = coerceDoc(old)!
     expect(back.domains[0]!.groups).toBeUndefined()
     expect(back.dims).toBeUndefined()
-    expect(back.version).toBe(3)
+    expect(back.version).toBe(4)
   })
 })
 
