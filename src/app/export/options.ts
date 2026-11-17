@@ -15,7 +15,8 @@ import {
 } from '../../core/model'
 import { repairGroups } from '../../core/groups'
 
-export type ExportStyleId = 'paper' | 'screen' | 'dark'
+import { type ExportStyleId, isStyleId } from './styles'
+export type { ExportStyleId }
 export type ExportFormat = 'png' | 'svg'
 export type RulerMode = 'off' | 'cycle' | 'time'
 export type EdgeChoice = 'auto' | 'square' | 'slope'
@@ -79,7 +80,7 @@ export function normalizeOptions(raw: Partial<Record<keyof ExportOptions, unknow
   const o = { ...DEFAULT_OPTIONS }
   if (!raw) return o
   if (raw.format === 'png' || raw.format === 'svg') o.format = raw.format
-  if (raw.style === 'paper' || raw.style === 'screen' || raw.style === 'dark') o.style = raw.style
+  if (isStyleId(raw.style)) o.style = raw.style
   if (raw.scale === 1 || raw.scale === 2 || raw.scale === 3) o.scale = raw.scale
   if (typeof raw.transparent === 'boolean') o.transparent = raw.transparent
   o.padding = clampInt(raw.padding, PAD_MIN, PAD_MAX, o.padding)

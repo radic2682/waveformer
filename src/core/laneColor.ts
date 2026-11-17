@@ -27,3 +27,25 @@ export function exportRowColor(color: string | null | undefined, dark: boolean):
   const l = LANES[color.toLowerCase()]
   return l && dark ? l.dark : color
 }
+
+/** The eight built-in lane names, in palette order. */
+export const LANE_NAMES = ['blue', 'teal', 'green', 'orange', 'pink', 'violet', 'red', 'grey'] as const
+export type LaneName = (typeof LANE_NAMES)[number]
+/** A theme's colors for the built-in lanes. `'ink'` paints every row with the wave color (monochrome print). */
+export type LaneSet = Record<LaneName, string> | 'ink'
+
+/** Dark tints, the lane set of the built-in dark export style. */
+export const DARK_LANES: Record<LaneName, string> = Object.fromEntries(Object.values(LANES).map((l) => [l.name, l.dark])) as Record<LaneName, string>
+
+/**
+ * Color to paint a row with for an export theme. `null` keeps the stored colors (light themes).
+ * Only the eight built-in lane hexes are remapped; any other hex is used as is, except in `'ink'`
+ * sets where every colored row becomes null so the caller falls back to the wave color.
+ */
+export function themedRowColor(color: string | null | undefined, lanes: LaneSet | null): string | null {
+  if (!color) return null
+  if (lanes === 'ink') return null
+  if (!lanes) return color
+  const l = LANES[color.toLowerCase()]
+  return l ? lanes[l.name as LaneName] : color
+}

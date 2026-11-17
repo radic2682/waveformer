@@ -33,7 +33,7 @@ const WORKFLOW = `# Workflow
 1. get_state. If nothing is open, new_doc (give domains and wave strings in one call) or open_file / open_example.
 2. describe_diagram to read what is there. Rows print as wave strings (the same syntax set_wave takes).
 3. Edit: single tools for small changes, batch_edit for many (one undo step, nothing is applied if an op fails). Rows created earlier in a batch can be used by later ops.
-4. Check visually: render_png (style "screen" matches the app, "paper" is for documents, "dark"). Use from_cycle/to_cycle to zoom into a part.
+4. Check visually: render_png (style "screen" matches the app, "paper" is for documents; list_themes shows every style id). Use from_cycle/to_cycle to zoom into a part.
 5. Show the person something: select, scroll_to, find, set_zoom are view-only (Ui) and change no document.
 6. save (existing file) or save_as (new path). If the document has unsaved changes the app marks it dirty; close_tab needs confirm: true then.
 7. Made a mistake? undo (the tab history), or ai_changes + ai_undo (only your changes, only while the person has not edited that tab since).
@@ -66,7 +66,7 @@ const UNDO = `# Undo and visibility
 
 const TOOLS = `# Tool map
 
-State: get_state, list_tabs, switch_tab, close_tab, new_doc, open_file, open_example, save, save_as, undo, redo.
+State: get_state, list_tabs, list_themes, switch_tab, close_tab, new_doc, open_file, open_example, save, save_as, undo, redo.
 Read: describe_diagram, export_wavedrom, render_png, render_svg.
 Edit rows: add_signal, add_bus, add_clock, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind, set_bus_radix, set_bus_width.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.

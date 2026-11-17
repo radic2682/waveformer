@@ -20,6 +20,7 @@ import {
   validPick,
 } from './options'
 import { STYLES, STYLE_ORDER } from './styles'
+import { ThemeSwatch } from './ThemeSwatch'
 import { buildExportSvgAsync, type BuiltSvg } from './svg'
 import { rasterize } from './raster'
 import { getExportPick } from './selectionBridge'
@@ -273,18 +274,26 @@ export function ExportDialog({
 
         <div className="ex-options-wrap">
           <div className="ex-options">
-            <Field label={t('export.style')} tip={t('export.styleTip')}>
-              <Seg
-                label={t('export.style')}
-                value={o.style}
-                onChange={(v) => set({ style: v })}
-                items={STYLE_ORDER.map((id) => ({
-                  v: id,
-                  text: t(STYLES[id].labelKey),
-                  tip: id === 'paper' ? t('export.style.paperTip') : id === 'screen' ? t('export.style.screenTip') : t('export.style.darkTip'),
-                }))}
-              />
-            </Field>
+            <div className="ex-span">
+              <Field label={t('export.style')} tip={t('export.styleTip')}>
+                <div className="ex-themes" role="radiogroup" aria-label={t('export.style')}>
+                  {STYLE_ORDER.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={o.style === id}
+                      className={`ex-theme${o.style === id ? ' on' : ''}`}
+                      title={t(STYLES[id].tipKey)}
+                      onClick={() => set({ style: id })}
+                    >
+                      <ThemeSwatch id={id} />
+                      <span>{t(STYLES[id].labelKey)}</span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            </div>
             <Field label={t('export.format')}>
               <Seg label={t('export.format')} value={o.format} onChange={(v) => set({ format: v })} items={[{ v: 'png', text: 'PNG', tip: t('export.format.pngTip') }, { v: 'svg', text: 'SVG', tip: t('export.format.svgTip') }]} />
             </Field>
