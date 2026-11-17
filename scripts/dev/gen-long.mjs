@@ -6,7 +6,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const out = process.argv[2] ?? '.tmp/v022-long'
+const small = process.argv.includes('--small') // 512 cycles: the old limit, for before/after comparisons
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '.tmp/v022-long'
 mkdirSync(out, { recursive: true })
 
 /** Small deterministic random numbers, so every run produces the same files. */
@@ -105,8 +106,8 @@ const rows4 = [
 ]
 
 const files = [
-  ['long-50x10k.json', makeDoc(10_000, rows50, 7)],
-  ['long-4x100k.json', makeDoc(100_000, rows4, 11)],
+  [small ? 'small-50x512.json' : 'long-50x10k.json', makeDoc(small ? 512 : 10_000, rows50, 7)],
+  [small ? 'small-4x512.json' : 'long-4x100k.json', makeDoc(small ? 512 : 100_000, rows4, 11)],
 ]
 for (const [name, doc] of files) {
   writeFileSync(join(out, name), JSON.stringify({ waveformer: { version: 3, doc } }))
