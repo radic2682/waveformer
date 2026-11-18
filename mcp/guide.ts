@@ -20,6 +20,8 @@ One character per time unit (a full cycle by default; pass unit "half" for half 
 Examples
 - \`"0011100"\` on a bit row: low 2 cycles, high 3, low 2.
 - \`"x==.=x"\` with \`values ["A5","3C","7F"]\` on a bus: unknown for 1 cycle, A5 for 1 cycle, 3C for 2 cycles ("=" opens a value, "." extends it), 7F for 1 cycle, then unknown.
+- \`"==="\` with \`values ["0","0","0"]\` on a bus: three separate boxes that all read 0, with a transition between them (as in WaveDrom). Every "=" starts its own box, even when its value equals the one before; a "." continues the box before it. So a counter or prescaler that repeats a value needs no tricks (no alternating spaces): write one "=" per box.
+- split_segment cuts one bus or text box in two at a cycle (the new box keeps the value); merge_segments joins neighbouring boxes with the same value back into one. describe_diagram prints "=" at every box start, so what you read is what is drawn.
 - \`"pppp"\` on a bit row draws a 4-cycle clock.
 - add_signal / add_bus / create_diagram: after the wave ends the last value holds to the end of the diagram. set_wave changes only the cells the string covers.
 - set_wave with from_cycle 4 and wave \`".1"\`: the "." continues the value that precedes cycle 4.

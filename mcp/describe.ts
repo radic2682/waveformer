@@ -2,7 +2,7 @@
  * Model-friendly text view of a diagram, and a diff between two versions of it.
  * The wave strings are exactly what set_wave accepts, so a model can read a row and write it back.
  */
-import { type ClockSpec, type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, clockOf, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { type ClockSpec, type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, breaksWindow, clockOf, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
 import { gapsOf } from '../src/core/gaps'
 import { defaultStyleFor, rowStyleOf } from '../src/core/rowstyle'
 import { markerDelta, markerLabel } from '../src/core/markers'
@@ -72,8 +72,9 @@ export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow, win?: Cycl
     const end = win.to === undefined ? slots.length : Math.max(offset, Math.min(slots.length, Math.ceil(win.to * perCycle)))
     slots = slots.slice(offset, end)
   }
-  const unit = transitions(slots).some((b) => b % 2 === 1) ? 'half' : 'cycle'
-  const formatted = formatWave(slots, row.kind, unit)
+  const breaks = breaksWindow(row.breaks, offset, offset + slots.length)
+  const unit = transitions(slots, breaks).some((b) => b % 2 === 1) ? 'half' : 'cycle'
+  const formatted = formatWave(slots, row.kind, unit, breaks)
   const wave = formatted.wave.length > LONG_WAVE ? compressRepeats(formatted.wave) : formatted.wave
   const values = formatted.values
   let style: RowView['style'] = null

@@ -9,6 +9,7 @@ import { addMarker, deleteMarker, markerLabel, moveMarker } from '../src/core/ma
 import { addDim, deleteDim, updateDim } from '../src/core/annotations'
 import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
 import { duplicateRows } from '../src/core/rowops'
+import { canMergeSegments, emptyFor, isSegRow, mergeSegments, segmentAt, splitSegment } from '../src/core/segments'
 import { addGap, findGap, removeGap, validGapBoundary } from '../src/core/gaps'
 import { RADIUS_MAX, applyStyleToKind, rowStyleOf, setRowStyle } from '../src/core/rowstyle'
 import {
@@ -45,6 +46,7 @@ import {
   updateDomain,
   updateRow,
   valueAt,
+  withRowValues,
 } from '../src/core/model'
 import { type Clip, clearSelection, copySelection, invertSelection, pasteClip } from '../src/core/selection'
 import { type WaveUnit, parseWave } from './dsl'
@@ -145,7 +147,7 @@ function growFor(doc: WaveDoc, domain: Domain, slots: number): WaveDoc {
 }
 
 /** Write parsed slots into a row starting at slot `start`. With `extend`, the last value holds to the end. */
-function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], extend: boolean): WaveDoc {
+function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], extend: boolean, starts: readonly number[] = []): WaveDoc {
   const found = resolveSignalRow(doc, rowId)
   const n = slotsOf(doc, found.domain)
   if (start + slots.length > n) {
@@ -163,7 +165,10 @@ function writeWave(doc: WaveDoc, rowId: string, start: number, slots: Value[], e
     const values = rowValues(r, n)
     for (let i = 0; i < clean.length; i += 1) values[start + i] = clean[i]!
     if (extend) for (let i = start + clean.length; i < n; i += 1) values[i] = clean[clean.length - 1]!
-    return { ...r, values }
+    // each "=" of the wave starts its own segment; breaks inside the written range are replaced
+    const end = extend ? n : start + clean.length
+    const breaks = [...(r.breaks ?? []).filter((b) => b <= start || b >= end), ...starts.filter((k) => k < clean.length).map((k) => start + k)]
+    return withRowValues(r, values, breaks)
   })
 }
 
@@ -270,7 +275,7 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
     const rowKind = kind === 'bus' ? 'bus' : kind === 'text' ? 'text' : 'bit'
     const parsed = parseWave(spec.wave, { kind: rowKind, values: spec.values, unit: spec.unit })
     if (parsed.repeated) next = growFor(next, domain, parsed.slots.length)
-    next = writeWave(next, rowId, 0, parsed.slots, true)
+    next = writeWave(next, rowId, 0, parsed.slots, true, parsed.starts)
   } else if (spec.values?.length) {
     throw new ToolError('values was given without a wave string. Pass wave too, e.g. wave "=.=" with values ["A5","3C"].')
   }
@@ -597,8 +602,47 @@ export const OPS: OpDef[] = [
       const prev = start > 0 ? valueAt(ref.row, start - 1) : undefined
       const parsed = parseWave(a.wave, { kind: ref.row.kind, values: a.values, unit: a.unit, prev })
       const grown = parsed.repeated ? growFor(doc, ref.domain, start + parsed.slots.length) : doc
-      const next = writeWave(grown, ref.id, start, parsed.slots, false)
+      const next = writeWave(grown, ref.id, start, parsed.slots, false, parsed.starts)
       return { doc: next, note: `Wrote ${plural(parsed.units, a.unit === 'half' ? 'half cycle' : 'cycle')} to "${ref.row.name}" from cycle ${start / 2}.` }
+    },
+  ),
+  defineOp(
+    'split_segment',
+    'Split a bus or text segment in two at a cycle: the cell at "cycle" starts a new segment that keeps the same value, drawn as its own box with a transition before it. Same as writing "=" there with set_wave. Use it to repeat one value in consecutive boxes (a counter that holds, a prescaler).',
+    { row: rowArg, cycle: cycleNum('Cycle whose cell becomes the first of the new segment (half cycles like 3.5 are allowed).') },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (!isSegRow(ref.row.kind)) throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row; only bus and text rows have segments.`)
+      const slot = cycleToBoundary(a.cycle, 'cycle')
+      const n = slotsOf(doc, ref.domain)
+      if (slot >= n) throw new ToolError(`cycle ${a.cycle} is past the end of domain "${ref.domain.name}" (${n / 2} cycles).`)
+      const seg = segmentAt(rowValues(ref.row, n), slot, emptyFor(ref.row.kind), ref.row.breaks)
+      if (!seg) throw new ToolError(`"${ref.row.name}" has no segment at cycle ${a.cycle} (the cell is empty).`)
+      if (seg.start === slot) return { doc, note: `A segment already starts at cycle ${a.cycle} on "${ref.row.name}".` }
+      return { doc: splitSegment(doc, ref.id, slot), note: `Split "${ref.row.name}" at cycle ${a.cycle}.` }
+    },
+  ),
+  defineOp(
+    'merge_segments',
+    'Merge consecutive bus or text segments that hold the same value into one box. Merges every split between from_cycle and to_cycle (default: to the end of the equal-valued stretch). Segments with different values are never merged.',
+    { row: rowArg, from_cycle: cycleNum('First cycle of the range.'), to_cycle: cycleNum('End cycle (exclusive). Omit to merge to the end of the equal-valued stretch.').optional() },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (!isSegRow(ref.row.kind)) throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row; only bus and text rows have segments.`)
+      const n = slotsOf(doc, ref.domain)
+      const s0 = cycleToBoundary(a.from_cycle, 'from_cycle')
+      if (s0 >= n) throw new ToolError(`from_cycle ${a.from_cycle} is past the end of domain "${ref.domain.name}" (${n / 2} cycles).`)
+      let s1: number
+      if (a.to_cycle === undefined) {
+        const v = valueAt(ref.row, s0)
+        s1 = s0 + 1
+        while (s1 < n && valueAt(ref.row, s1) === v) s1 += 1
+      } else {
+        s1 = cycleToBoundary(a.to_cycle, 'to_cycle')
+        if (s1 <= s0) throw new ToolError(`to_cycle (${a.to_cycle}) must be greater than from_cycle (${a.from_cycle}).`)
+      }
+      if (!canMergeSegments(ref.row, s0, s1)) return { doc, note: `Nothing to merge on "${ref.row.name}" between cycle ${s0 / 2} and ${s1 / 2}.` }
+      return { doc: mergeSegments(doc, ref.id, s0, s1), note: `Merged segments of "${ref.row.name}" between cycle ${s0 / 2} and ${s1 / 2}.` }
     },
   ),
   defineOp(

@@ -97,6 +97,7 @@ One character per time unit: a full cycle by default, or a half cycle with `unit
 
 - `add_signal`, `add_bus` and `create_diagram`: after the wave ends, the last value holds to the end of the diagram.
 - `set_wave` changes only the cells the string covers; a leading `.` continues the value before `from_cycle`.
+- Every `=` starts its own box, as in WaveDrom: `===` with values `["0","0","0"]` is three boxes that read 0, with a transition between them. A `.` continues the box before it. Use `split_segment` (cut a box in two at a cycle) and `merge_segments` (join equal neighbours) to change this afterwards. The file keeps these splits (`breaks` in the `waveformer` block) and writes `=` for each in the WaveDrom `wave`.
 - A wave longer than the diagram is an error that tells you to call `set_cycles` or `insert_cycles` first.
 - `describe_diagram` prints rows in this same syntax, so a model can read a row and write it back.
 
@@ -152,6 +153,8 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 | Tool | Arguments |
 |---|---|
 | `set_wave` | `row`, `from_cycle?`, `wave`, `values?`, `unit?` |
+| `split_segment` | `row`, `cycle` |
+| `merge_segments` | `row`, `from_cycle`, `to_cycle?` |
 | `fill_range` | `rows`, `from_cycle`, `to_cycle?`, `value` (`to_cycle` is exclusive) |
 | `invert_range` | `rows`, `from_cycle`, `to_cycle?` (bit rows) |
 | `copy_range` | `rows`, `from_cycle`, `to_cycle` (to the server clipboard; no change to the file) |

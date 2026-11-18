@@ -97,6 +97,7 @@ claude mcp add waveformer -- npx -y waveformer-mcp
 
 - `add_signal`, `add_bus`, `create_diagram`: 문자열이 끝난 뒤에는 마지막 값이 끝까지 이어집니다.
 - `set_wave`는 문자열이 덮는 칸만 바꿉니다. 맨 앞 `.`은 `from_cycle` 앞의 값을 이어 갑니다.
+- `=` 하나가 상자 하나입니다(WaveDrom과 같음). `===`에 값 `["0","0","0"]`을 주면 0이 적힌 상자 셋이 전이를 사이에 두고 나뉩니다. `.`은 앞 상자를 이어 갑니다. 나중에 `split_segment`(한 상자를 사이클에서 둘로 나눔)와 `merge_segments`(값이 같은 이웃 상자를 합침)로 바꿀 수 있습니다. 파일에는 `waveformer` 블록의 `breaks`로 저장되고, WaveDrom `wave`에는 나눈 자리마다 `=`가 적힙니다.
 - 문자열이 다이어그램보다 길면 오류가 나고, 먼저 `set_cycles`나 `insert_cycles`를 부르라고 알려 줍니다.
 - `describe_diagram`은 행을 같은 문법으로 보여 주므로 읽은 행을 그대로 다시 쓸 수 있습니다.
 
@@ -152,6 +153,8 @@ Changes:
 | 도구 | 인자 |
 |---|---|
 | `set_wave` | `row`, `from_cycle?`, `wave`, `values?`, `unit?` |
+| `split_segment` | `row`, `cycle` |
+| `merge_segments` | `row`, `from_cycle`, `to_cycle?` |
 | `fill_range` | `rows`, `from_cycle`, `to_cycle?`, `value` (`to_cycle`은 포함하지 않음) |
 | `invert_range` | `rows`, `from_cycle`, `to_cycle?` (bit 행) |
 | `copy_range` | `rows`, `from_cycle`, `to_cycle` (서버 클립보드에 담음, 파일은 그대로) |

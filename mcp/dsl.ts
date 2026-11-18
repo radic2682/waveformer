@@ -9,6 +9,9 @@
  *   p n       one clock pulse in a cycle (high then low / low then high); cycle unit only
  *   space _   ignored, use them to group characters
  *
+ * Each "=" starts its own segment, as in WaveDrom: "===" with values ["0","0","0"] is three boxes, not one.
+ * A "." continues the segment before it. Equal values side by side stay separate only when each has its own "=".
+ *
  * Repeats keep long waves short: "p*4156" is 4156 pulses, "0*100" a hundred low cycles, "(01)*8" eight times "01",
  * "(=..)*3" three times "=..". After a "=" repeat the values list may hold one value per "=" as written
  * (every repetition shows the same value) or one per "=" after expanding (each repetition takes the next).
@@ -23,6 +26,8 @@ export type WaveUnit = 'cycle' | 'half'
 export interface ParsedWave {
   /** half-cycle slot values */
   slots: Value[]
+  /** slot indices (into slots) where a "=" starts a segment */
+  starts: number[]
   /** number of DSL units (characters) */
   units: number
   /** true when the string used the repeat syntax (*N or groups) */
@@ -56,6 +61,7 @@ export function parseWave(source: string, opts: ParseOptions): ParsedWave {
   let dataIndex = 0
   let last: Value[] | null = opts.prev !== undefined ? new Array<Value>(per).fill(opts.prev) : null
   const slots: Value[] = []
+  const starts: number[] = []
   let units = 0
   let pos = 0
   for (const ch of wave) {
@@ -78,6 +84,7 @@ export function parseWave(source: string, opts: ParseOptions): ParsedWave {
       }
       dataIndex += 1
       cell = new Array<Value>(per).fill(v)
+      starts.push(slots.length)
     } else if (lower === 'x' || lower === 'z') {
       cell = new Array<Value>(per).fill(opts.kind === 'text' ? '' : lower)
     } else if (ch === '0' || ch === '1') {
@@ -104,12 +111,16 @@ export function parseWave(source: string, opts: ParseOptions): ParsedWave {
       `values has ${data.length} entries but the wave uses only ${dataIndex} "=". Remove the extra values or add more "=" characters.`,
     )
   }
-  return { slots, units, repeated: rep.repeated }
+  return { slots, starts, units, repeated: rep.repeated }
 }
 
-/** Inverse of parseWave: render slot values as a wave string (bus runs become "=" and "."). */
-export function formatWave(slots: readonly Value[], kind: RowKind, unit: WaveUnit): { wave: string; values: string[] } {
+/**
+ * Inverse of parseWave: render slot values as a wave string (bus runs become "=" and ".").
+ * breaks are slot indices where a segment starts although the value equals the previous slot's; they print as "=".
+ */
+export function formatWave(slots: readonly Value[], kind: RowKind, unit: WaveUnit, breaks?: readonly number[]): { wave: string; values: string[] } {
   const step = unit === 'cycle' ? 2 : 1
+  const br = new Set(breaks ?? [])
   const chars: string[] = []
   const values: string[] = []
   let prev: Value | null = null
@@ -117,7 +128,7 @@ export function formatWave(slots: readonly Value[], kind: RowKind, unit: WaveUni
     const v = slots[i]!
     if (kind === 'bit' || kind === 'clock') {
       chars.push(v === '0' || v === '1' || v === 'z' ? v : 'x')
-    } else if (prev !== null && v === prev) {
+    } else if (prev !== null && v === prev && !br.has(i)) {
       chars.push('.')
     } else if (kind === 'text' && v === '') {
       chars.push('z')
