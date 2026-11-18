@@ -31,6 +31,8 @@ import {
   FolderOpen,
   Folders,
   FrameCorners,
+  ArrowsInLineHorizontal,
+  SplitHorizontal,
   LinkBreak,
   LinkSimple,
   ListNumbers,
@@ -121,6 +123,10 @@ export interface CellMenuCtx {
   hasBus: boolean
   /** 표지를 더 놓을 수 있는지 */
   canAddMarker: boolean
+  /** 누른 칸에서 구간을 둘로 나눌 수 있는지(bus·text 행의 구간 한가운데) */
+  canSplit?: boolean
+  /** 이 자리의 같은 값 구간들을 합칠 수 있는지 */
+  canMerge?: boolean
   cycles: CycleMenuCtx
   /** 구조 묶음(표지, 사이클, 물결표) 뒤에 끼울 항목 */
   extra?: readonly MenuEntry[]
@@ -131,6 +137,8 @@ export interface CellMenuCtx {
     cut: () => void
     paste: () => void
     clear: () => void
+    split?: () => void
+    merge?: () => void
     fill: (v: Value) => void
     invert: () => void
     increment: () => void
@@ -184,6 +192,14 @@ export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
             { key: 'clear', icon: Eraser, label: t('edit.clear'), onSelect: () => a.set('') },
           ]
 
+  const segments: MenuGroup =
+    c.kind === 'bit'
+      ? null
+      : [
+          c.canSplit && { key: 'segment-split', icon: SplitHorizontal, label: t('seg.split'), onSelect: () => a.split?.() },
+          c.canMerge && { key: 'segment-merge', icon: ArrowsInLineHorizontal, label: t('seg.merge'), onSelect: () => a.merge?.() },
+        ]
+
   const clip: MenuGroup = sel
     ? [
         { key: 'copy', icon: Copy, label: t('edit.copy'), shortcut: 'Ctrl+C', onSelect: a.copy },
@@ -204,7 +220,7 @@ export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
     !sel && cycleDeleteItem(c.cycles),
     { key: 'row-delete', icon: Trash, label: t('rowMenu.delete'), danger: true, onSelect: a.deleteRow },
   ]
-  return joinMenu(value, clip, pick, structure, danger)
+  return joinMenu(value, segments, clip, pick, structure, danger)
 }
 
 /* ── 눈금(머리줄) ── */

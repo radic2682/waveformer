@@ -66,6 +66,7 @@ Right-click menus follow docs/design/context-menus.md. One name per action every
 | rename | 이름 바꾸기 | Rename | same words for domain, group, region |
 | change a setting | `{thing} 바꾸기` | Change {thing} | 주기 바꾸기, 색 바꾸기…, 레이블 바꾸기… |
 | convert | `{kind}로 바꾸기` | Make {kind} / Convert to {kind} | 신호로 바꾸기, 직선으로 바꾸기. A toggle shows only the other state |
+| split / merge segments | 구간 나누기 / 구간 합치기 | Split segment / Merge segments | bus and text rows; split at the clicked cell, merge equal-valued neighbours |
 | add | `{object} 추가` | Add {object} | 신호 추가, 버스 추가, 도메인 추가, 표지 추가, 구간 추가 |
 | fill values | 채우기 | Fill | inline row: High, Low, X, Z |
 | select | `{object} 선택` | Select {object} | 행 선택, 사이클 선택 |

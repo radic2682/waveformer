@@ -2,6 +2,7 @@ import { DotsThree, Minus, Plus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
+import { canMergeSegments, mergeSegments, setSegmentValue } from '../../core/segments'
 import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
 import { deleteDim, updateDim } from '../../core/annotations'
 import { groupRows, ungroup } from '../../core/groups'
@@ -308,7 +309,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, {
       let next = d
       for (const it of items) {
         const row = rowOf(it.rowId)
-        next = setRange(next, it.rowId, it.start, it.end, mode === 'bus' ? normalizeForRow(text.trim() || 'x', row) : text.trim())
+        next = setSegmentValue(next, it.rowId, it.start, it.end, mode === 'bus' ? normalizeForRow(text.trim() || 'x', row) : text.trim())
       }
       return next
     })
@@ -321,6 +322,16 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, {
   const setStyle = (patch: Partial<RowStyle>) => apply((d) => rows.reduce((acc, r) => setRowStyle(acc, r.id, patch), d))
   const first = items[0]!
   const wavy = wavyButton(t, apply, commands, () => apply((d) => gapAtCells(d, domain, rows, first.start, first.end)))
+  // 구간 나누기는 커서 칸에서, 합치기는 고른 구간들(행마다 처음~끝)에서 구간 나눔을 없앤다
+  const ranges = rows.map((r) => {
+    const mine = items.filter((it) => it.rowId === r.id)
+    return { id: r.id, row: r, a: Math.min(...mine.map((it) => it.start)), b: Math.max(...mine.map((it) => it.end)) }
+  })
+  const canMerge = ranges.some((x) => canMergeSegments(x.row, x.a, x.b))
+  const splitMerge: Item[] = [
+    { key: 'split', node: <Btn disabled={!commands?.splitSegment} title={t('fb.splitTip')} onClick={() => commands?.splitSegment?.()}>{t('fb.split')}</Btn> },
+    { key: 'merge', node: <Btn disabled={!canMerge} title={t('fb.mergeTip')} onClick={() => apply((d) => ranges.reduce((acc, x) => mergeSegments(acc, x.id, x.a, x.b), d))}>{t('fb.merge')}</Btn> },
+  ]
 
   const valueItem: Item = {
     key: 'value',
@@ -355,11 +366,12 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, {
       </>
     ),
   }
-  if (mode === 'text') return [valueItem, shapeItem, alignItem, { key: 'wavy', node: wavy }]
+  if (mode === 'text') return [valueItem, ...splitMerge, shapeItem, alignItem, { key: 'wavy', node: wavy }]
 
   const radix = common(rows, (r) => r.radix ?? null)
   return [
     valueItem,
+    ...splitMerge,
     {
       key: 'radix',
       node: (

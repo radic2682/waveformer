@@ -64,7 +64,7 @@ import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCol
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick, setExportView } from './export/selectionBridge'
 import { type Clip, type PasteMode, type Selection, autoIncrement, clampSelection, clearSelection, copyRows, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip, pasteRows, setSelectionValue } from '../core/selection'
-import { type DropMode, type SegRef, createSegment, emptyFor, isSegRow, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentExists } from '../core/segments'
+import { type DropMode, type SegRef, canMergeSegments, createSegment, mergeSegments, splitSegment, emptyFor, isSegRow, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentExists, setSegmentValue } from '../core/segments'
 import { type Format, type FormatTarget, type FormatPatch, applyFormat, applyRowStyle, copyFormat } from '../core/painter'
 import { setRowBits } from '../core/rowbits'
 import { type EditorCommands, type EditorTool, type SegmentSelection, deriveSelectionInfo, sameSelectionInfo, type SelectionInfo } from './edit/selectionInfo'
@@ -443,7 +443,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const band = bandOf(layout, it.domain.id)
     if (!band) return null
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
-    const seg = segmentAt(rowValues(it.row, band.slots), slot, emptyFor(it.row.kind))
+    const seg = segmentAt(rowValues(it.row, band.slots), slot, emptyFor(it.row.kind), it.row.breaks)
     if (!seg) return null
     const x0 = seg.start * band.slotW
     const x1 = seg.end * band.slotW
@@ -902,8 +902,29 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       }
     }
     const at = { domainId, row: it.index, slot: cell.start }
-    const set = (v: Value) => apply((d) => setRange(d, cell.rowId, cell.start, cell.end, v))
+    const set = (v: Value) => apply((d) => setSegmentValue(d, cell.rowId, cell.start, cell.end, v))
     const markerT = cell.start * (band.domain.period / 2)
+    // 구간 나누기: 누른 칸(편집 단위로 맞춘)이 구간의 처음이 아니면 거기서 나눈다. 합치기: 고른 구간들, 아니면 같은 값이 이어진 곳 전체.
+    const splitSlot = Math.floor(slotAt / (grain === 'full' ? 2 : 1)) * (grain === 'full' ? 2 : 1)
+    const segRow = isSegRow(it.row.kind) ? it.row : null
+    const rowCells = segRow ? rowValues(segRow, band.slots) : []
+    const hitSeg = segRow ? segmentAt(rowCells, splitSlot, emptyFor(segRow.kind), segRow.breaks) : null
+    const canSplit = !!hitSeg && hitSeg.start !== splitSlot
+    let mergeRange: [number, number] | null = null
+    if (segRow && hitSeg) {
+      const picked = segSel?.items.filter((i) => i.rowId === it.id) ?? []
+      // 고른 칸 범위가 이 구간보다 넓으면 그 범위를, 아니면 같은 값이 이어진 곳 전체를 합친다
+      if (target && target.r0 <= it.index && target.r1 >= it.index && (target.s0 < hitSeg.start || target.s1 > hitSeg.end)) mergeRange = [target.s0, target.s1]
+      else if (picked.length > 1 && picked.some((i) => i.start <= splitSlot && splitSlot < i.end)) mergeRange = [Math.min(...picked.map((i) => i.start)), Math.max(...picked.map((i) => i.end))]
+      else {
+        let lo = hitSeg.start
+        let hi = hitSeg.end
+        while (lo > 0 && rowCells[lo - 1] === hitSeg.value) lo -= 1
+        while (hi < rowCells.length && rowCells[hi] === hitSeg.value) hi += 1
+        mergeRange = [lo, hi]
+      }
+    }
+    const canMerge = !!segRow && !!mergeRange && canMergeSegments(segRow, mergeRange[0], mergeRange[1])
     showMenu(
       e.clientX,
       e.clientY,
@@ -915,8 +936,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         canPaste: !!clip,
         hasBus: !!target && hasBusRow(doc, target),
         canAddMarker: doc.markers.length < MAX_MARKERS,
+        canSplit,
+        canMerge,
         cycles: cyc,
         act: {
+          split: () => apply((d) => splitSegment(d, it.id, splitSlot)),
+          merge: () => mergeRange && apply((d) => mergeSegments(d, it.id, mergeRange![0], mergeRange![1])),
           set,
           enterValue: () => setBusEdit(cell),
           copy: () => doCopy(target),
@@ -1063,7 +1088,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (segSel) {
       const items = segSel.items
-      apply((d) => items.reduce((acc, i) => setRange(acc, i.rowId, i.start, i.end, emptyFor(findRow(acc, i.rowId)?.row.kind ?? 'bus')), d))
+      apply((d) => items.reduce((acc, i) => setSegmentValue(acc, i.rowId, i.start, i.end, emptyFor(findRow(acc, i.rowId)?.row.kind ?? 'bus')), d))
       setSegSel(null)
     }
   }
@@ -1117,8 +1142,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         items.reduce((acc, i) => {
           const kind = findRow(acc, i.rowId)?.row.kind
           // 글자 행에는 0/1 을 쓰지 않는다. X 와 Z 는 칸을 비운다.
-          if (kind === 'text') return v === 'x' || v === 'z' ? setRange(acc, i.rowId, i.start, i.end, '') : acc
-          return setRange(acc, i.rowId, i.start, i.end, v)
+          if (kind === 'text') return v === 'x' || v === 'z' ? setSegmentValue(acc, i.rowId, i.start, i.end, '') : acc
+          return setSegmentValue(acc, i.rowId, i.start, i.end, v)
         }, d),
       )
     }
@@ -1216,7 +1241,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     let slot = Math.floor(cur.slot / unit) * unit
     if (dx) {
       if (jump) {
-        const b = nextBoundary(rowValues(target.row, band.slots), slot, dx > 0 ? 1 : -1)
+        const b = nextBoundary(rowValues(target.row, band.slots), slot, dx > 0 ? 1 : -1, target.row.breaks)
         if (b !== null) slot = Math.floor(b / unit) * unit
       } else slot += dx * unit
     }
@@ -1232,7 +1257,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     anchorRef.current = next
     if (isSegRow(target.row.kind)) {
-      const seg = segmentAt(rowValues(target.row, band.slots), slot, emptyFor(target.row.kind))
+      const seg = segmentAt(rowValues(target.row, band.slots), slot, emptyFor(target.row.kind), target.row.breaks)
       if (seg) {
         changeSel(null)
         setSegSel({ domainId: it.domain.id, items: [{ rowId: target.id, start: seg.start, end: seg.end }] })
@@ -1255,7 +1280,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const row = domain?.rows[at.row]
     const band = bandOf(layout, at.domainId)
     if (!row || !isSegRow(row.kind) || !band) return
-    const seg = segmentAt(rowValues(row, band.slots), at.slot, emptyFor(row.kind))
+    const seg = segmentAt(rowValues(row, band.slots), at.slot, emptyFor(row.kind), row.breaks)
     if (seg) setBusEdit({ rowId: row.id, domainId: at.domainId, start: seg.start, end: seg.end })
     else setBusEdit(cellAt(row.id, at.domainId, at.slot * band.slotW))
   }
@@ -1272,7 +1297,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       apply((d) =>
         g.items.reduce((acc, i) => {
           const row = findRow(acc, i.rowId)?.row
-          return row ? setRange(acc, i.rowId, i.start, i.end, normalizeForRow(normalizeCellInput(row, v), row)) : acc
+          return row ? setSegmentValue(acc, i.rowId, i.start, i.end, normalizeForRow(normalizeCellInput(row, v), row)) : acc
         }, d),
       )
       return
@@ -1322,8 +1347,28 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const ids = whole ? [null] : rowIds
     apply((d) => ids.reduce<WaveDoc>((acc, r) => addGap(acc, domainId, b, r), d))
   }
+  /** 서식 막대의 구간 나누기: 커서가 있는 칸(없으면 고른 구간·범위의 처음)에서 나눈다. */
+  function splitAtCursor() {
+    let rowId: string | undefined
+    let slot: number | undefined
+    if (cursor && findRow(doc, cursor.rowId) && isSegRow(findRow(doc, cursor.rowId)!.row.kind)) {
+      rowId = cursor.rowId
+      slot = cursor.slot
+    } else if (segSel?.items[0]) {
+      rowId = segSel.items[0].rowId
+      slot = segSel.items[0].start
+    } else if (sel) {
+      rowId = doc.domains.find((d) => d.id === sel.domainId)?.rows[sel.r0]?.id
+      slot = sel.s0
+    }
+    if (rowId === undefined || slot === undefined) return
+    const id = rowId
+    const at = slot
+    apply((d) => splitSegment(d, id, at))
+  }
   if (commandsRef) {
     commandsRef.current = {
+      splitSegment: splitAtCursor,
       insertGapAtSelection,
       openPattern: (at) => sel && setPattern({ sel, x: at.x, y: at.y }),
       editValue: startEditValue,
@@ -2263,7 +2308,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             onCommit={(text, advance) => {
               const cell = busEdit
               const value = normalizeForRow(normalizeCellInput(busEditRow.row, text), busEditRow.row)
-              apply((d) => setRange(d, cell.rowId, cell.start, cell.end, value))
+              apply((d) => setSegmentValue(d, cell.rowId, cell.start, cell.end, value))
               if (value !== 'x') {
                 setSel(null)
                 setSegSel({ domainId: cell.domainId, items: [{ rowId: cell.rowId, start: cell.start, end: cell.end }] })

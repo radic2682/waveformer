@@ -27,6 +27,8 @@ export interface SegmentSelection {
 export interface EditorCommands {
   /** Insert a time gap at the selected cells (needs gap marks in the document model). */
   insertGapAtSelection(): void
+  /** Split the segment at the cursor cell (bus and text rows): the cell becomes the start of a new segment. */
+  splitSegment?(): void
   /** Open the value editor for the selected segment, or the first selected bus cell. */
   editValue(): void
   /** Start renaming a row (default: the picked row, else the row of the cursor or selection). */

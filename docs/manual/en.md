@@ -51,6 +51,9 @@ Click the `1bit` badge at the right of a row and choose Bus. Then click or drag 
 Enter or Tab moves to the next cell, Esc cancels. With the select tool, double-clicking a cell also opens the value field.
 Leaving it empty gives Z, and `x` gives X.
 
+Neighbouring segments with the same value are not merged. Typing the same value into the next segment keeps it as its own box, with a transition drawn between the two.
+`Split segment` (right-click menu, format bar) cuts a segment in two at the cursor cell, and `Merge segments` joins segments with the same value into one.
+
 The same popover has a `Display` row: `Original`, `hex`, `dec` or `bin`. Choosing one rewrites the values in that radix.
 Values are padded to the width in bits. A `0x` or `0b` prefix is always read in that radix, whatever the row uses.
 The popover also sets the width in bits (2 to 1024).
