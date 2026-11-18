@@ -1,6 +1,6 @@
 [package]
 name = "waveformer"
-version = "0.3.0"
+version = "0.3.1"
 description = "Draw digital timing diagrams by mouse and save them as WaveDrom-compatible WaveJSON"
 license = "MIT"
 repository = "https://github.com/radic2682/waveformer"
