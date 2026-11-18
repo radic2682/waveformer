@@ -2,7 +2,7 @@
  * bus 값의 진법 처리. 값은 글자로 저장하고, 진법이 정해진 행은 그 진법으로 읽고 쓴다.
  * 접두어(0x, 0b)가 있으면 행 진법과 상관없이 그 진법으로 읽는다.
  */
-import { type Radix, type SignalRow, type Value, type WaveDoc, mapRow } from './model'
+import { type Radix, type SignalRow, type Value, type WaveDoc, mapRow, withRowValues } from './model'
 
 
 export const RADIX_SHORT: Record<Radix, string> = { hex: 'hex', dec: 'dec', bin: 'bin' }
@@ -60,7 +60,7 @@ export function setBusRadix(doc: WaveDoc, rowId: string, radix: Radix | null): W
     const next: SignalRow = { ...row }
     if (radix) next.radix = radix
     else delete next.radix
-    if (radix) next.values = row.values.map((v) => convert(v, old, radix, row.width))
+    if (radix) return withRowValues(next, row.values.map((v) => convert(v, old, radix, row.width)))
     return next
   })
 }

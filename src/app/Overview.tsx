@@ -94,13 +94,13 @@ export function Overview({ doc, api, nameW }: { doc: WaveDoc; api: ViewControl; 
     ctx.clearRect(0, 0, W, H)
     const ink = cssColor(host, '--accent', '#1f7ae0')
     const markerColor = cssColor(host, '--marker', '#7a5cd6')
-    const rows: { values: readonly string[]; slots: number }[] = []
+    const rows: { values: readonly string[]; breaks?: readonly number[]; slots: number }[] = []
     const rowIndex = new Map<string, number>()
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
       for (const r of d.rows) {
         rowIndex.set(r.id, rows.length)
-        rows.push({ values: r.kind === 'clock' ? derivedClock(r, slots) : r.values, slots })
+        rows.push({ values: r.kind === 'clock' ? derivedClock(r, slots) : r.values, breaks: r.breaks, slots })
       }
     }
     const padY = Math.round(3 * dpr)
@@ -108,7 +108,7 @@ export function Overview({ doc, api, nameW }: { doc: WaveDoc; api: ViewControl; 
     const rowPx = Math.max(1, Math.min(usable / Math.max(1, rows.length), 6 * dpr))
     const y0 = padY + (usable - rowPx * rows.length) / 2
     rows.forEach((row, i) => {
-      const bins = activityBins(row.values, row.slots, W)
+      const bins = activityBins(row.values, row.slots, W, row.breaks)
       const y = Math.round(y0 + i * rowPx)
       const h = Math.max(1, Math.round(rowPx - (rowPx > 3 * dpr ? dpr : 0)))
       let x = 0

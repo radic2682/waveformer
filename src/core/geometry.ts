@@ -253,10 +253,10 @@ export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): 
     } else {
       const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
       if (range) {
-        const tl = transitionList(it.row.values, band.slots)
+        const tl = transitionList(it.row.values, band.slots, it.row.breaks)
         for (let i = lowerBound(tl, Math.max(1, lo)); i < tl.length && tl[i]! < hi; i += 1) out.push({ rowId: it.id, b: tl[i]!, x: tl[i]! * band.slotW + off, y: cy })
       } else {
-        for (const b of transitions(rowValues(it.row, band.slots))) out.push({ rowId: it.id, b, x: b * band.slotW + off, y: cy })
+        for (const b of transitions(rowValues(it.row, band.slots), it.row.breaks)) out.push({ rowId: it.id, b, x: b * band.slotW + off, y: cy })
       }
     }
   }
@@ -306,11 +306,13 @@ export interface Segment {
   value: Value
 }
 
-export function segments(values: readonly Value[]): Segment[] {
+/** 같은 값이 이어진 칸 덩어리. breaks 에 든 칸에서는 값이 같아도 새 덩어리가 시작된다. */
+export function segments(values: readonly Value[], breaks?: readonly number[]): Segment[] {
   const out: Segment[] = []
+  const br = breaks && breaks.length ? new Set(breaks) : null
   for (let i = 0; i < values.length; i += 1) {
     const last = out[out.length - 1]
-    if (last && last.value === values[i]) last.end = i + 1
+    if (last && last.value === values[i] && !(br && br.has(i))) last.end = i + 1
     else out.push({ start: i, end: i + 1, value: values[i]! })
   }
   return out
@@ -417,6 +419,8 @@ export interface BusOpts {
   style?: RowStyle
   /** text 행: 값이 글자 그대로이고 빈 값은 상자를 그리지 않는다 */
   text?: boolean
+  /** 값이 같아도 새 구간이 시작되는 칸 번호(values 안 번호) */
+  breaks?: readonly number[]
 }
 
 function roundedBox(L: number, R: number, top: number, bottom: number, radius: number): string {
@@ -441,7 +445,7 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
   const gap = hex ? 0 : st.shape === 'round' ? 1.5 : 1
   const off = dataOffset(slotW, 'bus', style)
   const n = values.length
-  const segs = segments(values)
+  const segs = segments(values, opts.breaks)
   const isEmpty = (v: Value) => text && v === ''
   // 이웃이 상자를 가졌는가. 육각형은 Z 도 이웃으로 친다(가운데 선이 뾰족한 끝에 닿는다). 상자 모양은 상자끼리만 틈을 둔다.
   const boxed = (v: Value | undefined) => v !== undefined && !isEmpty(v) && (hex || text || v !== 'z')

@@ -17,9 +17,11 @@ import {
   clockRowId,
   mapDomain,
   rowValues,
+  shiftBreaks,
   shiftClockGates,
   slotCount,
   valueAt,
+  withRowValues,
 } from './model'
 
 function shiftArrows<T extends { from: Anchor; to: Anchor }>(arrows: T[], rowIds: Set<string>, at: number, by: number, dead?: [number, number]): T[] {
@@ -64,7 +66,7 @@ export function insertCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
       const at = Math.min(s, values.length)
       const hold = valueAt(row, Math.max(0, at - 1))
       values.splice(at, 0, hold, hold)
-      return { ...row, values }
+      return withRowValues(row, values, shiftBreaks(row.breaks, at, 2))
     }),
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])
@@ -97,7 +99,7 @@ export function deleteCycle(doc: WaveDoc, domainId: string, cycle: number): Wave
       if (row.kind === 'clock') return { ...row, clock: shiftClockGates(clockOf(row), cycle, -1) }
       const values = rowValues(row, Math.max(n, row.values.length))
       values.splice(s, 2)
-      return { ...row, values }
+      return withRowValues(row, values, shiftBreaks(row.breaks, s, -2))
     }),
   }))
   const ids = new Set([clockRowId(domainId), ...domain.rows.map((r) => r.id)])

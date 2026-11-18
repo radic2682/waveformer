@@ -18,17 +18,22 @@ function valueOrLast(values: readonly Value[], i: number): Value {
 
 /* ── indexes ───────────────────────────────────────────────────────── */
 
-const transCache = new WeakMap<readonly Value[], { n: number; trans: Int32Array }>()
+const transCache = new WeakMap<readonly Value[], { n: number; breaks: readonly number[] | undefined; trans: Int32Array }>()
 
-/** Boundaries b (1 ≤ b < n) where the value changes, ascending. Slots past the end repeat the last value. */
-export function transitionList(values: readonly Value[], n: number): Int32Array {
+/**
+ * Boundaries b (1 ≤ b < n) where the value changes, ascending. Slots past the end repeat the last value.
+ * A bus or text row can also hold explicit segment starts (breaks): a break counts as a transition even
+ * when the value does not change.
+ */
+export function transitionList(values: readonly Value[], n: number, breaks?: readonly number[]): Int32Array {
   const hit = transCache.get(values)
-  if (hit && hit.n === n) return hit.trans
+  if (hit && hit.n === n && hit.breaks === breaks) return hit.trans
   const out: number[] = []
   const m = Math.min(n, values.length)
-  for (let b = 1; b < m; b += 1) if (values[b] !== values[b - 1]) out.push(b)
+  const br = breaks && breaks.length ? new Set(breaks) : null
+  for (let b = 1; b < m; b += 1) if (values[b] !== values[b - 1] || (br !== null && br.has(b))) out.push(b)
   const trans = Int32Array.from(out)
-  transCache.set(values, { n, trans })
+  transCache.set(values, { n, breaks, trans })
   return trans
 }
 
@@ -187,8 +192,8 @@ export function bitSummary(values: readonly Value[], a: SummaryArgs): Summary {
  * Bus summary: a bar (top and bottom line) over every stretch of time, vertical ticks where the value changes,
  * a filled band where it changes more than once inside one cell, hatch for X, a middle line for Z.
  */
-export function busSummary(values: readonly Value[], a: SummaryArgs): Summary {
-  const trans = transitionList(values, a.n)
+export function busSummary(values: readonly Value[], a: SummaryArgs, breaks?: readonly number[]): Summary {
+  const trans = transitionList(values, a.n, breaks)
   const { k0, k1 } = summaryOrigin(a)
   const mid = (a.top + a.bottom) / 2
   const lines: string[] = []
@@ -280,8 +285,8 @@ export function clockHighsRange(slotA: number, slotB: number, slotW: number, top
  * How busy a row is over each of `bins` equal parts of its slots: the number of value changes in each part,
  * as 0 (none), 1 (a few) or 2 (many). Used by the overview strip.
  */
-export function activityBins(values: readonly Value[], n: number, bins: number): Uint8Array {
-  const trans = transitionList(values, n)
+export function activityBins(values: readonly Value[], n: number, bins: number, breaks?: readonly number[]): Uint8Array {
+  const trans = transitionList(values, n, breaks)
   const out = new Uint8Array(bins)
   if (n <= 0 || bins <= 0) return out
   const per = n / bins

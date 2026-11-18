@@ -5,7 +5,7 @@
  */
 import JSON5 from 'json5'
 import { t } from '../i18n'
-import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, packDoc, trimDoc } from './model'
+import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, normalizeBreaks, packDoc, trimDoc } from './model'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from './wavedrom'
 
 /** 소스 창에 보여 줄 글자. showExt 가 false 면 waveformer 블록을 뺀다. */
@@ -128,6 +128,10 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
       if (kind === 'bus' && o.radix) next.radix = o.radix
       else delete next.radix
       if (kind === 'bit') delete next.style
+      // 구간 나눔도 소스(= 글자)가 기준이다. 옛 행의 나눔은 가져오지 않는다.
+      const breaks = kind === 'bus' || kind === 'text' ? normalizeBreaks(values, r.breaks)?.filter((b) => values[b] !== '') : undefined
+      if (breaks?.length) next.breaks = breaks
+      else delete next.breaks
       return next
     })
     const merged: Domain = { ...(old ?? {}), ...d, id: domainId, rows }

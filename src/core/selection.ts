@@ -15,6 +15,8 @@ import {
   mapDomain,
   newId,
   rowValues,
+  shiftBreaks,
+  withRowValues,
   slotCount,
 } from './model'
 
@@ -29,7 +31,7 @@ export interface Selection {
 export interface Clip {
   /** 칸 수 */
   width: number
-  rows: { kind: RowKind; values: Value[] }[]
+  rows: { kind: RowKind; values: Value[]; /** 값이 같아도 구간이 나뉜 칸(클립 안 번호) */ breaks?: number[] }[]
   /** 행 통째로 복사한 클립이면 그 행들(이름, 색, 폭 포함). 붙여넣기는 새 행이 된다. */
   whole?: SignalRow[]
 }
@@ -119,7 +121,8 @@ function editSelection(doc: WaveDoc, sel: Selection, fn: (row: SignalRow, from: 
       if (!out || out.every((v, k) => v === slice[k])) return row
       changed = true
       for (let k = 0; k < out.length; k += 1) all[checked.s0 + k] = out[k]!
-      return { ...row, values: all }
+      // 새로 채운 범위 안의 구간 나눔은 없어진다
+      return withRowValues(row, all, row.breaks?.filter((b) => b <= checked.s0 || b >= checked.s1))
     })
     return changed ? { ...domain, rows } : domain
   })
@@ -171,10 +174,11 @@ export function autoIncrement(doc: WaveDoc, sel: Selection, unit: number, step =
 export function copySelection(doc: WaveDoc, sel: Selection): Clip | null {
   const checked = clampSelection(doc, sel)
   if (!checked) return null
-  const rows = selectedRows(doc, checked).map((row) => ({
-    kind: row.kind,
-    values: rowValues(row, checked.s1).slice(checked.s0, checked.s1),
-  }))
+  const rows = selectedRows(doc, checked).map((row) => {
+    const values = rowValues(row, checked.s1).slice(checked.s0, checked.s1)
+    const breaks = (row.breaks ?? []).filter((b) => b > checked.s0 && b < checked.s1).map((b) => b - checked.s0)
+    return { kind: row.kind, values, ...(breaks.length ? { breaks } : {}) }
+  })
   return { width: checked.s1 - checked.s0, rows }
 }
 
@@ -221,12 +225,20 @@ export function pasteClip(
       if (i < rowIndex || i >= rowIndex + rowCount || !src || row.kind === 'clock') return row
       const values = rowValues(row, Math.max(slots, row.values.length))
       const put = src.values.slice(0, width).map((v) => asKind(v, src.kind, row.kind))
+      let breaks = row.breaks
       if (mode === 'insert') {
         const n = values.length
         values.splice(s0, 0, ...put)
         values.length = n
-      } else for (let k = 0; k < width; k += 1) values[s0 + k] = put[k]!
-      return values.length === row.values.length && values.every((v, k) => v === row.values[k]) ? row : { ...row, values }
+        breaks = shiftBreaks(breaks, s0, put.length)
+      } else {
+        for (let k = 0; k < width; k += 1) values[s0 + k] = put[k]!
+        breaks = breaks?.filter((b) => b <= s0 || b >= s0 + width)
+      }
+      // 클립의 구간 나눔은 같은 종류의 행에만 따라간다
+      if (src.breaks && src.kind === row.kind) breaks = [...(breaks ?? []), ...src.breaks.filter((b) => b < width).map((b) => b + s0)]
+      const out = withRowValues(row, values, breaks)
+      return out.values.length === row.values.length && out.values.every((v, k) => v === row.values[k]) && JSON.stringify(out.breaks) === JSON.stringify(row.breaks) ? row : out
     }),
   }))
   return { doc: next, sel: { domainId, r0: rowIndex, r1: rowIndex + rowCount - 1, s0, s1: s0 + width } }
@@ -239,7 +251,7 @@ export function copyRows(doc: WaveDoc, ids: readonly string[]): Clip | null {
   for (const d of doc.domains) for (const r of d.rows) if (want.has(r.id)) rows.push({ ...r, values: r.values.slice() })
   if (rows.length === 0) return null
   const width = Math.max(...rows.map((r) => r.values.length))
-  return { width, rows: rows.map((r) => ({ kind: r.kind, values: rowValues(r, width) })), whole: rows }
+  return { width, rows: rows.map((r) => ({ kind: r.kind, values: rowValues(r, width), ...(r.breaks?.length ? { breaks: r.breaks.slice() } : {}) })), whole: rows }
 }
 
 /**
@@ -266,7 +278,7 @@ export function pasteRows(doc: WaveDoc, domainId: string, index: number, clip: C
     ids.push(id)
     const name = used.has(r.name) ? copyName(r.name, used) : r.name
     used.add(name)
-    return { ...r, id, name, values: rowValues(r, slots), group }
+    return { ...withRowValues(r, rowValues(r, slots)), id, name, group }
   })
   const next = mapDomain(doc, domainId, (d) => {
     const rows = d.rows.slice()

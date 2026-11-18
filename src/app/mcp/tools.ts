@@ -454,7 +454,7 @@ export function coreTools(): ToolSpec[] {
         if (a.segments) {
           const items = found
             .filter((f) => f.row.kind === 'bus')
-            .flatMap((f) => segmentRuns(f.row.values, n).filter((r) => r.end > s0 && r.start < s1).map((r) => ({ rowId: f.row.id, start: r.start, end: r.end })))
+            .flatMap((f) => segmentRuns(f.row.values, n, undefined, f.row.breaks).filter((r) => r.end > s0 && r.start < s1).map((r) => ({ rowId: f.row.id, start: r.start, end: r.end })))
           if (items.length === 0) throw new ToolError('No bus segments in that range. segments: true needs bus rows with values in the cycle range.')
           ctx.host.selectSegments(domain.id, items)
           ctx.host.scrollTo({ rowId: items[0]!.rowId, slot: items[0]!.start })

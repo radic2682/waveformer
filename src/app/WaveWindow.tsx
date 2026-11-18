@@ -13,7 +13,7 @@
  */
 import { memo, useMemo } from 'react'
 import { screenRowColor } from '../core/laneColor'
-import { type SignalRow, clockOf, clockSlice, clockValues, valueAt } from '../core/model'
+import { type SignalRow, clockOf, clockSlice, breaksWindow, clockValues, valueAt } from '../core/model'
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
@@ -86,7 +86,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
         </g>
       )
     }
-    const sum = derived ? bitSummary(derived, args) : row.kind === 'bit' ? bitSummary(row.values, args) : busSummary(row.values, args)
+    const sum = derived ? bitSummary(derived, args) : row.kind === 'bit' ? bitSummary(row.values, args) : busSummary(row.values, args, row.breaks)
     return (
       <g transform={`translate(${f(originX - x0)} 0)`}>
         {sum.fill && <path d={sum.fill} fill={clockColor} fillOpacity={row.kind === 'bus' ? 0.28 : 0.5} />}
@@ -126,7 +126,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
   }
   const rs = rowStyleOf(row)
   const isText = row.kind === 'text'
-  const segs = busShape(values, slotW, top, bottom, edgeStyle, { style: rs, text: isText })
+  const segs = busShape(values, slotW, top, bottom, edgeStyle, { style: rs, text: isText, breaks: breaksWindow(row.breaks, a, b) })
   const edgeStroke = rs.border ? color : 'none'
   const tint = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? 0.2 : 0.09
   const solids: string[] = []

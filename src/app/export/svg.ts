@@ -294,7 +294,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         if (e.group.collapsed) {
           // 접힌 그룹: 안쪽 행의 전이를 눈금으로 모아 보인다
           const set = new Set<number>()
-          for (const row of d.rows.slice(e.first, e.last + 1)) for (const b of transitions(rowValues(row, band.slots))) set.add(b)
+          for (const row of d.rows.slice(e.first, e.last + 1)) for (const b of transitions(rowValues(row, band.slots), row.breaks)) set.add(b)
           const off = dataOffset(slotW, 'bit', edge)
           const ticks = [...set].sort((a, c) => a - c).map((b) => `M${f(b * slotW + off)} ${f(gcy - 6)}V${f(gcy + 6)}`)
           waves.push(`<g><path d="M0 ${f(gcy)}H${f(W)}" stroke="${pal.grid}" stroke-width="${f(hair)}" stroke-linecap="butt"/>${ticks.length ? `<path d="${ticks.join('')}" stroke="${pal.wave}" stroke-opacity="0.75"/>` : ''}</g>`)
@@ -365,7 +365,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         } else {
           const rs = rowStyleOf(row)
           const isText = row.kind === 'text'
-          const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText })
+          const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText, breaks: row.breaks })
           const data = segs.filter((s) => s.kind === 'data').map((s) => s.d).join('')
           const xs = segs.filter((s) => s.kind === 'x')
           const zs = segs.filter((s) => s.kind === 'z').map((s) => s.d).join('')

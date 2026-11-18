@@ -13,6 +13,7 @@ import {
   normalizeClock,
   rowValues,
   slotCount,
+  withRowValues,
 } from '../../core/model'
 import { repairGroups } from '../../core/groups'
 
@@ -168,7 +169,7 @@ function sliceRow(row: SignalRow, total: number, off: number, n: number): Signal
     return { ...row, clock: normalizeClock({ div: c.div, phase: c.phase - dc, gates: c.gates.map(([a, b]) => [a - dc, b - dc] as [number, number]) }) }
   }
   const all = rowValues(row, total)
-  return { ...row, values: all.slice(off, off + n) }
+  return withRowValues(row, all.slice(off, off + n), row.breaks?.filter((b) => b > off && b < off + n).map((b) => b - off))
 }
 
 /**

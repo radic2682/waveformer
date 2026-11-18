@@ -57,6 +57,11 @@ export interface SignalRow {
   color: string | null
   /** 반주기 단위 값. 짧으면 마지막 값이 이어진다고 본다. */
   values: Value[]
+  /**
+   * bus·text 행: 앞 칸과 값이 같아도 새 구간이 시작되는 칸 번호(반주기 칸, 오름차순).
+   * 값이 앞 칸과 다른 곳은 이미 구간 경계이므로 담지 않는다. normalizeBreaks 로 늘 정리해 둔다.
+   */
+  breaks?: number[]
   /** bus 행의 진법. 없으면 입력한 그대로. */
   radix?: Radix
   /** clock 행: 도메인 클럭에서 만들어 내는 값의 규칙. clock 행의 values 는 비어 있고 값은 여기서 나온다. */
@@ -367,9 +372,64 @@ export function domainOfRow(doc: WaveDoc, rowId: string): Domain | null {
 }
 
 /** 전이가 있는 경계 목록(1..n-1). 값이 바뀌는 곳만. */
-export function transitions(values: readonly Value[]): number[] {
+export function transitions(values: readonly Value[], breaks?: readonly number[]): number[] {
   const out: number[] = []
-  for (let b = 1; b < values.length; b += 1) if (values[b] !== values[b - 1]) out.push(b)
+  if (!breaks || breaks.length === 0) {
+    for (let b = 1; b < values.length; b += 1) if (values[b] !== values[b - 1]) out.push(b)
+    return out
+  }
+  const br = new Set(breaks)
+  for (let b = 1; b < values.length; b += 1) if (values[b] !== values[b - 1] || br.has(b)) out.push(b)
+  return out
+}
+
+/**
+ * 구간 나눔을 정리한다. 정수이고 1 이상이며 값 배열 안에 있고 앞 칸과 값이 같은 곳만 남기고 오름차순·중복 없이 돌려준다.
+ * 남는 것이 없으면 undefined(저장하지 않는다).
+ */
+export function normalizeBreaks(values: readonly Value[], breaks: readonly number[] | undefined): number[] | undefined {
+  if (!breaks || breaks.length === 0) return undefined
+  const out: number[] = []
+  const sorted = [...breaks].sort((a, b) => a - b)
+  for (const b of sorted) {
+    if (!Number.isInteger(b) || b < 1 || b >= values.length || values[b] !== values[b - 1] || values[b] === '') continue
+    if (out[out.length - 1] !== b) out.push(b)
+  }
+  return out.length ? out : undefined
+}
+
+/** 값과 구간 나눔을 함께 바꾼 행. 나눔은 정리되고, 없으면 breaks 항목 자체가 없다. */
+export function withRowValues(row: SignalRow, values: Value[], breaks: readonly number[] | undefined = row.breaks): SignalRow {
+  const { breaks: _old, ...rest } = row
+  const nb = row.kind === 'bus' || row.kind === 'text' ? normalizeBreaks(values, breaks) : undefined
+  return nb ? { ...rest, values, breaks: nb } : { ...rest, values }
+}
+
+/** 행의 구간 나눔을 n 칸짜리 배열 기준으로 정리해서 돌려준다(값이 다른 곳은 버린다). */
+export function breaksOf(row: SignalRow, values: readonly Value[]): number[] | undefined {
+  return row.kind === 'bus' || row.kind === 'text' ? normalizeBreaks(values, row.breaks) : undefined
+}
+
+/** [a, b) 칸 창으로 자른 나눔을 창 안 번호(a 가 0)로 옮긴다. */
+export function breaksWindow(breaks: readonly number[] | undefined, a: number, b: number): number[] | undefined {
+  if (!breaks) return undefined
+  const out: number[] = []
+  for (const k of breaks) if (k > a && k < b) out.push(k - a)
+  return out.length ? out : undefined
+}
+
+/** at 칸 앞에 count 칸을 끼운 뒤(count > 0) 또는 [at, at-count) 를 지운 뒤(count < 0) 나눔 번호를 옮긴다. */
+export function shiftBreaks(breaks: readonly number[] | undefined, at: number, count: number): number[] | undefined {
+  if (!breaks || breaks.length === 0) return undefined
+  const out: number[] = []
+  for (const b of breaks) {
+    if (count > 0) out.push(b >= at ? b + count : b)
+    else {
+      const k = -count
+      if (b > at && b < at + k) continue
+      out.push(b >= at + k ? b - k : b)
+    }
+  }
   return out
 }
 
@@ -409,10 +469,12 @@ export function setRange(doc: WaveDoc, rowId: string, start: number, end: number
     const n = Math.max(end, row.values.length)
     let same = true
     for (let i = start; i < end; i += 1) if (valueAt(row, i) !== value) same = false
-    if (same) return row
+    if (same && !row.breaks?.some((b) => b > start && b < end)) return row
     const values = rowValues(row, n)
     for (let i = Math.max(0, start); i < end; i += 1) values[i] = value
-    return { ...row, values }
+    // 값을 새로 채운 범위 안의 나눔은 없어진다
+    const breaks = row.breaks?.filter((b) => b <= start || b >= end)
+    return withRowValues(row, values, breaks)
   })
 }
 
@@ -438,14 +500,14 @@ export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc 
   return mapRow(doc, rowId, (row, domain) => {
     if (row.kind === kind) return row
     if (kind === 'clock') {
-      const { radix: _radix, style: _style, ...rest } = row
+      const { radix: _radix, style: _style, breaks: _breaks, ...rest } = row
       const spec = row.clock ?? { ...DEFAULT_CLOCK, gates: [] }
       return { ...rest, kind, width: 1, values: [], clock: spec }
     }
     if (row.kind === 'clock') {
       // 클럭 행을 신호·버스·글자로 바꾸면 지금 보이는 값을 그대로 칠해 둔 값으로 굳힌다
       const n = Math.max(2, Math.ceil(duration(doc) / (domain.period / 2) - 1e-9))
-      const { clock: _spec, ...plain } = row
+      const { clock: _spec, breaks: _brk, ...plain } = row
       const frozen: SignalRow = { ...plain, kind: 'bit', width: 1, values: clockValues(clockOf(row), n) }
       if (kind === 'bit') return frozen
       if (kind === 'text') return { ...frozen, kind, values: frozen.values.map((v) => (v === '0' ? '' : v)) }
@@ -455,23 +517,24 @@ export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc 
       // 글자 행: x/z 와 0 은 빈 칸, 그 밖의 값은 글자로 남는다. radix 는 버린다.
       const { radix: _radix, ...rest } = row
       const values = row.values.map((v) => (v === 'x' || v === 'z' || (row.kind === 'bit' && v === '0') ? '' : v))
-      return { ...rest, kind, width: 1, values }
+      return withRowValues({ ...rest, kind, width: 1 }, values)
     }
     if (row.kind === 'text') {
       // 글자 행 → bit: 글자가 있으면 High. → bus: 빈 칸은 X
       const values = row.values.map((v) => (kind === 'bit' ? (v === '' ? '0' : '1') : v === '' ? 'x' : v))
-      return { ...row, kind, width: kind === 'bit' ? 1 : 8, values }
+      return withRowValues({ ...row, kind, width: kind === 'bit' ? 1 : 8 }, values)
     }
     // 아무것도 그리지 않은 bit 행(전부 0)을 bus 로 바꾸면 "0" 값 대신 빈(X) 버스로 시작한다
     if (kind === 'bus' && row.values.every((v) => v === '0')) {
-      return { ...row, kind, width: Math.max(2, row.width === 1 ? 8 : row.width), values: row.values.map(() => 'x') }
+      const { breaks: _b, ...plain } = row
+      return { ...plain, kind, width: Math.max(2, row.width === 1 ? 8 : row.width), values: row.values.map(() => 'x') }
     }
     const values = row.values.map((v) => {
       if (v === 'x' || v === 'z') return v
       if (kind === 'bus') return v
       return /^(0+|0x0+|'?h?0+|)$/i.test(v.trim()) ? '0' : '1'
     })
-    return { ...row, kind, width: kind === 'bit' ? 1 : Math.max(2, row.width === 1 ? 8 : row.width), values }
+    return withRowValues({ ...row, kind, width: kind === 'bit' ? 1 : Math.max(2, row.width === 1 ? 8 : row.width) }, values)
   })
 }
 
@@ -633,7 +696,7 @@ export function trimDoc(doc: WaveDoc): WaveDoc {
     domains: doc.domains.map((d) => {
       const n = slotCount(doc, d)
       const gaps = d.gaps?.filter((g) => g.b >= 1 && g.b < n)
-      const out: Domain = { ...d, rows: d.rows.map((r) => (r.kind === 'clock' ? r : { ...r, values: rowValues(r, n) })) }
+      const out: Domain = { ...d, rows: d.rows.map((r) => (r.kind === 'clock' ? r : withRowValues(r, rowValues(r, n)))) }
       if (gaps && gaps.length) out.gaps = gaps
       else delete out.gaps
       return out
@@ -725,6 +788,13 @@ export function packDoc(doc: WaveDoc): WaveDoc {
   }
 }
 
+function coerceBreaks(r: Record<string, unknown>): { breaks?: number[] } {
+  if (!Array.isArray(r.breaks)) return {}
+  const values = Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : []
+  const breaks = normalizeBreaks(values, r.breaks.filter((b): b is number => typeof b === 'number'))
+  return breaks ? { breaks } : {}
+}
+
 /** 외부에서 읽은 객체가 문서 모양인지 확인하고, 빠진 값을 채운다. 아니면 null. */
 export function coerceDoc(raw: unknown): WaveDoc | null {
   if (!raw || typeof raw !== 'object') return null
@@ -747,6 +817,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         width: kind === 'text' ? 1 : typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
         values: kind === 'clock' ? [] : Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        ...(kind === 'bus' || kind === 'text' ? coerceBreaks(r) : {}),
         ...(kind === 'clock' ? { clock: normalizeClock(r.clock as Partial<ClockSpec> | undefined) } : {}),
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),

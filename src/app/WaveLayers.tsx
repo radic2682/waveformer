@@ -176,7 +176,7 @@ export function WaveBody({
         }
         const rs = rowStyleOf(it.row)
         const isText = it.row.kind === 'text'
-        const segs = busShape(values, band.slotW, top, bottom, layout.edgeStyle, { style: rs, text: isText })
+        const segs = busShape(values, band.slotW, top, bottom, layout.edgeStyle, { style: rs, text: isText, breaks: it.row.breaks })
         const edgeStroke = rs.border ? color : 'none'
         const tint = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? 0.2 : 0.09
         return (
@@ -406,13 +406,13 @@ export function GroupsBody({ layout, pal, win }: { layout: Layout; pal: Pal; win
             const bLo = Math.max(0, Math.floor((win.x0 - off) / band.slotW) - 1)
             const bHi = Math.ceil((win.x1 - off) / band.slotW) + 1
             for (const row of g.domain.rows.slice(g.first, g.last + 1)) {
-              const tl = transitionList(row.values, band.slots)
+              const tl = transitionList(row.values, band.slots, row.breaks)
               for (let i = lowerBound(tl, bLo); i < tl.length && tl[i]! <= bHi; i += 1) set.add(Math.round((tl[i]! * band.slotW + off) * 2) / 2)
             }
             for (const x of [...set].sort((a, c) => a - c)) ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
           } else {
             const bs = new Set<number>()
-            for (const row of g.domain.rows.slice(g.first, g.last + 1)) for (const b of transitions(rowValues(row, band.slots))) bs.add(b)
+            for (const row of g.domain.rows.slice(g.first, g.last + 1)) for (const b of transitions(rowValues(row, band.slots), row.breaks)) bs.add(b)
             for (const b of [...bs].sort((a, c) => a - c)) {
               const x = Math.round((b * band.slotW + off) * 100) / 100
               ticks.push(`M${x} ${cy - 6}V${cy + 6}`)

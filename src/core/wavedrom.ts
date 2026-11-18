@@ -27,6 +27,7 @@ import {
   isClockRowId,
   MAX_CYCLES,
   newId,
+  normalizeBreaks,
   packDoc,
   type RowGroup,
   rowValues,
@@ -83,7 +84,7 @@ function needsHalf(doc: WaveDoc): boolean {
     const n = slotCount(doc, d)
     for (const r of d.rows) {
       if (r.kind === 'clock' && clockWave(r, Math.ceil(n / 2))) continue
-      if (transitions(rowValues(r, n)).some((b) => b % 2 === 1)) return true
+      if (transitions(rowValues(r, n), r.breaks).some((b) => b % 2 === 1)) return true
     }
   }
   for (const a of doc.arrows) {
@@ -184,8 +185,11 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
         const chars: string[] = []
         const data: string[] = []
         const isText = r.kind === 'text'
+        // 값이 같아도 새 구간이 시작되는 글자: WaveDrom 에서는 '=' 하나가 상자 하나다
+        const split = new Set<number>()
+        for (const b of r.breaks ?? []) if (half || b % 2 === 0) split.add(half ? b : b / 2)
         values.forEach((v, i) => {
-          if (i > 0 && v === values[i - 1]) chars.push('.')
+          if (i > 0 && v === values[i - 1] && !split.has(i)) chars.push('.')
           else if (isText ? v === '' : v === 'x' || v === 'z') chars.push(isText ? 'z' : v)
           else {
             chars.push('=')
@@ -329,6 +333,9 @@ function carryColors(from: WaveDoc, to: WaveDoc): void {
           r.kind = 'text'
           r.width = 1
           r.values = r.values.map((v) => (v === 'x' || v === 'z' ? '' : v))
+          const kept = normalizeBreaks(r.values, r.breaks)?.filter((b) => r.values[b] !== '')
+          if (kept?.length) r.breaks = kept
+          else delete r.breaks
         } else if (r.kind === o.kind) r.width = o.width
         if (o.style && r.kind === o.kind) r.style = o.style
       }
@@ -424,8 +431,8 @@ const isBusWave = (wave: string) => /[=2-9]/.test(wave)
  * 글자 하나를 시간 함수로 펼친다. 반환: 글자 i 의 앞/뒤 절반 값(클럭 글자는 둘이 다르다).
  * '.' 과 '|' 는 앞 글자를 이어간다.
  */
-function expandWave(sig: RawSig): { first: Value; second: Value }[] {
-  const out: { first: Value; second: Value }[] = []
+function expandWave(sig: RawSig): { first: Value; second: Value; fresh: boolean }[] {
+  const out: { first: Value; second: Value; fresh: boolean }[] = []
   let prev = 'x'
   let dataIndex = 0
   let lastData: Value = 'x'
@@ -433,6 +440,8 @@ function expandWave(sig: RawSig): { first: Value; second: Value }[] {
     const c = raw === '.' || raw === '|' ? prev : raw
     let first: Value
     let second: Value
+    // '=' 같은 데이터 글자는 앞과 값이 같아도 새 구간이다. '.' 과 '|' 는 앞 구간에 이어진다.
+    const fresh = raw !== '.' && raw !== '|' && /[=2-9]/.test(raw)
     switch (c) {
       case 'p': case 'P': first = '1'; second = '0'; break
       case 'n': case 'N': first = '0'; second = '1'; break
@@ -449,7 +458,7 @@ function expandWave(sig: RawSig): { first: Value; second: Value }[] {
         break
       default: first = second = 'x'
     }
-    out.push({ first, second })
+    out.push({ first, second, fresh })
     if (raw !== '.' && raw !== '|') prev = c
   }
   return out
@@ -545,13 +554,25 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
         values.push(cell ? (frac < 0.5 ? cell.first : cell.second) : 'x')
       }
       const bus = isBusWave(s.wave)
+      // 데이터 글자가 시작하는 칸은 값이 같아도 구간이 나뉜다
+      const breaks: number[] = []
+      if (bus) {
+        cells.forEach((cell, ci) => {
+          if (!cell.fresh) return
+          const b = Math.round((ci * charNs + offset) / slotNs)
+          if (b >= 1 && b < slots) breaks.push(b)
+        })
+      }
+      const rowValuesOut = bus ? values.map((v) => (v === ' ' ? 'x' : v)) : values.map((v) => (v === '0' || v === '1' || v === 'z' ? v : 'x'))
+      const brk = bus ? normalizeBreaks(rowValuesOut, breaks) : undefined
       domain.rows.push({
         id: rowId,
         name: s.name,
         kind: bus ? 'bus' : 'bit',
         width: bus ? 8 : 1,
         color: null,
-        values: bus ? values.map((v) => (v === ' ' ? 'x' : v)) : values.map((v) => (v === '0' || v === '1' || v === 'z' ? v : 'x')),
+        values: rowValuesOut,
+        ...(brk ? { breaks: brk.filter((b) => rowValuesOut[b] !== 'x') } : {}),
         ...(s.group ? { group: s.group } : {}),
       })
     })

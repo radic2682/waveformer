@@ -5,7 +5,7 @@
  */
 import { formatBusValue, parseBusValue } from './busvalue'
 import { t } from '../i18n'
-import { type Radix, type SignalRow, type Value, type WaveDoc, mapDomain, rowValues } from './model'
+import { type Radix, type SignalRow, type Value, type WaveDoc, mapDomain, rowValues, withRowValues } from './model'
 import { type Selection, clampSelection } from './selection'
 import { type RepeatError, expandRepeats, hasRepeat } from './repeat'
 import { repeatErrorMessage } from './repeatMsg'
@@ -158,7 +158,7 @@ export function applyPattern(doc: WaveDoc, sel: Selection, spec: PatternSpec, un
       }
       if (same) return row
       changed = true
-      return { ...row, values: all }
+      return withRowValues(row, all, row.breaks?.filter((b) => b <= checked.s0 || b >= checked.s1))
     })
     return changed ? { ...domain, rows } : domain
   })
