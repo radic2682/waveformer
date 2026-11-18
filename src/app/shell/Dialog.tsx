@@ -100,16 +100,17 @@ export function UnsavedDialog({ name, onChoose }: { name: string; onChoose: (c: 
       closable={false}
       onClose={() => onChoose('cancel')}
       footer={
+        // Windows·브라우저 닫기 창과 같은 배치: 모두 오른쪽에, 저장 · 저장 안 함 · 취소
         <>
-          <button type="button" className="btn danger" onClick={() => onChoose('discard')}>
-            {t('unsaved.discard')}
-          </button>
           <span className="dialog-spacer" />
-          <button type="button" className="btn" onClick={() => onChoose('cancel')}>
-            {t('common.cancel')}
-          </button>
           <button type="button" className="btn primary" onClick={() => onChoose('save')}>
             {t('common.save')}
+          </button>
+          <button type="button" className="btn" onClick={() => onChoose('discard')}>
+            {t('unsaved.discard')}
+          </button>
+          <button type="button" className="btn" onClick={() => onChoose('cancel')}>
+            {t('common.cancel')}
           </button>
         </>
       }
