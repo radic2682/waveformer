@@ -4,6 +4,7 @@
  * 끌어다 놓은 파일 경로(데스크톱)만 fs 플러그인으로 덩어리씩 읽는다.
  */
 import { isDesktop } from '../bridge/window'
+import { allowUserPath } from '../bridge/files'
 import type { VcdSource } from './client'
 
 export function isVcdFileName(name: string): boolean {
@@ -18,6 +19,7 @@ const CHUNK = 4 << 20
 
 /** 데스크톱에서 경로로 읽는다. 덩어리를 메인이 읽어 Worker 로 보낸다. */
 export async function sourceFromPath(path: string): Promise<VcdSource> {
+  await allowUserPath(path)
   const { stat } = await import('@tauri-apps/plugin-fs')
   const info = await stat(path)
   return {
@@ -76,6 +78,7 @@ export async function saveSessionText(text: string, name: string): Promise<boole
   const { save } = await import('@tauri-apps/plugin-dialog')
   const path = await save({ defaultPath: name, filters: [{ name: 'Waveformer view', extensions: ['json'] }] })
   if (!path) return false
+  await allowUserPath(path)
   const { writeTextFile } = await import('@tauri-apps/plugin-fs')
   await writeTextFile(path, text)
   return true

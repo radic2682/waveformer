@@ -7,6 +7,16 @@ import { isDesktop } from './window'
 import { firstFreeName, joinPath, routeSave, sanitizeFileName } from '../core/saveTarget'
 import { mcpAllowPath } from './mcp'
 
+/**
+ * The fs scope only covers files the app was given this run (dialogs, drops, launch arguments).
+ * Paths remembered from an earlier run (restored tabs, recent files, the default folder) must be allowed
+ * again before any read or write, or the plugin refuses them with "forbidden path".
+ */
+export async function allowUserPath(path: string): Promise<void> {
+  if (!isDesktop()) return
+  await mcpAllowPath(path).catch(() => undefined)
+}
+
 export interface FileRef {
   /** 브라우저에서는 경로를 알 수 없어 null */
   path: string | null
@@ -74,6 +84,7 @@ export async function saveWaveFile(text: string, target: FileRef, opts: SaveOpti
     path = await save({ defaultPath: opts.folder ? joinPath(opts.folder, name) : name, filters: waveFilters() })
     if (!path) return null
   }
+  await allowUserPath(path)
   const { writeTextFile } = await import('@tauri-apps/plugin-fs')
   await writeTextFile(path, text)
   return { path, name: baseName(path) }
@@ -146,6 +157,7 @@ export async function copyImageToClipboard(png: Blob): Promise<void> {
 
 /** 경로로 파일을 읽는다(최근 파일·끌어다 놓기). 데스크톱 전용 */
 export async function readWaveFile(path: string): Promise<FileRef & { text: string }> {
+  await allowUserPath(path)
   const { readTextFile } = await import('@tauri-apps/plugin-fs')
   return { path, name: baseName(path), text: await readTextFile(path) }
 }
@@ -158,21 +170,25 @@ export async function readDroppedFile(file: File): Promise<FileRef & { text: str
 /* ── used by the built-in MCP server: plain path access, no dialogs ── */
 
 export async function pathExists(path: string): Promise<boolean> {
+  await allowUserPath(path)
   const { exists } = await import('@tauri-apps/plugin-fs')
   return exists(path)
 }
 
 export async function writeTextAt(path: string, text: string): Promise<void> {
+  await allowUserPath(path)
   const { writeTextFile } = await import('@tauri-apps/plugin-fs')
   await writeTextFile(path, text)
 }
 
 export async function writeBytesAt(path: string, bytes: Uint8Array): Promise<void> {
+  await allowUserPath(path)
   const { writeFile } = await import('@tauri-apps/plugin-fs')
   await writeFile(path, bytes)
 }
 
 export async function readTextAt(path: string): Promise<string> {
+  await allowUserPath(path)
   const { readTextFile } = await import('@tauri-apps/plugin-fs')
   return readTextFile(path)
 }
