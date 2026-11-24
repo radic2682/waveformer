@@ -11,6 +11,7 @@
 import { parseBusValue } from './busvalue'
 import type { AnalogMode, AnalogScale, AnalogSpec, Radix, SignalRow, Value, WaveDoc } from './model'
 import { mapRow } from './model'
+import { slotWindow } from './viewport'
 
 export const ANALOG_HEIGHTS = [1, 2, 3, 4] as const
 export const DEFAULT_ANALOG: AnalogSpec = { mode: 'step', scale: 'visible', height: 1 }
@@ -119,10 +120,22 @@ export function seriesRange(s: Series, a: number, b: number): { min: number; max
 }
 
 /** The scale (min, max) a chart uses. A flat series gets a symmetric span so the line sits in the middle. */
-export function chartRange(s: Series, scale: AnalogScale, a: number, b: number): { min: number; max: number } | null {
+export function chartRange(s: Series, scale: AnalogScale, a: number, b: number): { min: number; max: number; flat?: boolean } | null {
   const r = scale === 'all' ? seriesRange(s, 0, s.v.length) : (seriesRange(s, a, b) ?? seriesRange(s, 0, s.v.length))
   if (!r) return null
-  return r.min === r.max ? { min: r.min - 1, max: r.max + 1 } : r
+  return r.min === r.max ? { min: r.min - 1, max: r.max + 1, flat: true } : r
+}
+
+/**
+ * The chart of a bus row for a render window [x0, x1] (content px): its series and scale. The editor, its axis
+ * labels and the export all ask this, so they agree. `visible` means the render window (screen plus a margin).
+ */
+export function rowChart(row: SignalRow, slots: number, slotW: number, x0: number, x1: number): { spec: AnalogSpec; s: Series; range: { min: number; max: number; flat?: boolean } | null; a: number; b: number } | null {
+  const spec = analogOf(row)
+  if (!spec) return null
+  const s = seriesOf(row.values, row.radix, row.width, spec.signed === true, slots)
+  const [a, b] = slotWindow(x0, x1, slotW, slots, 1)
+  return { spec, s, range: chartRange(s, spec.scale, a, b), a, b }
 }
 
 /** y for a value: max at `top`, min at `bottom`. */
@@ -164,7 +177,7 @@ export interface AnalogArgs {
  * `s` its numeric series (same length), `breaks` explicit segment starts. Every segment is one cell of
  * `slotW * length` pixels.
  */
-export function analogDetail(values: readonly Value[], s: Series, slotW: number, a: AnalogArgs, breaks?: readonly number[]): AnalogShape {
+export function analogDetail(values: readonly Value[], s: Pick<Series, 'v'>, slotW: number, a: AnalogArgs, breaks?: readonly number[]): AnalogShape {
   const { range, top, bottom } = a
   if (!range) return { d: '', xBand: '', zLine: '', range }
   const mid = (top + bottom) / 2

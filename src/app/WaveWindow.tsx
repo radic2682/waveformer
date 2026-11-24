@@ -13,12 +13,16 @@
  */
 import { memo, useMemo } from 'react'
 import { screenRowColor } from '../core/laneColor'
-import { type SignalRow, clockOf, clockSlice, breaksWindow, clockValues, valueAt } from '../core/model'
+import { type SignalRow, type ValueMap, clockOf, clockSlice, breaksWindow, clockValues, valueAt } from '../core/model'
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
 import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
+import { analogBox, analogDetail, analogOf, analogSummary, rowChart } from '../core/analog'
+import { densityLayers, formatFrequency, segmentsIn } from '../core/density'
+import { mapById, nameFor } from '../core/valuemap'
+import { VALUE_LANES, valueLaneIndex } from '../core/valuecolor'
 import { type Win, cellSlots, gridStepFor, labelStepFor, lodFor, slotWindow } from '../core/viewport'
 import type { WaveDoc } from '../core/model'
 import type { Pal } from './WaveLayers'
@@ -40,6 +44,8 @@ interface RowWaveProps {
   row: SignalRow
   slots: number
   slotW: number
+  /** length of one slot in ns (for the frequency label of a periodic stretch) */
+  slotNs: number
   top: number
   bottom: number
   edgeStyle: EdgeStyle
@@ -47,15 +53,64 @@ interface RowWaveProps {
   x1: number
   pal: Pal
   hatch: string
+  /** the value name map assigned to this row */
+  map?: ValueMap
 }
 
-export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, edgeStyle, x0, x1, pal, hatch }: RowWaveProps) {
+/** The name of a bus value when the row has a map, else the value in the row radix. */
+function busLabelOf(row: SignalRow, map: ValueMap | undefined, text: string): string {
+  return nameFor(map, text, row.radix) ?? displayBusValue(text, row.radix, row.width)
+}
+
+function AnalogWave({ row, slots, slotW, top, bottom, x0, x1, pal, color }: { row: SignalRow; slots: number; slotW: number; top: number; bottom: number; x0: number; x1: number; pal: Pal; color: string }) {
+  const ch = rowChart(row, slots, slotW, x0, x1)!
+  const args = { mode: ch.spec.mode, range: ch.range, top, bottom }
+  const base = (
+    <path d={`M0 ${f(bottom)}H${f(x1 - x0)}`} fill="none" stroke={pal.grid} strokeWidth={1} />
+  )
+  if (lodFor(slotW) === 'summary') {
+    const cell = cellSlots(slotW)
+    const [a, b] = slotWindow(x0, x1, slotW, slots, cell)
+    const sargs = { slotA: a, slotB: b, n: slots, slotW, cell, top, bottom }
+    const { originX, k0, k1 } = summaryOrigin(sargs)
+    const sh = analogSummary(ch.s, args, k0, k1, cell, slotW, slots)
+    return (
+      <g>
+        {base}
+        <g transform={`translate(${f(originX - x0)} 0)`}>
+          {sh.xBand && <path d={sh.xBand} fill={pal.x} fillOpacity={0.3} />}
+          {sh.zLine && <path d={sh.zLine} fill="none" stroke={pal.z} strokeWidth={1.6} />}
+          {sh.d && <path d={sh.d} fill="none" stroke={color} strokeWidth={1.3} strokeLinejoin="round" />}
+        </g>
+      </g>
+    )
+  }
+  const [a0, b0] = slotWindow(x0, x1, slotW, slots, 1)
+  const a = Math.max(0, a0 - 1)
+  const b = Math.min(slots, b0 + 1)
+  const values: string[] = new Array(Math.max(0, b - a))
+  for (let i = a; i < b; i += 1) values[i - a] = valueAt(row, i)
+  const sh = analogDetail(values, { v: ch.s.v.subarray(a, b) }, slotW, args, breaksWindow(row.breaks, a, b))
+  return (
+    <g>
+      {base}
+      <g transform={`translate(${f(a * slotW - x0)} 0)`}>
+        {sh.xBand && <path d={sh.xBand} fill={pal.x} fillOpacity={0.3} stroke={pal.x} strokeWidth={1} />}
+        {sh.zLine && <path d={sh.zLine} fill="none" stroke={pal.z} strokeWidth={1.6} strokeDasharray="1 3" />}
+        {sh.d && <path d={sh.d} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />}
+      </g>
+    </g>
+  )
+}
+
+export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, bottom, edgeStyle, x0, x1, pal, hatch, map }: RowWaveProps) {
   const color = screenRowColor(row.color) ?? pal.wave
   const clockColor = row.kind === 'clock' && color === pal.wave ? pal.clock : color
   const mode = lodFor(slotW)
   const isClockRow = row.kind === 'clock'
   // 클럭 행의 값은 규칙에서 나온다. 멀리서 볼 때는 한 번 만들어 두고 요약에 쓴다.
   const derived = useMemo(() => (isClockRow && mode === 'summary' ? clockValues(clockOf(row), slots) : null), [isClockRow, mode, row, slots])
+  if (analogOf(row)) return <AnalogWave row={row} slots={slots} slotW={slotW} top={top} bottom={bottom} x0={x0} x1={x1} pal={pal} color={color} />
   if (mode === 'summary') {
     const cell = cellSlots(slotW)
     const [a, b] = slotWindow(x0, x1, slotW, slots, cell)
@@ -86,13 +141,54 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
         </g>
       )
     }
-    const sum = derived ? bitSummary(derived, args) : row.kind === 'bit' ? bitSummary(row.values, args) : busSummary(row.values, args, row.breaks)
+    const isBit = derived !== null || row.kind === 'bit'
+    const vals = derived ?? row.values
+    const sum = isBit ? bitSummary(vals, { ...args, density: true }) : busSummary(row.values, args, row.breaks)
+    const dens = densityLayers(vals, args, isBit, row.breaks)
+    // wide enough segments of a bus keep their value (or name) and color even when zoomed out
+    const labels: { x: number; text: string }[] = []
+    const lanes: string[][] = VALUE_LANES.map(() => [])
+    if (!isBit) {
+      const segs = segmentsIn(row.values, slots, row.breaks, k0 * cell, Math.min(slots, k1 * cell))
+      for (const sg of segs ?? []) {
+        const s0 = Math.max(sg.start, k0 * cell)
+        const s1 = Math.min(sg.end, k1 * cell)
+        const w = (s1 - s0) * slotW
+        if (sg.value === 'x' || sg.value === 'z') continue
+        if (row.colorByValue && w >= 1) lanes[valueLaneIndex(sg.value, row.radix)]!.push(`M${f((s0 - k0 * cell) * slotW)} ${f(top)}H${f((s1 - k0 * cell) * slotW)}V${f(bottom)}H${f((s0 - k0 * cell) * slotW)}Z`)
+        const text = fitText(busLabelOf(row, map, sg.value), w - 10, 6.8)
+        if (w >= 26 && text && text !== '…') labels.push({ x: f(((s0 + s1) / 2 - k0 * cell) * slotW), text })
+      }
+    }
+    const periodNs = (half: number) => half * 2 * slotNs
+    const mid = (top + bottom) / 2
+    const bandH = Math.max(4, (bottom - top) * 0.42)
     return (
       <g transform={`translate(${f(originX - x0)} 0)`}>
+        {lanes.map((d, i) => d.length > 0 && <path key={i} d={d.join('')} fill={`var(--lane-${VALUE_LANES[i]})`} fillOpacity={0.3} />)}
+        {dens.xband && <path d={dens.xband} fill={pal.x} fillOpacity={0.3} />}
+        {dens.zband && <path d={dens.zband} fill={pal.z} fillOpacity={0.24} />}
         {sum.fill && <path d={sum.fill} fill={clockColor} fillOpacity={row.kind === 'bus' ? 0.28 : 0.5} />}
+        {dens.duty && <path d={dens.duty} fill={clockColor} fillOpacity={0.55} />}
+        {dens.clocks.map((c, i) => (
+          <g key={i}>
+            <rect x={c.x0} y={f(mid - bandH / 2)} width={f(c.x1 - c.x0)} height={f(bandH)} fill={hatch} stroke={clockColor} strokeWidth={1} strokeOpacity={0.8} />
+            {slotNs > 0 && c.x1 - c.x0 >= 64 && (
+              <text x={f((c.x0 + c.x1) / 2)} y={f(mid + 3.6)} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} style={TABULAR} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
+                {formatFrequency(periodNs(c.half) * 1e-9)}
+              </text>
+            )}
+          </g>
+        ))}
         {sum.hatch && <path d={sum.hatch} fill={hatch} />}
         {sum.zd && <path d={sum.zd} fill="none" stroke={clockColor} strokeWidth={1.4} strokeDasharray="1 3" />}
+        {dens.d && <path d={dens.d} fill="none" stroke={clockColor} strokeWidth={1.6} strokeLinecap="round" />}
         {sum.d && <path d={sum.d} fill="none" stroke={clockColor} strokeWidth={row.kind === 'bus' ? 1.2 : 1.6} />}
+        {labels.map((l, i) => (
+          <text key={i} x={l.x} y={mid + 4.2} textAnchor="middle" fontSize={FS.md} fontWeight={FW.strong} style={TABULAR} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
+            {l.text}
+          </text>
+        ))}
       </g>
     )
   }
@@ -118,9 +214,10 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
     const hatchPath = shape.hatches.map((pts) => `M${pts.replace(/ /g, 'L')}Z`).join('')
     return (
       <g transform={move}>
+        {hatchPath && <path d={hatchPath} fill={pal.x} fillOpacity={0.22} />}
         {hatchPath && <path d={hatchPath} fill={hatch} />}
         <path d={shape.d} fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
-        {shape.zd && <path d={shape.zd} fill="none" stroke={color} strokeWidth={1.6} strokeDasharray="1 3" strokeLinecap="round" />}
+        {shape.zd && <path d={shape.zd} fill="none" stroke={pal.z} strokeWidth={1.6} strokeDasharray="1 3" strokeLinecap="round" />}
       </g>
     )
   }
@@ -131,6 +228,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
   const tint = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? 0.2 : 0.09
   const solids: string[] = []
   const fills: string[] = []
+  const lanes: string[][] = VALUE_LANES.map(() => [])
   const hatches: string[] = []
   const zs: string[] = []
   const labels: { x: number; text: string; anchor: string }[] = []
@@ -142,18 +240,21 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, top, bottom, e
     }
     if (seg.kind === 'x') hatches.push(seg.d)
     else {
-      fills.push(seg.d)
+      if (row.colorByValue && !isText) lanes[valueLaneIndex(seg.text, row.radix)]!.push(seg.d)
+      else fills.push(seg.d)
       if (rs.fill === 'solid') solids.push(seg.d)
-      const label = fitText(isText ? seg.text : displayBusValue(seg.text, row.radix, row.width), seg.room, 7)
+      const label = fitText(isText ? seg.text : busLabelOf(row, map, seg.text), seg.room, 7)
       if (label) labels.push({ x: seg.tx, text: label, anchor: seg.anchor })
     }
   }
   return (
     <g transform={move}>
       {solids.length > 0 && <path d={solids.join('')} fill={pal.labelBg} stroke="none" />}
+      {lanes.map((d, i) => d.length > 0 && <path key={i} d={d.join('')} fill={`var(--lane-${VALUE_LANES[i]})`} fillOpacity={Math.max(0.26, tint)} stroke={edgeStroke} strokeWidth={1.4} strokeLinejoin="round" />)}
       {fills.length > 0 && <path d={fills.join('')} fill={tint > 0 ? color : 'none'} fillOpacity={tint} stroke={edgeStroke} strokeWidth={1.4} strokeLinejoin="round" />}
+      {hatches.length > 0 && <path d={hatches.join('')} fill={pal.x} fillOpacity={0.22} stroke="none" />}
       {hatches.length > 0 && <path d={hatches.join('')} fill={hatch} stroke={edgeStroke} strokeWidth={1.4} strokeLinejoin="round" />}
-      {zs.length > 0 && <path d={zs.join('')} fill="none" stroke={color} strokeWidth={1.4} />}
+      {zs.length > 0 && <path d={zs.join('')} fill="none" stroke={pal.z} strokeWidth={1.4} />}
       {labels.map((l, i) => (
         <text key={i} x={f(l.x)} y={(top + bottom) / 2 + 4.2} textAnchor={l.anchor as 'start' | 'middle'} fontSize={FS.md} fontWeight={FW.strong} style={TABULAR} fill={pal.text}>
           {l.text}
@@ -291,7 +392,7 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
         if (it.y + it.h < win.y0 || it.y > win.y1) return null
         const band = layout.bands.find((b) => b.domain.id === it.domain.id)
         if (!band) return null
-        const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
+        const { top, bottom } = it.kind === 'row' && analogOf(it.row) ? analogBox(it.y, it.h) : waveBox(it.y, it.h, layout.rowH)
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} x0={win.x0} x1={win.x1} pal={pal} />
         return (
           <RowWave
@@ -299,6 +400,8 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             row={it.row}
             slots={band.slots}
             slotW={band.slotW}
+            slotNs={band.domain.period / 2}
+            map={mapById(doc, it.row.valueMap)}
             top={top}
             bottom={bottom}
             edgeStyle={layout.edgeStyle}

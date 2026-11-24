@@ -207,3 +207,30 @@ export function formatFrequency(periodSeconds: number): string {
   }
   return ''
 }
+
+export interface WinSeg {
+  start: number
+  end: number
+  value: Value
+}
+
+/**
+ * The segments (runs of one value, or explicit segment starts) that overlap slots [sa, sb), found through the
+ * transition list so the cost follows the number of changes in the window. Null when there are more than `cap`
+ * (too dense to label anyway).
+ */
+export function segmentsIn(values: readonly Value[], n: number, breaks: readonly number[] | undefined, sa: number, sb: number, cap = 20000): WinSeg[] | null {
+  const trans = transitionList(values, n, breaks)
+  const i0 = lowerBound(trans, sa + 1)
+  const i1 = lowerBound(trans, sb)
+  if (i1 - i0 > cap) return null
+  const out: WinSeg[] = []
+  let start = i0 > 0 ? trans[i0 - 1]! : 0
+  for (let i = i0; i <= i1; i += 1) {
+    const end = i < trans.length ? Math.min(trans[i]!, n) : n
+    if (end > start) out.push({ start, end, value: valueOrLast(values, start) })
+    start = end
+    if (end >= sb || end >= n) break
+  }
+  return out
+}

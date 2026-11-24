@@ -20,6 +20,7 @@ import { type FlatEntry, flattenDomain } from './groups'
 import type { RowGroup, RowKind, RowStyle } from './model'
 import { STYLE_DEFAULTS } from './rowstyle'
 import { lowerBound, transitionList } from './lod'
+import { rowHeightMult } from './analog'
 
 export const NAME_W = 232
 export const HEADER_H = 26
@@ -143,8 +144,9 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
         hidden[e.row.id] = { row: e.row, domain, index: e.index, groupId: `grp:${e.hiddenBy}` }
         return
       }
-      items.push({ kind: 'row', id: e.row.id, domain, row: e.row, index: e.index, y, h: rowH, depth: e.depth })
-      y += rowH
+      const rh = rowH * rowHeightMult(e.row)
+      items.push({ kind: 'row', id: e.row.id, domain, row: e.row, index: e.index, y, h: rh, depth: e.depth })
+      y += rh
     })
     bands.push({ domain, y0, rowsY, y1: y, slots: slotCount(doc, domain), slotW: (domain.period / 2) * pxPerNs })
   }

@@ -15,6 +15,7 @@ import './ui/mcp.css'
 import './ui/overview.css'
 import './ui/toolbar.css'
 import './ui/markup.css'
+import './ui/zoomout.css'
 
 installContextBlocker()
 const root = document.getElementById('root')

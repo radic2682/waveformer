@@ -8,6 +8,8 @@ import { deleteDim, updateDim } from '../../core/annotations'
 import { groupRows, ungroup } from '../../core/groups'
 import { RADIUS_MAX, rowStyleOf, setRowStyle } from '../../core/rowstyle'
 import { setRowsColor, setRowsKind } from '../../core/rowops'
+import { setRowAnalog, setRowColorByValue } from '../../core/analog'
+import type { AnalogMode, AnalogScale } from '../../core/model'
 import type { RowDensity } from '../../core/geometry'
 import { saveRowDensity, useRowDensity } from '../shell/settings'
 import { useT } from '../../i18n/react'
@@ -316,7 +318,8 @@ function wavyButton(t: Tr, _apply: Apply, commands: EditorCommands | null, fallb
   return <Btn title={t('fb.wavyTip')} onClick={() => (commands?.insertGapAtSelection ? commands.insertGapAtSelection() : fallback())}>{t('fb.wavy')}</Btn>
 }
 
-function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, { apply, grain, commands }: FormatBarProps, t: Tr): Item[] {
+function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p: FormatBarProps, t: Tr): Item[] {
+  const { apply, grain, commands } = p
   const { domain, rows, items, mode } = target
   const rowOf = (id: string) => domain.rows.find((r) => r.id === id)!
   const values = items.map((it) => valueAt(rowOf(it.rowId), it.start))
@@ -418,6 +421,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, {
         </Btn>
       ),
     },
+    ...busViewItems(rows, p, t),
     shapeItem,
     {
       key: 'fill',
@@ -433,7 +437,8 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, {
   ]
 }
 
-function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, { apply }: FormatBarProps, t: Tr): Item[] {
+function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarProps, t: Tr): Item[] {
+  const { apply } = p
   const { domain, rows } = target
   const ids = rows.map((r) => r.id)
   const kind = common(rows, (r) => r.kind)
@@ -481,6 +486,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, { apply }: Fo
         </>
       ),
     },
+    ...busViewItems(rows, p, t),
     {
       key: 'group',
       node: groupId ? (
@@ -491,6 +497,86 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, { apply }: Fo
     },
   ]
   return list
+}
+
+/** Chart, value names and color by value for bus rows. */
+function busViewItems(rows: SignalRow[], { doc, apply, commands }: FormatBarProps, t: Tr): Item[] {
+  if (!rows.length || rows.some((r) => r.kind !== 'bus')) return []
+  const ids = rows.map((r) => r.id)
+  const mode = common(rows, (r) => r.analog?.mode ?? 'off')
+  const any = rows.some((r) => r.analog)
+  const scale = common(rows, (r) => r.analog?.scale)
+  const height = common(rows, (r) => r.analog?.height)
+  const signed = common(rows, (r) => r.analog?.signed === true)
+  const mapId = common(rows, (r) => r.valueMap ?? null)
+  const cbv = common(rows, (r) => r.colorByValue === true)
+  const setAnalog = (patch: Parameters<typeof setRowAnalog>[2]) => apply((d) => ids.reduce((acc, id) => setRowAnalog(acc, id, patch), d))
+  const items: Item[] = [
+    {
+      key: 'analog',
+      node: (
+        <>
+          <Label>{t('an.label')}</Label>
+          <Seg<string>
+            label={t('an.label')}
+            title={t('an.tip')}
+            value={mode}
+            onPick={(v) => setAnalog(v === 'off' ? null : { mode: v as AnalogMode })}
+            options={[
+              { value: 'off', label: t('an.off') },
+              { value: 'step', label: t('an.step') },
+              { value: 'interp', label: t('an.interp') },
+            ]}
+          />
+        </>
+      ),
+    },
+  ]
+  if (any) {
+    items.push(
+      {
+        key: 'analog-scale',
+        node: (
+          <>
+            <Label>{t('an.scale')}</Label>
+            <Seg<AnalogScale>
+              label={t('an.scale')}
+              title={t('an.scaleTip')}
+              value={scale}
+              onPick={(v) => setAnalog({ scale: v })}
+              options={[
+                { value: 'visible', label: t('an.scaleVisible') },
+                { value: 'all', label: t('an.scaleAll') },
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        key: 'analog-height',
+        node: (
+          <>
+            <Label>{t('an.height')}</Label>
+            <Seg<number> label={t('an.height')} value={height} onPick={(v) => setAnalog({ height: v as 1 | 2 | 3 | 4 })} options={[1, 2, 3, 4].map((v) => ({ value: v, label: `×${v}` }))} />
+          </>
+        ),
+      },
+      { key: 'analog-signed', node: <Btn on={signed === true} title={t('an.signedTip')} onClick={() => setAnalog({ signed: signed !== true })}>{t('an.signed')}</Btn> },
+    )
+  }
+  const mapName = mapId ? (doc.valueMaps?.find((m) => m.id === mapId)?.name ?? t('vm.none')) : mapId === null ? t('vm.none') : t('fb.mixed')
+  items.push(
+    {
+      key: 'names',
+      node: (
+        <Btn disabled={!commands?.openValueMaps} title={t('vm.tip')} onClick={() => commands?.openValueMaps?.(typeof mapId === 'string' ? mapId : null)}>
+          {t('vm.label')}: {mapName}
+        </Btn>
+      ),
+    },
+    { key: 'color-by-value', node: <Btn on={cbv === true} title={t('cbv.tip')} onClick={() => apply((d) => ids.reduce((acc, id) => setRowColorByValue(acc, id, cbv !== true), d))}>{t('cbv.label')}</Btn> },
+  )
+  return items
 }
 
 function ColorButton({ t, color, onPick }: { t: Tr; color: string | null | undefined; onPick: (c: string | null) => void }) {

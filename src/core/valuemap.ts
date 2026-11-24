@@ -133,6 +133,27 @@ export function assignValueMap(doc: WaveDoc, rowIds: readonly string[], mapId: s
   return next
 }
 
+/**
+ * Replace every map and every bus row's map at once (the value name dialog's Apply). `assign` maps a row id to
+ * a map id or null; rows it does not mention keep their map when that map still exists.
+ */
+export function setValueMapsAndAssign(doc: WaveDoc, maps: readonly ValueMap[], assign: Record<string, string | null>): WaveDoc {
+  const ids = new Set(maps.map((m) => m.id))
+  const clean = maps.map((m) => ({ id: m.id, name: m.name, entries: cleanEntries(m.entries) }))
+  const domains = doc.domains.map((d) => ({
+    ...d,
+    rows: d.rows.map((r) => {
+      if (r.kind !== 'bus') return r
+      const want = r.id in assign ? assign[r.id]! : (r.valueMap ?? null)
+      const next = want && ids.has(want) ? want : null
+      if ((r.valueMap ?? null) === next) return r
+      return next ? { ...r, valueMap: next } : stripMap(r)
+    }),
+  }))
+  const { valueMaps: _drop, ...base } = doc
+  return { ...base, domains, ...(clean.length ? { valueMaps: clean } : {}) }
+}
+
 /** Rows (id, name) that use a map. */
 export function rowsUsing(doc: WaveDoc, mapId: string): { id: string; name: string }[] {
   const out: { id: string; name: string }[] = []

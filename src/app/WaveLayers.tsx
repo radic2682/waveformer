@@ -41,6 +41,9 @@ export interface Pal {
   wave: string
   clock: string
   hatch: string
+  /** X (red) and Z (amber) bands */
+  x: string
+  z: string
   arrow: string
   arrowSel: string
   labelBg: string
@@ -58,6 +61,8 @@ export const SCREEN_PAL: Pal = {
   wave: 'var(--wave)',
   clock: 'var(--clock)',
   hatch: 'var(--hatch)',
+  x: 'var(--vcd-x)',
+  z: 'var(--vcd-z)',
   arrow: 'var(--arrow)',
   arrowSel: 'var(--arrow-sel)',
   labelBg: 'var(--paper)',
@@ -75,6 +80,8 @@ export const EXPORT_PAL: Pal = {
   wave: '#1f1f1f',
   clock: '#1e9e69',
   hatch: '#a8a8a8',
+  x: '#cf4a3c',
+  z: '#b25400',
   arrow: '#1f7ae0',
   arrowSel: '#e07a24',
   labelBg: '#ffffff',
