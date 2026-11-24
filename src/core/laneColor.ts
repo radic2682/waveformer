@@ -49,3 +49,6 @@ export function themedRowColor(color: string | null | undefined, lanes: LaneSet 
   const l = LANES[color.toLowerCase()]
   return l ? lanes[l.name as LaneName] : color
 }
+
+/** Light hex of every built-in lane, by lane name. */
+export const LANE_HEX: Record<LaneName, string> = Object.fromEntries(Object.entries(LANES).map(([hex, l]) => [l.name, hex])) as Record<LaneName, string>

@@ -13,6 +13,10 @@ import { themedRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { buildMarkupSvg } from './markupSvg'
 import { displayBusValue } from '../../core/busvalue'
+import { analogBox, analogDetail, analogOf, formatAxis, rowChart, rowHeightMult } from '../../core/analog'
+import { LANE_HEX } from '../../core/laneColor'
+import { mapById, nameFor } from '../../core/valuemap'
+import { VALUE_LANES, valueLaneIndex } from '../../core/valuecolor'
 import { rowStyleOf } from '../../core/rowstyle'
 import { clockRowLabel } from '../../core/clocklabel'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
@@ -125,6 +129,20 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const measure = ctx.measure ?? createMeasure()
   const style = STYLES[o.style]
   const pal = ctx.palette ?? style.pal
+  // X is red and Z amber from the theme's lanes; a monochrome theme keeps ink
+  const darkBg = (() => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(pal.bg)
+    if (!m) return false
+    const n = parseInt(m[1]!, 16)
+    return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255 < 0.5
+  })()
+  const xCol = style.lanes === 'ink' ? pal.ink : style.lanes ? style.lanes.red : LANE_HEX.red
+  const zCol = style.lanes === 'ink' ? pal.ink : darkBg ? '#f29b52' : '#b25400'
+  const valueColor = (text: string, radix: Parameters<typeof valueLaneIndex>[1], fallback: string): string => {
+    if (style.lanes === 'ink') return fallback
+    const lane = VALUE_LANES[valueLaneIndex(text, radix)]!
+    return style.lanes ? style.lanes[lane] : LANE_HEX[lane]
+  }
   const bg = ctx.background !== undefined ? ctx.background : o.transparent ? null : pal.bg
   const knock = bg ?? pal.bg
   const snap = o.format === 'png' ? o.scale : 2
@@ -303,8 +321,9 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         continue
       }
       rowTop.set(r.id, y)
-      const rh = r.kind === 'clock' ? CLOCK_ROW_H : ROW_H
-      const { top, bottom } = waveBox(y, rh, rh)
+      const rowObj = r.kind === 'row' ? d.rows[r.idx] : undefined
+      const rh = r.kind === 'clock' ? CLOCK_ROW_H : ROW_H * (rowObj ? rowHeightMult(rowObj) : 1)
+      const { top, bottom } = rowObj && analogOf(rowObj) ? analogBox(y, rh) : waveBox(y, rh, rh)
       const mid = (top + bottom) / 2
       rowCy.set(r.id, y + rh / 2)
       rowSpan.set(r.id, { y, h: rh })
@@ -350,6 +369,19 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           let g = `<path d="${shape.d}" stroke="${cc}"/>`
           if (shape.marks) g += `<path d="${shape.marks}" fill="${cc}" fill-opacity="0.55" stroke="none"/>`
           waves.push(`<g>${g}</g>`)
+        } else if (analogOf(row)) {
+          const ch = rowChart(row, band.slots, slotW, 0, W)!
+          const sh = analogDetail(values, ch.s, slotW, { mode: ch.spec.mode, range: ch.range, top, bottom }, row.breaks)
+          let g = `<path d="M0 ${f(bottom)}H${f(W)}" stroke="${pal.grid}" stroke-width="${f(hair)}" stroke-linecap="butt"/>`
+          if (sh.xBand) g += `<path d="${sh.xBand}" fill="${xCol}" fill-opacity="0.28" stroke="${xCol}" stroke-width="${f(hair)}"/>`
+          if (sh.zLine) g += `<path d="${sh.zLine}" stroke="${zCol}" stroke-dasharray="1 3" stroke-linecap="butt"/>`
+          if (sh.d) g += `<path d="${sh.d}" stroke="${color}" stroke-linejoin="round"/>`
+          waves.push(`<g>${g}</g>`)
+          if (ch.range) {
+            const real = ch.range.flat ? [(ch.range.min + ch.range.max) / 2] : [ch.range.max, ch.range.min]
+            const labels = real.map((v, i) => `<text x="${f(X0 + 3)}" y="${f(i === 0 ? top + 8 : bottom - 2)}">${esc(formatAxis(v, row.radix, row.width, ch.spec.signed === true))}</text>`)
+            texts.push(`<g font-size="${FS.sm - 1}" fill="${pal.inkDim}" style="font-variant-numeric:tabular-nums">${labels.join('')}</g>`)
+          }
         } else if (row.kind === 'bit') {
           const shape = bitShape(values, slotW, top, bottom, edge)
           let hatch = ''
@@ -358,15 +390,18 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
             hatch += hatchPath(p[0]![0], p[1]![0], top, bottom)
           }
           let g = ''
+          if (shape.hatches.length) g += `<path d="${shape.hatches.map((pts) => `M${pts.replace(/ /g, 'L')}Z`).join('')}" fill="${xCol}" fill-opacity="0.2" stroke="none"/>`
           if (hatch) g += `<path d="${hatch}" stroke="${pal.hatch}" stroke-width="${f(Math.max(hair, 0.9))}" stroke-linecap="butt"/>`
           g += `<path d="${shape.d}" stroke="${color}"/>`
-          if (shape.zd) g += `<path d="${shape.zd}" stroke="${color}" stroke-opacity="0.5" stroke-linecap="butt"/>`
+          if (shape.zd) g += `<path d="${shape.zd}" stroke="${zCol}" stroke-opacity="0.8" stroke-linecap="butt"/>`
           waves.push(`<g>${g}</g>`)
         } else {
           const rs = rowStyleOf(row)
           const isText = row.kind === 'text'
           const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText, breaks: row.breaks })
-          const data = segs.filter((s) => s.kind === 'data').map((s) => s.d).join('')
+          const map = mapById(doc, row.valueMap)
+          const colored = row.colorByValue === true && !isText
+          const data = segs.filter((s) => s.kind === 'data' && !colored).map((s) => s.d).join('')
           const xs = segs.filter((s) => s.kind === 'x')
           const zs = segs.filter((s) => s.kind === 'z').map((s) => s.d).join('')
           const edgeStroke = rs.border ? color : 'none'
@@ -377,17 +412,28 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
             const op = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? Math.max(0.2, pal.busFillOpacity * 2.4) : pal.busFillOpacity
             g += `<path d="${data}" fill="${op > 0 ? color : 'none'}"${op > 0 ? ` fill-opacity="${f(op)}"` : ''} stroke="${edgeStroke}" stroke-linejoin="${rs.shape === 'hex' ? 'miter' : 'round'}"/>`
           }
+          if (colored) {
+            // one path per lane color so equal values share a color in every theme
+            const byColor = new Map<string, string[]>()
+            for (const sg of segs) {
+              if (sg.kind !== 'data') continue
+              const c = valueColor(sg.text, row.radix, color)
+              byColor.set(c, [...(byColor.get(c) ?? []), sg.d])
+            }
+            for (const [c, ds] of byColor) g += `<path d="${ds.join('')}" fill="${c}" fill-opacity="${f(Math.max(0.26, pal.busFillOpacity * 2.4))}" stroke="${edgeStroke}" stroke-linejoin="${rs.shape === 'hex' ? 'miter' : 'round'}"/>`
+          }
           if (xs.length) {
+            g += `<path d="${xs.map((s) => s.d).join('')}" fill="${xCol}" fill-opacity="0.2" stroke="none"/>`
             g += `<path d="${xs.map((s) => s.d).join('')}" stroke="${edgeStroke}" stroke-linejoin="miter"/>`
             const h = xs.map((s) => hatchPath(s.L + 0.5, s.R - 0.5, top + 0.5, bottom - 0.5)).join('')
             if (h) g += `<path d="${h}" stroke="${pal.hatch}" stroke-width="${f(Math.max(hair, 0.9))}" stroke-linecap="butt"/>`
           }
-          if (zs) g += `<path d="${zs}" stroke="${color}" stroke-opacity="0.5" stroke-linecap="butt"/>`
+          if (zs) g += `<path d="${zs}" stroke="${zCol}" stroke-opacity="0.8" stroke-linecap="butt"/>`
           waves.push(`<g>${g}</g>`)
           const t: string[] = []
           for (const s of segs) {
             if (s.kind !== 'data') continue
-            const raw = isText ? s.text : displayBusValue(s.text, row.radix, row.width)
+            const raw = isText ? s.text : (nameFor(map, s.text, row.radix) ?? displayBusValue(s.text, row.radix, row.width))
             const shown = ellipsize(raw, s.room + 2, fBus, measure)
             if (!shown) continue
             const tw = measure(shown, fBus)
