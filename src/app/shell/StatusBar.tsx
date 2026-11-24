@@ -51,7 +51,7 @@ export function hintFor(o: { tool: Tool; hover: HoverKind; shift: boolean; alt: 
   if (o.arrowSelected) return t('hint.arrowSelected')
   if (o.tool === 'select') return t('hint.select')
   if (o.tool === 'painter') return t('ed.hint.painter')
-  if (o.tool === 'feedback') return t('ed.hint.feedback')
+  if (o.tool === 'markup') return t('ed.hint.markup')
   if (o.tool === 'link') return o.alt ? t('hint.pointAlt') : t('hint.point')
   if (o.shift) return t('hint.shift')
   if (o.alt) return t('hint.alt')
@@ -101,8 +101,8 @@ export function StatusBar({
   return (
     <footer className="statusbar">
       <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'draw' ? t('status.toLinkTip') : t('status.toDrawTip')} onClick={onToggleTool}>
-        {tool === 'draw' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'feedback' ? <PencilSimpleLine size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
-        {tool === 'draw' ? t('tool.draw') : tool === 'select' ? t('tool.select') : tool === 'painter' ? t('ed.tool.painter') : tool === 'feedback' ? t('ed.tool.feedback') : t('tool.link')}
+        {tool === 'draw' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'markup' ? <PencilSimpleLine size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
+        {tool === 'draw' ? t('tool.draw') : tool === 'select' ? t('tool.select') : tool === 'painter' ? t('ed.tool.painter') : tool === 'markup' ? t('ed.tool.markup') : t('tool.link')}
       </button>
       <span className="status-hint" title={hint}>
         {hint}

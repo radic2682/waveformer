@@ -142,8 +142,9 @@ export interface Marker {
  * 문서 형식 버전. 2: markers 와 bus radix 추가. 3: 행 그룹과 시간 치수 추가.
  * 4: text 행, 칸 꾸밈, 끊김 표시(gaps)와 clock 행, ink(피드백)가 따로 추가되었다(두 갈래).
  * 5: 위의 모두. 새 필드는 모두 선택이라 3과 두 갈래의 4 도 그대로 열린다.
+ * 6: ink 가 markup(마크업)으로 바뀌었다. 도형과 스타일이 늘었고, 예전 ink 는 읽을 때 markup 으로 옮긴다.
  */
-export const DOC_VERSION = 5
+export const DOC_VERSION = 6
 
 export interface WaveDoc {
   version: number
@@ -156,26 +157,47 @@ export interface WaveDoc {
   dims?: Dimension[]
   /** 이름 열 너비(px). 없으면 기본 너비. */
   nameWidth?: number
-  /** 피드백 모드에서 그린 잉크. 없으면 없다. */
-  ink?: InkItem[]
+  /** 마크업 모드에서 그린 표시. 없으면 없다. */
+  markup?: MarkupItem[]
 }
 
-export type InkTool = 'pen' | 'highlighter' | 'note'
+export type MarkupKind = 'pen' | 'highlighter' | 'rect' | 'round' | 'ellipse' | 'line' | 'arrow' | 'text' | 'span'
+export const MARKUP_KINDS: readonly MarkupKind[] = ['pen', 'highlighter', 'rect', 'round', 'ellipse', 'line', 'arrow', 'text', 'span']
+export type MarkupDash = 'solid' | 'dashed' | 'dotted'
+export type MarkupFill = 'none' | 'tint' | 'solid'
+export type MarkupHead = 'none' | 'end' | 'both'
 
 /**
- * 잉크 한 획 또는 메모. 시간(ns)과 행에 묶여 확대·스크롤을 따라간다.
- * points 는 [시각 ns, 세로 위치]. 세로 위치는 row 가 있으면 그 행(머리줄·클럭 줄 포함) 윗변에서 아래로 행 높이 단위, 없으면 그림 맨 위에서 px.
+ * 마크업 항목 하나. 시간(ns)과 행에 묶여 확대·스크롤을 따라간다.
+ * points 는 [시각 ns, 세로 위치]. 세로 위치는 행(머리줄·클럭 줄 포함) 윗변에서 아래로 행 높이 단위, 행이 없으면 그림 맨 위에서 px.
+ * 점의 뜻은 종류마다 다르다:
+ * - pen, highlighter: 획의 점들(모두 row 기준)
+ * - rect, round, ellipse: 두 모서리(첫 점은 row, 둘째 점은 row2 기준)
+ * - line, arrow: 시작과 끝(row, row2)
+ * - text: 첫 점이 상자의 왼쪽 위(row), 있으면 둘째 점이 가리키는 끝(row2)
+ * - span: 시작과 끝 시각(같은 세로 위치, row)
  */
-export interface InkItem {
+export interface MarkupItem {
   id: string
-  tool: InkTool
-  color: string
-  /** 굵기(px) */
-  width: number
+  kind: MarkupKind
   points: [number, number][]
   /** 첫 점이 놓인 행(레이아웃 항목) id. 행이 없어지면 그림 위에서부터 px 로 읽는다. */
   row?: string | null
-  /** 메모 글자(tool === 'note') */
+  /** 둘째 점이 놓인 행 id. 없으면 row 와 같다. */
+  row2?: string | null
+  /** 선 색. 라이트 레인 색 hex 는 테마 색으로 바뀌고, 'text' 는 테마 글자색이다. */
+  color: string
+  /** 선 굵기(px). 0 이면 선이 없다. */
+  width: number
+  dash: MarkupDash
+  fill: MarkupFill
+  /** 0.1 .. 1 */
+  opacity: number
+  /** 글자 크기(px). text 와 span 의 레이블에 쓴다. */
+  size: number
+  /** 화살촉: line 과 arrow 에서 쓴다. */
+  head: MarkupHead
+  /** text 의 글자, span 의 레이블 */
   text?: string
 }
 
@@ -884,8 +906,8 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     const gaps = d.gaps.filter((g) => g.b >= 1 && g.b < n)
     return gaps.length === d.gaps.length ? d : gaps.length ? { ...d, gaps } : omitGaps(d)
   })
-  const ink = coerceInk(o.ink)
-  if (ink.length) out.ink = ink
+  const markup = coerceMarkup(o.markup, o.ink)
+  if (markup.length) out.markup = markup
   if (typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth)) out.nameWidth = clampNameWidth(o.nameWidth)
   if (Array.isArray(o.dims)) {
     const dims: Dimension[] = []
@@ -908,50 +930,122 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
   return out
 }
 
-/** 저장된 잉크를 읽는다. 깨진 항목은 버린다. */
-export function coerceInk(raw: unknown): InkItem[] {
-  if (!Array.isArray(raw)) return []
-  const out: InkItem[] = []
-  for (const r of raw) {
-    const o = r as Record<string, unknown> | null
-    if (!o || typeof o !== 'object') continue
-    const tool: InkTool | null = o.tool === 'pen' || o.tool === 'highlighter' || o.tool === 'note' ? o.tool : null
-    if (!tool || !Array.isArray(o.points)) continue
-    const points: [number, number][] = []
-    for (const p of o.points) {
-      if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) points.push([Number(p[0]), Number(p[1])])
+const clampN = (n: unknown, lo: number, hi: number, d: number): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d)
+
+export const MARKUP_HIGHLIGHT_WIDTH = 16
+export const MARKUP_HIGHLIGHT_OPACITY = 0.32
+export const MARKUP_DEFAULT_SIZE = 13
+
+/** 종류별 기본 스타일 */
+export function markupDefaults(kind: MarkupKind, color = '#cf4a3c'): Pick<MarkupItem, 'color' | 'width' | 'dash' | 'fill' | 'opacity' | 'size' | 'head'> {
+  const base = { color, width: 2, dash: 'solid' as MarkupDash, fill: 'none' as MarkupFill, opacity: 1, size: MARKUP_DEFAULT_SIZE, head: 'none' as MarkupHead }
+  if (kind === 'highlighter') return { ...base, width: MARKUP_HIGHLIGHT_WIDTH, opacity: MARKUP_HIGHLIGHT_OPACITY }
+  if (kind === 'arrow') return { ...base, head: 'end' }
+  if (kind === 'text') return { ...base, width: 1.2 }
+  return base
+}
+
+/** 항목 하나를 읽는다. 깨졌으면 null. legacy 는 예전 ink 항목(tool: pen, highlighter, note). */
+export function coerceMarkupItem(raw: unknown, legacy = false): MarkupItem | null {
+  const o = raw as Record<string, unknown> | null
+  if (!o || typeof o !== 'object' || !Array.isArray(o.points)) return null
+  let kind: MarkupKind | null = null
+  if (legacy) kind = o.tool === 'pen' || o.tool === 'highlighter' ? o.tool : o.tool === 'note' ? 'text' : null
+  else kind = MARKUP_KINDS.includes(o.kind as MarkupKind) ? (o.kind as MarkupKind) : null
+  if (!kind) return null
+  const points: [number, number][] = []
+  for (const p of o.points) {
+    if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) points.push([Number(p[0]), Number(p[1])])
+  }
+  const need = kind === 'pen' || kind === 'highlighter' || kind === 'text' ? 1 : 2
+  if (points.length < need) return null
+  const d = markupDefaults(kind, typeof o.color === 'string' ? o.color : '#cf4a3c')
+  const item: MarkupItem = {
+    id: typeof o.id === 'string' ? o.id : newId('k'),
+    kind,
+    points: kind === 'pen' || kind === 'highlighter' ? points : points.slice(0, kind === 'text' ? 2 : 2),
+    color: d.color,
+    width: legacy && kind === 'text' ? 1.2 : clampN(o.width, 0, 40, d.width),
+    dash: o.dash === 'dashed' || o.dash === 'dotted' || o.dash === 'solid' ? o.dash : d.dash,
+    fill: o.fill === 'tint' || o.fill === 'solid' || o.fill === 'none' ? o.fill : d.fill,
+    opacity: clampN(o.opacity, 0.1, 1, d.opacity),
+    size: clampN(o.size, 8, 48, d.size),
+    head: o.head === 'end' || o.head === 'both' || o.head === 'none' ? o.head : d.head,
+  }
+  if (typeof o.row === 'string') item.row = o.row
+  if (typeof o.row2 === 'string') item.row2 = o.row2
+  if (kind === 'text' || kind === 'span') item.text = typeof o.text === 'string' ? o.text : ''
+  return item
+}
+
+/** 저장된 마크업을 읽는다. 깨진 항목은 버린다. 예전 파일의 ink(펜·형광펜·메모)는 마크업으로 옮겨 앞에 둔다. */
+export function coerceMarkup(raw: unknown, legacyInk?: unknown): MarkupItem[] {
+  const out: MarkupItem[] = []
+  if (Array.isArray(legacyInk)) {
+    for (const r of legacyInk) {
+      const it = coerceMarkupItem(r, true)
+      if (it) out.push(it)
     }
-    if (points.length === 0) continue
-    out.push({
-      id: typeof o.id === 'string' ? o.id : newId('i'),
-      tool,
-      color: typeof o.color === 'string' ? o.color : '#e5484d',
-      width: typeof o.width === 'number' && o.width > 0 ? o.width : 2,
-      points,
-      ...(typeof o.row === 'string' ? { row: o.row } : {}),
-      ...(tool === 'note' ? { text: typeof o.text === 'string' ? o.text : '' } : {}),
-    })
+  }
+  if (Array.isArray(raw)) {
+    for (const r of raw) {
+      const it = coerceMarkupItem(r)
+      if (it) out.push(it)
+    }
   }
   return out
 }
 
-/* ── 잉크 고치기 ─────────────────────────────────────────────────────── */
+/* ── 마크업 고치기 ───────────────────────────────────────────────────── */
 
-export function addInk(doc: WaveDoc, item: InkItem): WaveDoc {
-  return { ...doc, ink: [...(doc.ink ?? []), item] }
+export function addMarkup(doc: WaveDoc, ...items: MarkupItem[]): WaveDoc {
+  return items.length ? { ...doc, markup: [...(doc.markup ?? []), ...items] } : doc
 }
 
-export function removeInk(doc: WaveDoc, ids: Iterable<string>): WaveDoc {
+/** 같은 id 의 항목을 patch 로 바꾼다. 바뀐 게 없으면 doc 그대로. */
+export function updateMarkup(doc: WaveDoc, id: string, patch: Partial<Omit<MarkupItem, 'id'>>): WaveDoc {
+  if (!doc.markup) return doc
+  let changed = false
+  const markup = doc.markup.map((m) => {
+    if (m.id !== id) return m
+    const next = { ...m, ...patch }
+    if (JSON.stringify(next) === JSON.stringify(m)) return m
+    changed = true
+    return next
+  })
+  return changed ? { ...doc, markup } : doc
+}
+
+/** 항목들을 통째로 바꾼다(같은 id). 제스처 하나가 여럿을 바꿀 때 쓴다. */
+export function replaceMarkup(doc: WaveDoc, items: readonly MarkupItem[]): WaveDoc {
+  if (!doc.markup || items.length === 0) return doc
+  const by = new Map(items.map((i) => [i.id, i]))
+  const markup = doc.markup.map((m) => by.get(m.id) ?? m)
+  return markup.some((m, i) => m !== doc.markup![i]) ? { ...doc, markup } : doc
+}
+
+export function removeMarkup(doc: WaveDoc, ids: Iterable<string>): WaveDoc {
   const gone = new Set(ids)
-  if (!doc.ink || gone.size === 0) return doc
-  const ink = doc.ink.filter((i) => !gone.has(i.id))
-  if (ink.length === doc.ink.length) return doc
-  const { ink: _drop, ...rest } = doc
-  return ink.length ? { ...rest, ink } : rest
+  if (!doc.markup || gone.size === 0) return doc
+  const markup = doc.markup.filter((i) => !gone.has(i.id))
+  if (markup.length === doc.markup.length) return doc
+  const { markup: _drop, ...rest } = doc
+  return markup.length ? { ...rest, markup } : rest
 }
 
-export function clearInk(doc: WaveDoc): WaveDoc {
-  if (!doc.ink?.length) return doc
-  const { ink: _drop, ...rest } = doc
+export function clearMarkup(doc: WaveDoc): WaveDoc {
+  if (!doc.markup?.length) return doc
+  const { markup: _drop, ...rest } = doc
   return rest
+}
+
+/** 맨 앞으로 / 맨 뒤로. 고른 항목들의 상대 순서는 지킨다. */
+export function reorderMarkup(doc: WaveDoc, ids: Iterable<string>, to: 'front' | 'back'): WaveDoc {
+  if (!doc.markup) return doc
+  const want = new Set(ids)
+  const picked = doc.markup.filter((m) => want.has(m.id))
+  if (picked.length === 0 || picked.length === doc.markup.length) return doc
+  const rest = doc.markup.filter((m) => !want.has(m.id))
+  const markup = to === 'front' ? [...rest, ...picked] : [...picked, ...rest]
+  return markup.every((m, i) => m === doc.markup![i]) ? doc : { ...doc, markup }
 }

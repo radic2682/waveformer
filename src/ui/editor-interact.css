@@ -67,8 +67,8 @@
 .wave-scroll.painter-armed .painter-dot { box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* 피드백 모드: 편집이 잠긴다 */
-.wave-scroll.tool-feedback .wave-svg { cursor: default; }
-.wave-scroll.tool-feedback .name-col button,
-.wave-scroll.tool-feedback .name-col .inline-text,
-.wave-scroll.tool-feedback .name-col .nm-handle,
-.wave-scroll.tool-feedback .ins-zone { pointer-events: none; }
+.wave-scroll.tool-markup .wave-svg { cursor: default; }
+.wave-scroll.tool-markup .name-col button,
+.wave-scroll.tool-markup .name-col .inline-text,
+.wave-scroll.tool-markup .name-col .nm-handle,
+.wave-scroll.tool-markup .ins-zone { pointer-events: none; }

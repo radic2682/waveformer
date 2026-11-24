@@ -16,7 +16,7 @@ what they share. UI strings follow docs/copy-guide.md; menus follow docs/design/
 Groups, left to right:
 - File: 새 문서 · 열기▾ (VCD 열기, 최근 파일) · 저장▾ (다른 이름으로 저장)
 - Edit: 되돌리기 · 다시 실행
-- Tools (mutually exclusive): 선택 V · 그리기 B · 연결 L · 서식 붓 P · 피드백 F
+- Tools (mutually exclusive): 선택 V · 그리기 B · 연결 L · 서식 붓 P · 마크업 M
 - Grid: 1T/½T · 직각/사선
 - View: 축소 · % · 확대 · 맞춤 · 개요
 - Right: 이미지▾ · 복사▾ · 소스
@@ -33,7 +33,7 @@ A single row under the toolbar whose content follows the editor selection (`Sele
 - row(s): 이름 · 색 · 종류/비트 수 · 그룹
 - arrow / dimension: 이름표 · 직선/곡선 · 지우기
 - clock row: 분주 · 위상 · 게이트
-It hides in feedback mode. Height ~34px, compact at window height 440.
+It hides in markup mode. Height ~34px, compact at window height 440.
 
 ## 4. Row kinds and handling
 
@@ -50,13 +50,9 @@ It hides in feedback mode. Height ~34px, compact at window height 440.
     other segment stays, trimmed. Holding Alt on drop inserts instead (shifts later cells right).
   - each gesture is one undo step
 
-## 5. Feedback mode (F)
+## 5. Markup mode (M)
 
-View-only mode for review ink. Editing is locked; a floating tool palette (top right) offers pen
-(4 colours, 2 widths), highlighter, stroke eraser, text note, clear all, done. Strokes are stored in
-the document (`doc.ink: { id, tool, color, width, points: [timeNs, y-in-row-space]… }[]`, anchored
-to time and row so they follow zoom/scroll), kept in the waveformer block, optional in image export
-(an export option "피드백 포함"), and readable via MCP (`get_ink`, `clear_ink`).
+(This was feedback mode with pen ink before the Markup rename; docs/design/markup.md has the full model.) View-only mode for drawing on top of the waveform. Editing is locked; a floating palette (top right, draggable) offers select, pen, highlighter, eraser, rectangle, rounded rectangle, ellipse, line, arrow, text box and range bracket, with a style row that follows the selection (color, width, dash, fill, opacity, font size, arrowheads). Items live in the document (`doc.markup`), anchored to time (ns) and rows so they follow zoom and scroll, are drawn outside markup mode too, are copied with cell ranges, are included in image export by default (option "마크업 포함") and are readable and writable through MCP (`list_markup`, `add_markup`, `update_markup`, `remove_markup`; `get_ink` and `clear_ink` remain as aliases).
 
 ## 6. Context menus
 
@@ -98,10 +94,10 @@ export type SelectionInfo =
   | { kind: 'arrow'; id: string } | { kind: 'dimension'; id: string }
   | { kind: 'clockRow'; rowId: string }
 
-export type EditorTool = 'select' | 'draw' | 'link' | 'painter' | 'feedback'
+export type EditorTool = 'select' | 'draw' | 'link' | 'painter' | 'markup'
 ```
 - WaveEditor reports `onSelectionInfo(info)` on every selection change and takes `tool: EditorTool`.
 - The format bar acts through the document (`apply(fn)`), plus a small `EditorCommands` handle from
   WaveEditor for things that need editor state (`insertGapAtSelection()`, `editValue()`, `renameRow()`).
-- Feedback mode = `tool === 'feedback'`; the ink overlay is a separate layer component given the same
+- Markup mode = `tool === 'markup'`; the markup overlay is a separate layer component given the same
   viewport transform the gap layer uses.

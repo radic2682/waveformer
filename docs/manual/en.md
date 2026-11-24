@@ -120,6 +120,19 @@ Arrows connect one transition to another, also between different clock domains.
 Double-click an arrow to edit its label. Right-click it to switch between curved and straight. Select it and press Del to delete.
 Esc clears the selection. H returns to the hand tool.
 
+## Markup
+
+Markup is for drawing on top of the waveform: circle a glitch, point at an edge, bracket a time window, leave a note. It never changes the waveform. Choose `Markup` in the toolbar (M).
+
+- The palette offers select, pen, highlighter, eraser, rectangle, rounded rectangle, ellipse, line, arrow, text box and range bracket. Drag to draw. A text box takes a click (type, Enter to finish); drag instead to give it a pointer to what it talks about. A range bracket takes a drag from one cycle to another and then a label.
+- The second palette row follows the selection: color, line width, solid, dashed or dotted, fill (none, tint, solid), opacity, font size and arrowheads. With nothing selected it sets the style of the next shape. Drag the grip on the left of the palette to move it out of the way.
+- Click a shape to select it, Shift+click to add more, or drag on empty space to select the shapes inside a box. Drag a shape to move it, drag a handle to resize. Arrow keys nudge the selection (Shift for 10 px), Ctrl+D duplicates, Ctrl+C and Ctrl+V copy and paste, Del deletes. Right-click a shape for colors, line style, fill, order (to front, to back) and delete. Every move, resize or style change is one undo step.
+- Shapes snap to cycle edges and to the top, middle and bottom of rows. The magnet button turns snapping off; holding Alt turns it off while you draw. Shift keeps a rectangle square and a line at 45 degrees.
+- Markup stays in place when you zoom, scroll or insert rows, and is visible in every tool. It can only be edited in markup mode, and it never gets in the way of editing cells.
+- Copying a range of cells (Ctrl+C) takes the markup that lies inside it, and Ctrl+V pastes it relative to the paste position. Copying whole rows takes the markup anchored to them.
+- The image export and `Copy` include markup by default. Turn it off with `Include markup` in the export window; the choice is remembered.
+- Markup is saved in the file (the `waveformer` block) and an AI assistant connected through MCP can read and draw it.
+
 ## Zoom and long diagrams
 
 A diagram can be up to 100,000 cycles long. Only the part on screen is drawn, so even very long diagrams open, scroll and edit quickly.

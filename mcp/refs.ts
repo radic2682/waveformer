@@ -2,7 +2,7 @@
  * Looking things up by the names a model would use: rows by name (or "domain/name", or id),
  * domains by name, arrows by id or "#n", markers by letter, id or "#n".
  */
-import { type Anchor, type Arrow, type Dimension, type Domain, type RowGroup, type Marker, type SignalRow, type WaveDoc, clockRowId, isClockRowId, slotCount } from '../src/core/model'
+import { type Anchor, type Arrow, type Dimension, type Domain, type MarkupItem, type RowGroup, type Marker, type SignalRow, type WaveDoc, clockRowId, isClockRowId, slotCount } from '../src/core/model'
 import { markerLabel } from '../src/core/markers'
 import { groupsOf } from '../src/core/groups'
 import { ToolError, suggest } from './errors'
@@ -166,5 +166,16 @@ export function resolveGroup(doc: WaveDoc, ref: string, domain?: Domain): { doma
   const hint = suggest(ref, all)
   throw new ToolError(
     `No group named "${ref}". ${all.length ? `Groups: ${all.map((n) => `"${n}"`).join(', ')}.${hint.length ? ` Did you mean "${hint[0]}"?` : ''}` : 'The diagram has no groups; create one with add_group.'}`,
+  )
+}
+
+/** Markup item by id or "#n" (1-based, in the order list_markup and describe_diagram show them). */
+export function resolveMarkup(doc: WaveDoc, ref: string): MarkupItem {
+  const items = doc.markup ?? []
+  const hash = /^#(\d+)$/.exec(ref)
+  const m = hash ? items[Number(hash[1]) - 1] : items.find((x) => x.id === ref)
+  if (m) return m
+  throw new ToolError(
+    `No markup item "${ref}". ${items.length ? `Use an id or "#n" from list_markup (1..${items.length}).` : 'The diagram has no markup; create some with add_markup.'}`,
   )
 }

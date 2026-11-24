@@ -122,10 +122,10 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 |---|---|---|
 | `create_diagram` | `path`, `cycles?`, `domains?`, `overwrite?` | New file. `domains`: `[{name?, period_ns?, async?, signals?: [{name, kind?: bit/bus/clock, wave?, values?, unit?, width?, radix?, color?}]}]`. Fails if the file exists unless `overwrite`. |
 | `open_diagram` | `path` | Read and validate a file, return the summary. |
-| `get_ink` | `path` | Feedback ink: stroke, highlight and note counts, time range in ns, note texts. |
-| `describe_diagram` | `path`, `format?: text/json` | Summary: domains, rows with per-cycle wave strings, groups, arrows (`#n`), dimensions (`#n`), markers. |
+| `list_markup` | `path` | Markup over the waveform (rectangles, ellipses, lines, arrows, text boxes, range brackets, pen): every item with kind, place (cycle and row), text and style, plus counts, time range in ns and the text of every text box. `get_markup` and the old name `get_ink` do the same. |
+| `describe_diagram` | `path`, `format?: text/json` | Summary: domains, rows with per-cycle wave strings, groups, arrows (`#n`), dimensions (`#n`), markers, markup (`#n`, one line each). |
 | `save_diagram` | `path`, `save_as?`, `overwrite?` | Rewrite in canonical form or save a copy. |
-| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `ink?`, `output_path?` | PNG returned as an image, SVG as text; optionally also written to a file. |
+| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `markup?` (default true), `output_path?` | PNG returned as an image, SVG as text; optionally also written to a file. |
 | `export_wavedrom` | `path`, `out_path?`, `include_extension?` | WaveDrom WaveJSON text (plain, without the Waveformer block by default). |
 | `import_wavedrom` | `path`, `json`, `overwrite?` | New diagram from WaveJSON text or object. Groups become domains, `node`/`edge` become arrows. |
 | `batch_edit` | `path`, `ops[]` | Many edits, one atomic save (see below). |
@@ -139,7 +139,6 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 | `add_clock` | `name`, `domain?`, `color?`, `index?` (an extra clock row, same as `add_clock_row` with div 1) |
 | `add_clock_row` | `name`, `domain?`, `div?` (1, 2, 4, 8, 16 ...), `phase?` (0 or 0.5 cycles), `gates?` (`[[start, end], ...]` cycle ranges held low), `color?`, `index?` (a derived divided or gated clock) |
 | `set_clock_row` | `row`, `div?`, `phase?`, `gates?` |
-| `clear_ink` | `confirm: true` (delete all feedback ink) |
 | `remove_row` | `row` (attached arrows go too) |
 | `rename_row` | `row`, `new_name` |
 | `move_row` | `row`, `index` |
@@ -173,6 +172,27 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 | `add_marker` | `time_ns` or `cycle` |
 | `remove_marker` | `marker` (letter, id or `#n`) |
 | `clear_markers` | none |
+
+### Markup
+
+Markup is what the person draws with the Markup tool (key M) over the waveform: review comments, call-outs and measured windows. Items are anchored to a cycle and a row, so they follow zoom, scrolling and row edits. Rendered images include markup by default; pass `markup: false` for a clean picture. Copying a cell range (`copy_range` / `paste_range`) carries the markup inside the range.
+
+A point is `{cycle, row, at?}`: the cycle on that row's domain ruler (2.5 is the middle of cycle 2), the row name (or `clock:<domain>`), and `at`: `top`, `middle`, `bottom` or a number of rows from the row top (0 top, 1 bottom, 1.5 half a row below it).
+
+| Tool | Arguments |
+|---|---|
+| `add_markup` | `kind: rectangle/rounded_rectangle/ellipse/line/arrow/text/span/pen/highlighter`, `from?`, `to?`, `points?` (pen and highlighter), `text?`, `color?`, `width?`, `dash?: solid/dashed/dotted`, `fill?: none/tint/solid`, `opacity?`, `font_size?`, `head?: none/end/both` |
+| `update_markup` | `id` (id or `#n`), then any of `from`, `to`, `points`, `text`, `color`, `width`, `dash`, `fill`, `opacity`, `font_size`, `head` |
+| `remove_markup` | `id` (id, `#n` or a list) |
+| `clear_markup` | `confirm: true` (delete all markup; `clear_ink` is the old name) |
+
+Kinds: `rectangle`, `rounded_rectangle` and `ellipse` take `from` and `to` as opposite corners (defaults: top of the first row and bottom of the last). `line` and `arrow` run from `from` to `to` (an arrow has a head at the end by default). `text` is a box with its top-left at `from`; add `to` for a callout pointer. `span` is a horizontal bracket with end ticks between two cycles and an optional `text` label. `pen` and `highlighter` take `points`. Colors: `red`, `orange`, `green`, `teal`, `blue`, `violet`, `pink`, `grey`, `text` (the theme text color), a hex or a CSS name; the palette names follow the theme.
+
+```text
+add_markup  kind ellipse  from {cycle 4, row ack, at top}  to {cycle 6, row ack, at bottom}  color red  dash dashed
+add_markup  kind text  from {cycle 6.5, row req, at top}  to {cycle 6, row ack}  text "late by 1T"  fill tint
+add_markup  kind span  from {cycle 2, row data}  to {cycle 5, row data}  text tSU
+```
 
 ### Groups and dimensions
 

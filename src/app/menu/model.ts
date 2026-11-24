@@ -56,6 +56,8 @@ export interface MenuChoiceRow {
   heading: string
   icon: MenuIcon
   options: MenuChoice[]
+  /** 선택지가 많을 때 간격과 안쪽 여백을 줄여 한 줄에 담는다 */
+  dense?: boolean
 }
 
 export type MenuEntry = MenuItem | MenuSeparator | MenuNote | MenuChoiceRow

@@ -11,7 +11,7 @@
  */
 import { themedRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
-import { buildInkSvg } from './inkSvg'
+import { buildMarkupSvg } from './markupSvg'
 import { displayBusValue } from '../../core/busvalue'
 import { rowStyleOf } from '../../core/rowstyle'
 import { clockRowLabel } from '../../core/clocklabel'
@@ -517,18 +517,20 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     })
   }
 
-  // 피드백 잉크
-  let inkOut = ''
-  if (o.ink && doc.ink?.length) {
-    inkOut = buildInkSvg(doc.ink, {
+  // 마크업: 도형, 펜, 글자 상자
+  let markupOut = ''
+  if (o.markup && doc.markup?.length) {
+    markupOut = buildMarkupSvg(doc.markup, {
       pxPerNs: layout.pxPerNs,
       timeOffset: crop.timeOffset,
       spanNs: doc.cycles * doc.domains[0]!.period,
       rowTop: (id) => rowTop.get(id) ?? null,
       rowH: ROW_H,
-      dark: o.style === 'dark',
-      knock,
-      textColor: pal.ink,
+      colorOf: (c) => (c === 'text' ? pal.ink : (themedRowColor(c, style.lanes) ?? pal.ink)),
+      paper: knock,
+      ink: pal.ink,
+      solidText: knock,
+      height: bottomY,
     })
   }
 
@@ -558,7 +560,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   out.push(...ruler.map((r) => r))
   out.push(`<g transform="translate(${f(X0 + off)} ${f(off)})" stroke-width="${f(wave.px)}">${waves.join('')}</g>`)
   if (gapsOut.length) out.push(`<g transform="translate(${f(X0)} 0)">${gapsOut.join('')}</g>`)
-  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}${inkOut}</g>`)
+  out.push(`<g transform="translate(${f(X0)} 0)">${arrows.join('')}${dimsOut.join('')}${markers.join('')}${labels.join('')}${markupOut}</g>`)
   out.push(`<g>${heads.join('')}${texts.join('')}${cap.join('')}</g>`)
   out.push('</svg>')
   return { svg: out.join('\n'), width, height, cycles: doc.cycles, rows: rowCount }

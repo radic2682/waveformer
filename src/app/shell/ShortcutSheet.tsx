@@ -29,7 +29,7 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [['B'], 'sc.draw'],
       [['L'], 'sc.link'],
       [['P'], 'sc.painter'],
-      [['F'], 'sc.feedback'],
+      [['M'], 'sc.markup'],
       [['Alt', { key: 'sc.drag' }], 'sc.dimension'],
       [['Ctrl', { key: 'sc.drag' }], 'sc.rangeSelect'],
       [['G'], 'sc.step'],
@@ -75,6 +75,18 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [['Alt', { key: 'sc.click' }], 'sc.paintZ'],
       [['Ctrl', 'F'], 'sc.find'],
       [['Ctrl', 'Shift', 'J'], 'sc.source'],
+    ],
+  },
+  {
+    title: 'sc.markupGroup',
+    rows: [
+      [['Ctrl', 'D'], 'sc.markupDup'],
+      [['Ctrl', 'C', 'V'], 'sc.markupCopy'],
+      [['Del'], 'sc.markupDel'],
+      [['Shift', { key: 'sc.click' }], 'sc.markupMulti'],
+      [['Shift', { key: 'sc.drag' }], 'sc.markupKeep'],
+      [['Alt', { key: 'sc.drag' }], 'sc.markupNoSnap'],
+      [['←', '→', '↑', '↓'], 'sc.markupNudge'],
     ],
   },
   {

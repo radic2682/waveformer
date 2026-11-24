@@ -10,7 +10,7 @@ import { dimText } from '../src/core/annotations'
 import { groupChain, groupsOf } from '../src/core/groups'
 import { compressRepeats } from '../src/core/repeat'
 import { formatWave } from './dsl'
-import { inkBounds } from '../src/core/ink'
+import { type MarkupInfo, markupBounds, markupInfo, markupLine } from '../src/core/markup'
 import { formatCycle, rowLabel } from './refs'
 
 export interface RowView {
@@ -51,6 +51,8 @@ export interface DocView {
   arrows: { n: number; id: string; from: string; to: string; label: string; style: string }[]
   dimensions: { n: number; id: string; from: string; to: string; text: string; side: string }[]
   markers: { label: string; id: string; time_ns: number }[]
+  /** Markup items (shapes, text, pen) drawn over the waveform, anchored to row and cycle. */
+  markup: MarkupInfo[]
 }
 
 /** Cycles from..to (to exclusive) of the base domain; omitted ends mean the start or the end. */
@@ -120,6 +122,7 @@ export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
       side: a.side,
     })),
     markers: doc.markers.map((m) => ({ label: markerLabel(doc, m.id), id: m.id, time_ns: m.t })),
+    markup: (doc.markup ?? []).map((m, i) => markupInfo(doc, m, i + 1)),
   }
 }
 
@@ -181,10 +184,6 @@ export function describeDoc(doc: WaveDoc, path?: string, win?: CycleWindow): str
     if (d.groups.length) out.push(`  groups: ${d.groups.map((g) => `"${g.name}" (${g.rows} row${g.rows === 1 ? '' : 's'}${g.collapsed ? ', collapsed' : ''}${g.parent ? `, inside "${g.parent}"` : ''})`).join(', ')}`)
   }
   out.push('')
-  if (doc.ink?.length) {
-    const b = inkBounds(doc)
-    out.push(`feedback ink: ${doc.ink.length} item(s), see get_ink${b ? ` (${b.t0} to ${b.t1} ns)` : ''}`)
-  }
   if (v.arrows.length) {
     out.push('arrows (row@cycle):')
     for (const a of v.arrows) out.push(`  #${a.n} ${a.from} -> ${a.to}${a.label ? ` "${a.label}"` : ''} ${a.style} [id ${a.id}]`)
@@ -206,6 +205,13 @@ export function describeDoc(doc: WaveDoc, path?: string, win?: CycleWindow): str
       out.push(`  ${markerLabel(doc, a.id)} to ${markerLabel(doc, b.id)}: ${d.ns} ns = ${Math.round(d.cycles * 100) / 100} cycles`)
     }
   } else out.push('markers: none')
+  const mk = doc.markup ?? []
+  if (mk.length) {
+    const bd = markupBounds(doc)
+    out.push(`markup (shapes over the waveform, row@cycle; see list_markup)${bd ? `, ${bd.t0} to ${bd.t1} ns` : ''}:`)
+    mk.slice(0, 40).forEach((m, i) => out.push(markupLine(doc, m, i + 1)))
+    if (mk.length > 40) out.push(`  ... and ${mk.length - 40} more`)
+  } else out.push('markup: none')
   return out.join('\n')
 }
 
@@ -217,6 +223,7 @@ interface Keyed {
   arrows: Map<string, string>
   markers: Map<string, string>
   dims: Map<string, string>
+  markup: Map<string, string>
 }
 
 function keyed(doc: WaveDoc): Keyed {
@@ -250,7 +257,9 @@ function keyed(doc: WaveDoc): Keyed {
     for (const g of v.domains[di]!.groups) header.set(`group:${d.id}:${g.name}`, `group "${g.name}" in ${d.name}: ${g.rows} row(s)${g.collapsed ? ', collapsed' : ''}`)
     for (const g of v.domains[di]!.gaps) header.set(`gap:${g.id}`, `gap at cycle ${g.cycle} in ${d.name}${g.row ? ` on ${g.row}` : ' (whole domain)'}`)
   })
-  return { header, rows, arrows, markers, dims }
+  const markup = new Map<string, string>()
+  ;(doc.markup ?? []).forEach((m, i) => markup.set(m.id, markupLine(doc, m, i + 1).trim()))
+  return { header, rows, arrows, markers, dims, markup }
 }
 
 const cut = (t: string) => (t.length > 900 ? `${t.slice(0, 900)}... (cut)` : t)
@@ -274,6 +283,7 @@ export function diffDocs(before: WaveDoc, after: WaveDoc): string[] {
   diffMap('arrow ', a.arrows, b.arrows, out)
   diffMap('dimension ', a.dims, b.dims, out)
   diffMap('', a.markers, b.markers, out)
+  diffMap('markup ', a.markup, b.markup, out)
   // adding or removing a row shifts the order; the + / - line already says so
   return out.some((l) => /^[+-] row /.test(l)) ? out.filter((l) => !l.startsWith('~ row order')) : out
 }

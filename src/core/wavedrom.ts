@@ -293,7 +293,7 @@ export function parseWaveFile(text: string): WaveDoc {
   if (embedded) {
     carryColors(embedded, imported)
     imported.markers = embedded.markers
-    if (embedded.ink?.length) imported.ink = embedded.ink
+    if (embedded.markup?.length) imported.markup = embedded.markup
   }
   return imported
 }

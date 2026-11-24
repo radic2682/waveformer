@@ -26,7 +26,7 @@ describe('view mode state', () => {
 describe('view mode guards', () => {
   it('lets only the select tool through', () => {
     expect(toolAllowed('draw', true)).toBe(false)
-    expect(toolAllowed('feedback', true)).toBe(false)
+    expect(toolAllowed('markup', true)).toBe(false)
     expect(toolAllowed('select', true)).toBe(true)
     expect(toolAllowed('draw', false)).toBe(true)
     expect(effectiveTool('painter', true)).toBe('select')

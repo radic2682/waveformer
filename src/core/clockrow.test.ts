@@ -159,15 +159,15 @@ describe('clock rows in files', () => {
       arrows: [],
       markers: [],
     })!
-    expect(old.version).toBe(5)
+    expect(old.version).toBe(6)
     expect(old.domains[0]!.rows[0]!.kind).toBe('bit')
-    expect(old.ink).toBeUndefined()
+    expect(old.markup).toBeUndefined()
   })
 })
 
 describe('document version 5', () => {
   const base = { cycles: 4, domains: [{ id: 'd', name: 'clk', period: 10, rows: [{ id: 'r1', name: 'a', kind: 'bit', width: 1, color: null, values: ['0', '1', '0', '1'] }] }], arrows: [], markers: [] }
-  it('opens version 3 and both kinds of version 4 files and stamps version 5', () => {
+  it('opens version 3 and both kinds of version 4 files and stamps the current version', () => {
     const v3 = coerceDoc({ version: 3, ...base })!
     const gapsAndText = coerceDoc({
       version: 4,
@@ -180,10 +180,10 @@ describe('document version 5', () => {
       domains: [{ ...base.domains[0]!, rows: [{ id: 'c', name: 'c', kind: 'clock', width: 1, color: null, values: [], clock: { div: 2, phase: 0, gates: [] } }] }],
       ink: [{ id: 'i1', tool: 'pen', color: '#cf4a3c', width: 2, points: [[0, 0.5], [10, 0.5]] }],
     })!
-    expect([v3.version, gapsAndText.version, clockAndInk.version]).toEqual([5, 5, 5])
+    expect([v3.version, gapsAndText.version, clockAndInk.version]).toEqual([6, 6, 6])
     expect(gapsAndText.domains[0]!.gaps).toHaveLength(1)
     expect(gapsAndText.domains[0]!.rows[0]!.kind).toBe('text')
     expect(clockAndInk.domains[0]!.rows[0]!.kind).toBe('clock')
-    expect(clockAndInk.ink).toHaveLength(1)
+    expect(clockAndInk.markup).toHaveLength(1)
   })
 })

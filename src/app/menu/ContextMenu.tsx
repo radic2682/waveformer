@@ -143,7 +143,7 @@ export function ContextMenu({
         if (isNote(e)) return <p key={`note-${i}`} className="app-context-note">{e.note}</p>
         if (isChoiceRow(e)) {
           return (
-            <div key={e.key} className="app-context-row" role="group" aria-label={e.heading}>
+            <div key={e.key} className={`app-context-row${e.dense ? ' is-dense' : ''}`} role="group" aria-label={e.heading}>
               <Glyph icon={e.icon} />
               <span className="app-context-label">{e.heading}</span>
               <span className="app-context-choices">

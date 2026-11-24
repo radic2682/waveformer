@@ -122,10 +122,10 @@ Changes:
 |---|---|---|
 | `create_diagram` | `path`, `cycles?`, `domains?`, `overwrite?` | 새 파일. `domains`: `[{name?, period_ns?, async?, signals?: [{name, kind?: bit/bus/clock, wave?, values?, unit?, width?, radix?, color?}]}]`. 파일이 있으면 `overwrite` 없이는 실패. |
 | `open_diagram` | `path` | 파일을 읽어 확인하고 요약을 돌려줌 |
-| `describe_diagram` | `path`, `format?: text/json` | 요약: 도메인, 사이클별 파형 문자열이 있는 행, 화살표(`#n`), 표지 |
-| `get_ink` | `path` | 피드백 잉크: 펜, 형광펜, 메모 개수와 시간 범위(ns), 메모 글자 |
+| `describe_diagram` | `path`, `format?: text/json` | 요약: 도메인, 사이클별 파형 문자열이 있는 행, 화살표(`#n`), 표지, 마크업(`#n`, 한 줄씩) |
+| `list_markup` | `path` | 파형 위의 마크업(사각형, 타원, 직선, 화살표, 글자 상자, 범위 표시, 펜): 항목마다 종류, 자리(사이클과 행), 글자, 스타일, 그리고 개수, 시간 범위(ns), 글자 상자의 글자. `get_markup`과 예전 이름 `get_ink`도 같습니다. |
 | `save_diagram` | `path`, `save_as?`, `overwrite?` | 표준 형태로 다시 쓰거나 사본 저장 |
-| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `ink?`, `output_path?` | PNG는 이미지로, SVG는 텍스트로 돌려주고 원하면 파일로도 저장 |
+| `render` | `path`, `format?: png/svg`, `style?: screen/paper/dark`, `ruler?: cycle/time/off`, `grid?`, `scale?`, `transparent?`, `zoom?`, `edge_style?: square/slope`, `markup?`(기본 true), `output_path?` | PNG는 이미지로, SVG는 텍스트로 돌려주고 원하면 파일로도 저장 |
 | `export_wavedrom` | `path`, `out_path?`, `include_extension?` | WaveDrom WaveJSON 텍스트(기본은 Waveformer 블록 없는 순수 WaveDrom) |
 | `import_wavedrom` | `path`, `json`, `overwrite?` | WaveJSON 텍스트나 객체로 새 다이어그램. 묶음은 도메인, `node`/`edge`는 화살표가 됩니다. |
 | `batch_edit` | `path`, `ops[]` | 여러 편집을 한 번에 저장(아래 참고) |
@@ -139,7 +139,6 @@ Changes:
 | `add_clock` | `name`, `domain?`, `color?`, `index?` (추가 클럭 행, `add_clock_row`의 div 1과 같음) |
 | `add_clock_row` | `name`, `domain?`, `div?` (1, 2, 4, 8, 16 ...), `phase?` (0 또는 0.5 사이클), `gates?` (Low로 붙잡는 사이클 범위 `[[시작, 끝], ...]`), `color?`, `index?` (분주 또는 gated 클럭) |
 | `set_clock_row` | `row`, `div?`, `phase?`, `gates?` |
-| `clear_ink` | `confirm: true` (피드백 잉크 모두 삭제) |
 | `remove_row` | `row` (붙은 화살표도 함께 지움) |
 | `rename_row` | `row`, `new_name` |
 | `move_row` | `row`, `index` |
@@ -173,6 +172,21 @@ Changes:
 | `add_marker` | `time_ns` 또는 `cycle` |
 | `remove_marker` | `marker` (글자, id, `#n`) |
 | `clear_markers` | 없음 |
+
+### 마크업
+
+마크업은 마크업 도구(M 키)로 파형 위에 그린 표시입니다. 검토 의견, 가리키기, 시간 범위 표시에 씁니다. 항목은 사이클과 행에 묶여 있어서 확대, 스크롤, 행 편집을 따라갑니다. 이미지에는 기본으로 마크업이 들어가고, 깨끗한 그림은 `markup: false` 로 받습니다. 칸 범위를 복사하면(`copy_range` / `paste_range`) 범위 안의 마크업도 같이 갑니다.
+
+점은 `{cycle, row, at?}` 입니다. `cycle` 은 그 행 도메인의 눈금 기준 사이클(2.5 는 사이클 2의 가운데), `row` 는 행 이름(또는 `clock:<도메인>`), `at` 은 `top`, `middle`, `bottom` 또는 행 윗변에서 내려온 행 수(0 윗변, 1 아랫변, 1.5 는 행 아래로 반 칸)입니다.
+
+| 도구 | 인자 |
+|---|---|
+| `add_markup` | `kind: rectangle/rounded_rectangle/ellipse/line/arrow/text/span/pen/highlighter`, `from?`, `to?`, `points?`(펜과 형광펜), `text?`, `color?`, `width?`, `dash?: solid/dashed/dotted`, `fill?: none/tint/solid`, `opacity?`, `font_size?`, `head?: none/end/both` |
+| `update_markup` | `id`(id 또는 `#n`), 그리고 `from`, `to`, `points`, `text`, `color`, `width`, `dash`, `fill`, `opacity`, `font_size`, `head` 중 바꿀 것 |
+| `remove_markup` | `id`(id, `#n` 또는 목록) |
+| `clear_markup` | `confirm: true`(마크업 모두 삭제. `clear_ink` 는 예전 이름) |
+
+종류: `rectangle`, `rounded_rectangle`, `ellipse` 는 `from` 과 `to` 가 마주 보는 모서리입니다(기본은 첫 행의 윗변과 끝 행의 아랫변). `line` 과 `arrow` 는 `from` 에서 `to` 까지이고 화살표는 끝에 촉이 기본으로 붙습니다. `text` 는 `from` 이 왼쪽 위인 상자이고, `to` 를 주면 가리키는 끝이 생깁니다. `span` 은 두 사이클 사이의 가로 괄호이며 `text` 레이블을 달 수 있습니다. `pen` 과 `highlighter` 는 `points` 를 받습니다. 색은 `red`, `orange`, `green`, `teal`, `blue`, `violet`, `pink`, `grey`, `text`(테마 글자색), hex, CSS 이름이고 팔레트 이름은 테마를 따라갑니다.
 
 ### 그룹과 치수
 
