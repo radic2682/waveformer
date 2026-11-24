@@ -8,7 +8,7 @@ Workflow
 1. get_state: open documents (doc_id, name, dirty), the active one, the screen (editor or VCD viewer), settings. Omit doc_id to use the active tab; pass doc_id to work on another.
 2. new_doc (a spec with domains and wave strings) or open_file / open_example. describe_diagram shows rows as wave strings you can write back.
 3. Draw with the edit tools (set_wave, add_signal, add_bus, add_arrow, add_dimension, add_marker, add_group ...) or batch_edit for many ops as ONE undo step.
-4. render_png and look at the picture. Fix what is wrong, render again.
+4. render_png and look at the picture. Fix what is wrong, render again. Markup (shapes, text boxes, range brackets drawn over the waveform: list_markup, add_markup) is drawn in images by default; the person may have left review comments there.
 5. save (or save_as with a path). A new document goes to the person's default save folder when one is set in Settings, otherwise save needs save_as with a path. Closing or overwriting needs confirm: true.
 
 Time is in cycles of a domain clock, 0-based, halves as 2.5. Rows are addressed by name ("req", or "domain/name"). Wave strings: 0 1 x z = . p n; read resource waveformer://guide/wave-strings once.
@@ -21,7 +21,7 @@ Call waveformer_guide for details by topic.`
 const OVERVIEW = `# Waveformer overview
 
 - **Documents are live tabs.** Each tab has a stable \`doc_id\` (see get_state). Leave doc_id out to use the active tab.
-- A diagram has one or more **domains** (clock domains, each with a period in ns) holding **rows**: 1-bit signals, multi-bit buses, derived clock rows (add_clock_row: div, phase, gates). A reviewer may leave pen ink and notes (get_ink). A clocked domain also has an automatic clock row addressed as \`clock:<domain>\`.
+- A diagram has one or more **domains** (clock domains, each with a period in ns) holding **rows**: 1-bit signals, multi-bit buses, derived clock rows (add_clock_row: div, phase, gates). A reviewer may leave markup over the waveform (list_markup): shapes, arrows, text boxes, range brackets, pen. A clocked domain also has an automatic clock row addressed as \`clock:<domain>\`.
 - Length is \`cycles\` of the first (base) domain. Cycle numbers are 0-based; cycle 2 starts at clock edge 2; half cycles are 2.5.
 - Rows are named by their name ("req"). If two domains reuse a name, write "domain/name".
 - Extras: **arrows** (causality between two edges), **dimensions** (measured time between two edges), **groups** (collapsible row headers), **markers** (A..H on the ruler), per-row colors, bus radix.
@@ -67,11 +67,11 @@ const UNDO = `# Undo and visibility
 const TOOLS = `# Tool map
 
 State: get_state, list_tabs, list_themes, switch_tab, close_tab, close_all_tabs, new_doc, open_file, open_example, save, save_as, undo, redo.
-Read: describe_diagram, get_ink (review ink and notes), export_wavedrom, render_png, render_svg.
+Read: describe_diagram, list_markup (get_markup, get_ink are aliases), export_wavedrom, render_png, render_svg.
 Edit rows: add_signal, add_bus, add_text, add_clock, add_clock_row (divided or gated clock), set_clock_row, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind (bit, bus, text), set_row_style, set_bus_radix, set_bus_width. Time breaks: add_gap, remove_gap.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.
 Annotations: add_arrow, update_arrow, remove_arrow, add_dimension, update_dimension, remove_dimension, add_marker, move_marker, remove_marker, clear_markers.
-Feedback: get_ink, clear_ink (confirm true). Ink is drawn by the person in feedback mode; render with ink true to include it.
+Markup: list_markup, add_markup, update_markup, remove_markup, clear_markup (confirm true; clear_ink is the old name). Images (render_png, render_svg, export_image) include markup by default; pass markup false for a clean picture. See the "markup" guide page.
 Structure: add_group, ungroup, collapse_group, rename_group, move_group, add_domain, remove_domain, rename_domain, set_domain_period, set_domain_async, set_name_width.
 Batch: batch_edit (all edit ops above as {"op": name, ...}).
 Import/export: import_wavedrom, export_wavedrom, export_image (png/svg to a path or the clipboard).
@@ -79,7 +79,34 @@ View (Ui): select, scroll_to, find, set_zoom, set_settings, show_dialog.
 VCD: vcd_open, vcd_close, vcd_state, vcd_list_signals, vcd_add_rows, vcd_remove_rows, vcd_set_radix, vcd_add_region, vcd_remove_region, vcd_add_marker, vcd_remove_marker, vcd_set_view, vcd_save_session, vcd_load_session, vcd_import, vcd_to_diagram.
 History: ai_changes, ai_undo.`
 
+const MARKUP = `# Markup
+
+The Markup tool (M in the app) lets the person, and you, draw over the waveform. Markup is for review comments, call-outs and measuring windows; it never changes the waveform. It is saved in the file and copied with cells.
+
+## Kinds
+- rectangle, rounded_rectangle, ellipse: \`from\` is one corner and \`to\` the opposite corner.
+- line, arrow: \`from\` to \`to\`. Arrows have a head at the end; \`head\` can be none, end or both.
+- text: a box with text at \`from\` (its top-left). Add \`to\` to make a callout whose pointer ends there. \`text\` is required.
+- span: a horizontal bracket with end ticks from \`from.cycle\` to \`to.cycle\`, with an optional label (\`text\`). Use it for a time window ("setup", "tSU").
+- pen, highlighter: \`points\`, a list of at least two points.
+
+## Anchors
+A point is \`{cycle, row, at}\`: the cycle on that row's domain ruler (2.5 = middle of cycle 2), the row name (or "clock:<domain>"), and \`at\`: top, middle, bottom or a number of rows from the row top (0 top, 1 bottom, 1.5 half a row below). Boxes default to top for from and bottom for to; the rest default to middle. Example, circle the ack pulse and label it:
+
+\`\`\`
+add_markup {"kind":"ellipse","from":{"cycle":4,"row":"ack","at":"top"},"to":{"cycle":6,"row":"ack","at":"bottom"},"color":"red","dash":"dashed"}
+add_markup {"kind":"text","from":{"cycle":6.5,"row":"req","at":"top"},"to":{"cycle":6,"row":"ack","at":"middle"},"text":"late by 1T","fill":"tint"}
+add_markup {"kind":"span","from":{"cycle":2,"row":"data","at":"top"},"to":{"cycle":5,"row":"data"},"text":"tSU"}
+\`\`\`
+
+## Style
+color (red, orange, green, teal, blue, violet, pink, grey, text, a hex or a CSS name; palette colors follow the theme), width (px, 0 = no outline), dash (solid, dashed, dotted), fill (none, tint, solid; boxes, ellipses and text), opacity (0.1 to 1), font_size (text and span label), head (line, arrow, callout pointer).
+
+## Reading and changing
+list_markup returns every item with its id, kind, place (cycle and row), text and style, in drawing order (later items are on top). update_markup takes the id or "#n" and only the fields that change; remove_markup deletes by id; clear_markup needs confirm true. describe_diagram lists markup in one line each. render_png and render_svg draw markup unless markup is false. Copying a cell range in the app (copy_range / paste_range here too) carries the markup inside the range.`
+
 export const GUIDE_PAGES: Record<string, { title: string; text: string }> = {
+  markup: { title: 'Markup', text: MARKUP },
   overview: { title: 'Overview', text: OVERVIEW },
   'wave-strings': { title: 'Wave strings', text: `# Wave strings\n\n${WAVE_STRINGS}` },
   workflow: { title: 'Workflow', text: WORKFLOW },

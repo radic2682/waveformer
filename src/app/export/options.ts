@@ -42,8 +42,8 @@ export interface ExportOptions {
   caption: string
   /** 한 사이클의 가로 px. null 이면 화면 확대와 같게 */
   cycleW: number | null
-  /** 피드백 잉크를 그림에 넣는다. 기본은 끔이고 기억하지 않는다. */
-  ink: boolean
+  /** 마크업(도형, 펜, 글자 상자)을 그림에 넣는다. 기본은 켬이고 고른 값을 기억한다. */
+  markup: boolean
 }
 
 export const DEFAULT_OPTIONS: ExportOptions = {
@@ -62,7 +62,7 @@ export const DEFAULT_OPTIONS: ExportOptions = {
   title: '',
   caption: '',
   cycleW: null,
-  ink: false,
+  markup: true,
 }
 
 export const PAD_MIN = 0
@@ -73,7 +73,7 @@ export const CYCLE_W_MAX = 240
 const KEY = 'waveformer.export'
 
 /** 문서마다 다른 값(범위·선택·제목·사이클 폭)은 기억하지 않는다. */
-const REMEMBERED = ['format', 'style', 'scale', 'transparent', 'padding', 'ruler', 'grid', 'names', 'edge'] as const
+const REMEMBERED = ['format', 'style', 'scale', 'transparent', 'padding', 'ruler', 'grid', 'names', 'edge', 'markup'] as const
 
 const clampInt = (n: unknown, lo: number, hi: number, fallback: number): number => {
   const v = typeof n === 'number' ? n : Number(n)
@@ -98,7 +98,7 @@ export function normalizeOptions(raw: Partial<Record<keyof ExportOptions, unknow
   if (typeof raw.selectedOnly === 'boolean') o.selectedOnly = raw.selectedOnly
   if (typeof raw.title === 'string') o.title = raw.title.slice(0, 200)
   if (typeof raw.caption === 'string') o.caption = raw.caption.slice(0, 400)
-  if (typeof raw.ink === 'boolean') o.ink = raw.ink
+  if (typeof raw.markup === 'boolean') o.markup = raw.markup
   o.cycleW = raw.cycleW == null ? null : clampInt(raw.cycleW, CYCLE_W_MIN, CYCLE_W_MAX, 48)
   return o
 }

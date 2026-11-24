@@ -20,7 +20,13 @@ import {
   DOC_VERSION,
   MAX_CLOCK_DIV,
   MAX_CYCLES,
-  clearInk,
+  addMarkup,
+  clearMarkup,
+  removeMarkup,
+  updateMarkup,
+  markupDefaults,
+  type MarkupItem,
+  type MarkupKind,
   setClockRow,
   MIN_CYCLES,
   NAME_WIDTH_MAX,
@@ -48,6 +54,8 @@ import {
   valueAt,
   withRowValues,
 } from '../src/core/model'
+import { ROW_H, layoutDoc } from '../src/core/geometry'
+import { markupInfo, markupLine, rowTopOf } from '../src/core/markup'
 import { type Clip, clearSelection, copySelection, invertSelection, pasteClip } from '../src/core/selection'
 import { type WaveUnit, parseWave } from './dsl'
 import { ToolError } from './errors'
@@ -60,6 +68,7 @@ import {
   resolveDomain,
   resolveGroup,
   resolveMarker,
+  resolveMarkup,
   resolveRow,
   resolveSignalRow,
   rowLabel,
@@ -389,6 +398,111 @@ const endpoint = z.object({
   cycle: cycleNum('Cycle number (0-based, multiples of 0.5). The arrow attaches to the edge at the start of this cycle.'),
 })
 
+/* ── markup (shapes, text and pen over the waveform) ─────────────────── */
+
+const MK_KIND_NAMES = ['rectangle', 'rounded_rectangle', 'ellipse', 'line', 'arrow', 'text', 'span', 'pen', 'highlighter'] as const
+type MkKindName = (typeof MK_KIND_NAMES)[number]
+const MK_KIND: Record<MkKindName, MarkupKind> = { rectangle: 'rect', rounded_rectangle: 'round', ellipse: 'ellipse', line: 'line', arrow: 'arrow', text: 'text', span: 'span', pen: 'pen', highlighter: 'highlighter' }
+
+const mkPointArg = z.object({
+  cycle: z.number().min(0).describe('Cycle on the ruler of that row\'s domain. Fractions are fine (2.5 = middle of cycle 2).'),
+  row: z.string().min(1).describe('Row name, "domain/name", or "clock:<domain>".'),
+  at: z
+    .union([z.enum(['top', 'middle', 'bottom']), z.number()])
+    .optional()
+    .describe('Vertical place inside the row: "top", "middle", "bottom", or a number of rows from the row top (0 top, 1 bottom, 1.5 half a row below the row). Default depends on the kind: boxes use top for from and bottom for to, everything else middle.'),
+})
+type MkPoint = z.infer<typeof mkPointArg>
+
+const mkStyleShape = {
+  color: z.string().optional().describe('Line color: red, orange, green, teal, blue, violet, pink, grey, text (the theme text color), a hex like "#d94f4f" or a CSS color name. Palette names follow the theme (lighter in dark themes).'),
+  width: z.number().min(0).max(40).optional().describe('Line width in px (default 2; highlighter 16). 0 draws no outline.'),
+  dash: z.enum(['solid', 'dashed', 'dotted']).optional().describe('Line style (default solid).'),
+  fill: z.enum(['none', 'tint', 'solid']).optional().describe('Fill for rectangle, rounded_rectangle, ellipse and text: none (default), a translucent tint of the color, or solid.'),
+  opacity: z.number().min(0.1).max(1).optional().describe('Whole-item opacity 0.1 to 1 (default 1; highlighter 0.32).'),
+  font_size: z.number().min(8).max(48).optional().describe('Text size in px for text and span labels (default 13).'),
+  head: z.enum(['none', 'end', 'both']).optional().describe('Arrowheads for line and arrow (arrow defaults to "end"), and for the pointer of a text callout.'),
+}
+
+const MK_NAMED_COLORS: Record<string, string> = { red: '#cf4a3c', orange: '#e07a24', green: '#1e9e69', teal: '#1293a8', blue: '#2f7be6', violet: '#7a5cd6', purple: '#7a5cd6', pink: '#d6487f', grey: '#757575', gray: '#757575' }
+
+function mkColor(color: string): string {
+  const k = color.trim().toLowerCase()
+  if (k === 'text') return 'text'
+  return MK_NAMED_COLORS[k] ?? checkColor(color)
+}
+
+/** Where a point lands: the anchor row, the time in ns and the vertical place in rows from that row's top. */
+function mkResolvePoint(doc: WaveDoc, p: MkPoint, dflt: 'top' | 'middle' | 'bottom', what: string): { row: string; t: number; y: number; rowId: string } {
+  const ref = resolveRow(doc, p.row, { allowClock: true })
+  const cyc = p.cycle
+  if (!Number.isFinite(cyc) || cyc < 0) throw new ToolError(`${what}.cycle must be 0 or more.`)
+  const slots = slotCount(doc, ref.domain)
+  if (cyc * 2 > slots + 1e-9) throw new ToolError(`${what}.cycle ${cyc} is past the end of domain "${ref.domain.name}" (${slots / 2} cycles).`)
+  const at = p.at ?? dflt
+  const y = at === 'top' ? 0 : at === 'middle' ? 0.5 : at === 'bottom' ? 1 : at
+  if (!Number.isFinite(y)) throw new ToolError(`${what}.at must be top, middle, bottom or a number.`)
+  return { row: rowLabel(doc, ref.id), t: Math.round(cyc * ref.domain.period * 1000) / 1000, y, rowId: ref.id }
+}
+
+interface MkGeomArgs {
+  kind: MarkupKind
+  from?: MkPoint
+  to?: MkPoint
+  points?: MkPoint[]
+}
+
+/** The stored points and rows for a markup item from the cycle/row arguments. */
+function mkGeometry(doc: WaveDoc, a: MkGeomArgs): Pick<MarkupItem, 'points' | 'row' | 'row2'> {
+  const { kind } = a
+  const box = kind === 'rect' || kind === 'round' || kind === 'ellipse'
+  if (kind === 'pen' || kind === 'highlighter') {
+    const pts = a.points ?? (a.from && a.to ? [a.from, a.to] : null)
+    if (!pts || pts.length < 2) throw new ToolError(`${kind} needs points: a list of at least two {cycle, row, at} points.`)
+    if (pts.length > 400) throw new ToolError('A pen stroke can have at most 400 points.')
+    const lay = layoutDoc(doc, 48, 'square', ROW_H)
+    const rs = pts.map((p, i) => mkResolvePoint(doc, p, 'middle', `points[${i}]`))
+    const top0 = rowTopOf(lay, rs[0]!.rowId)
+    return {
+      row: rs[0]!.rowId,
+      points: rs.map((r) => {
+        const top = rowTopOf(lay, r.rowId)
+        return [r.t, top === null || top0 === null ? r.y : Math.round(((top + r.y * ROW_H - top0) / ROW_H) * 1000) / 1000] as [number, number]
+      }),
+    }
+  }
+  if (!a.from) throw new ToolError(`${kind} needs "from" ({cycle, row, at}).`)
+  const p0 = mkResolvePoint(doc, a.from, box || kind === 'text' ? 'top' : 'middle', 'from')
+  if (kind === 'text') {
+    if (!a.to) return { row: p0.rowId, points: [[p0.t, p0.y]] }
+    const p1 = mkResolvePoint(doc, a.to, 'middle', 'to')
+    return { row: p0.rowId, row2: p1.rowId, points: [[p0.t, p0.y], [p1.t, p1.y]] }
+  }
+  if (!a.to) throw new ToolError(`${kind} needs "to" ({cycle, row, at}) as well as "from".`)
+  const p1 = mkResolvePoint(doc, a.to, box ? 'bottom' : 'middle', 'to')
+  if (kind === 'span') {
+    if (p1.t === p0.t) throw new ToolError('span needs two different cycles.')
+    return { row: p0.rowId, points: [[p0.t, p0.y], [p1.t, p0.y]] }
+  }
+  return { row: p0.rowId, row2: p1.rowId, points: [[p0.t, p0.y], [p1.t, p1.y]] }
+}
+
+function mkStylePatch(a: { color?: string; width?: number; dash?: string; fill?: string; opacity?: number; font_size?: number; head?: string }): Partial<MarkupItem> {
+  const p: Partial<MarkupItem> = {}
+  if (a.color !== undefined) p.color = mkColor(a.color)
+  if (a.width !== undefined) p.width = a.width
+  if (a.dash !== undefined) p.dash = a.dash as MarkupItem['dash']
+  if (a.fill !== undefined) p.fill = a.fill as MarkupItem['fill']
+  if (a.opacity !== undefined) p.opacity = a.opacity
+  if (a.font_size !== undefined) p.size = a.font_size
+  if (a.head !== undefined) p.head = a.head as MarkupItem['head']
+  return p
+}
+
+function mkDescribe(doc: WaveDoc, item: MarkupItem): string {
+  return markupLine(doc, item, (doc.markup ?? []).findIndex((m) => m.id === item.id) + 1).trim()
+}
+
 export const OPS: OpDef[] = [
   defineOp(
     'add_signal',
@@ -465,10 +579,83 @@ export const OPS: OpDef[] = [
       return { doc: setClockRow(doc, ref.id, patch) }
     },
   ),
-  defineOp('clear_ink', 'Delete all feedback ink (pen strokes, highlights and notes) from the diagram. Requires confirm true. Cannot be undone except with the app\'s undo.', { confirm: z.boolean().describe('Must be true.') }, (doc, a) => {
-    if (a.confirm !== true) throw new ToolError('clear_ink deletes every stroke and note. Pass confirm true to go ahead.')
-    const n = doc.ink?.length ?? 0
-    return { doc: clearInk(doc), note: n ? `Removed ${plural(n, 'ink item')}.` : 'There was no ink.' }
+  defineOp(
+    'add_markup',
+    'Draw a markup item over the waveform (the app\'s Markup tool). Kinds: rectangle, rounded_rectangle, ellipse (from = one corner, to = the opposite corner), line, arrow (from, to), text (from = top-left of the box, optional to = what the callout pointer points at, text required), span (a horizontal bracket with end ticks from one cycle to another, optional text label; the bracket sits at the "at" height of from), pen and highlighter (points: a list of {cycle,row,at}). Each point is a cycle plus a row name, so items stay with the waveform when the person zooms or edits. Style: color, width, dash, fill, opacity, font_size, head. Use it to point at a violation, circle a window, label a delay or leave a note for the reader. Rendered images include markup by default.',
+    {
+      kind: z.enum(MK_KIND_NAMES),
+      from: mkPointArg.optional(),
+      to: mkPointArg.optional(),
+      points: z.array(mkPointArg).min(2).max(400).optional().describe('pen and highlighter only: the stroke, two or more points.'),
+      text: z.string().max(400).optional().describe('text: the box text (required, "\\n" for a new line). span: the label above the bracket.'),
+      ...mkStyleShape,
+    },
+    (doc, a) => {
+      const kind = MK_KIND[a.kind]
+      const text = a.text?.trim()
+      if (kind === 'text' && !text) throw new ToolError('text needs "text".')
+      const geom = mkGeometry(doc, { kind, from: a.from, to: a.to, points: a.points })
+      const item: MarkupItem = {
+        id: newId('k'),
+        kind,
+        ...markupDefaults(kind),
+        ...mkStylePatch(a),
+        ...geom,
+        ...(kind === 'text' || kind === 'span' ? { text: text ?? '' } : {}),
+      }
+      if ((doc.markup?.length ?? 0) >= 500) throw new ToolError('The diagram already has 500 markup items.')
+      const next = addMarkup(doc, item)
+      return { doc: next, note: `Added markup ${mkDescribe(next, item)}.` }
+    },
+  ),
+  defineOp(
+    'update_markup',
+    'Change a markup item: its position (from, to, points), text or any style field. Give only what changes. Find ids with list_markup ("#n" or the id).',
+    {
+      id: z.string().min(1).describe('Markup id or "#n" as listed by list_markup / describe_diagram.'),
+      from: mkPointArg.optional(),
+      to: mkPointArg.optional(),
+      points: z.array(mkPointArg).min(2).max(400).optional(),
+      text: z.string().max(400).optional(),
+      ...mkStyleShape,
+    },
+    (doc, a) => {
+      const cur = resolveMarkup(doc, a.id)
+      const patch: Partial<MarkupItem> = mkStylePatch(a)
+      if (a.from || a.to || a.points) {
+        // Keep the unchanged end where it is: describe it as a point again.
+        const info = markupInfo(doc, cur, 1)
+        const pt = (e: { cycle: number; row: string | null } | undefined, at: number): MkPoint | undefined => (e && e.row ? { cycle: e.cycle, row: e.row, at } : undefined)
+        const old0 = pt(info.from, cur.points[0]![1])
+        const old1 = cur.points.length > 1 ? pt(info.to, cur.points[cur.points.length - 1]![1]) : undefined
+        const geom = mkGeometry(doc, { kind: cur.kind, from: a.from ?? old0, to: a.to ?? (cur.kind === 'text' && !a.to ? old1 : (old1 ?? undefined)), points: a.points })
+        Object.assign(patch, { row: geom.row, points: geom.points, row2: geom.row2 })
+      }
+      if (a.text !== undefined) {
+        if (cur.kind !== 'text' && cur.kind !== 'span') throw new ToolError(`${cur.kind} has no text. Only text and span items do.`)
+        if (cur.kind === 'text' && !a.text.trim()) throw new ToolError('A text box needs text. Use remove_markup to delete it.')
+        patch.text = a.text.trim()
+      }
+      if (!Object.keys(patch).length) throw new ToolError('Pass at least one thing to change: from, to, points, text, color, width, dash, fill, opacity, font_size or head.')
+      const next = updateMarkup(doc, cur.id, patch)
+      const now = next.markup!.find((m) => m.id === cur.id)!
+      return { doc: next, note: `Updated markup ${mkDescribe(next, now)}.` }
+    },
+  ),
+  defineOp('remove_markup', 'Delete one or more markup items by id or "#n" (see list_markup).', { id: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).describe('A markup id, "#n", or a list of them.') }, (doc, a) => {
+    const refs = Array.isArray(a.id) ? a.id : [a.id]
+    const ids = [...new Set(refs.map((r) => resolveMarkup(doc, r).id))]
+    return { doc: removeMarkup(doc, ids), note: `Removed ${plural(ids.length, 'markup item')}.` }
+  }),
+  defineOp('clear_markup', 'Delete all markup (shapes, text, pen) from the diagram. Requires confirm true. Cannot be undone except with the app\'s undo.', { confirm: z.boolean().describe('Must be true.') }, (doc, a) => {
+    if (a.confirm !== true) throw new ToolError('clear_markup deletes every markup item. Pass confirm true to go ahead.')
+    const n = doc.markup?.length ?? 0
+    return { doc: clearMarkup(doc), note: n ? `Removed ${plural(n, 'markup item')}.` : 'There was no markup.' }
+  }),
+  defineOp('clear_ink', 'Alias of clear_markup (the old name from feedback mode). Requires confirm true.', { confirm: z.boolean().describe('Must be true.') }, (doc, a) => {
+    if (a.confirm !== true) throw new ToolError('clear_ink deletes every markup item. Pass confirm true to go ahead.')
+    const n = doc.markup?.length ?? 0
+    return { doc: clearMarkup(doc), note: n ? `Removed ${plural(n, 'markup item')}.` : 'There was no markup.' }
   }),
   defineOp('remove_row', 'Remove a signal or bus row. Arrows attached to it are removed too.', { row: rowArg }, (doc, a) => {
     const ref = resolveSignalRow(doc, a.row)

@@ -16,7 +16,7 @@ export type SelectionInfo =
   | { kind: 'dimension'; id: string }
   | { kind: 'clockRow'; rowId: string }
 
-export type EditorTool = 'select' | 'draw' | 'link' | 'painter' | 'feedback'
+export type EditorTool = 'select' | 'draw' | 'link' | 'painter' | 'markup'
 
 export interface SegmentSelection {
   domainId: string

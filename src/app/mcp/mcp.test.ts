@@ -615,3 +615,41 @@ describe('diff sees every kind of change', () => {
     expect(rowNames(host.activeId()!)).toEqual(['ack', 'req'])
   })
 })
+
+describe('markup tools', () => {
+  it('add, list, update and remove work on the open tab; the old names still answer', async () => {
+    await open()
+    const added = textOf(await ok('add_markup', { kind: 'arrow', from: { cycle: 2, row: 'req' }, to: { cycle: 4, row: 'ack' }, color: 'red' }))
+    expect(added).toContain('arrow')
+    await ok('add_markup', { kind: 'text', from: { cycle: 5, row: 'req' }, text: 'late' })
+    const list = JSON.parse(textOf(await ok('list_markup'))) as { count: number; by_kind: Record<string, number>; texts: { text: string }[]; items: { kind: string; head?: string }[] }
+    expect(list.count).toBe(2)
+    expect(list.by_kind).toMatchObject({ arrow: 1, text: 1 })
+    expect(list.items[0]).toMatchObject({ kind: 'arrow', head: 'end' })
+    expect(list.texts.map((t) => t.text)).toEqual(['late'])
+    for (const alias of ['get_markup', 'get_ink']) expect(JSON.parse(textOf(await ok(alias))).count).toBe(2)
+    await ok('update_markup', { id: '#2', text: 'later', fill: 'tint' })
+    expect(textOf(await ok('describe_diagram'))).toContain('"later"')
+    await ok('remove_markup', { id: '#1' })
+    expect(JSON.parse(textOf(await ok('list_markup'))).count).toBe(1)
+    expect(await fail('clear_markup', { confirm: false })).toContain('confirm')
+    await ok('clear_ink', { confirm: true })
+    expect(JSON.parse(textOf(await ok('list_markup'))).count).toBe(0)
+  })
+
+  it('images include markup by default and hide it on request', async () => {
+    await open()
+    await ok('add_markup', { kind: 'text', from: { cycle: 3, row: 'req' }, text: 'look here' })
+    expect(textOf(await ok('render_svg'))).toContain('look here')
+    expect(textOf(await ok('render_svg', { markup: false }))).not.toContain('look here')
+    expect(textOf(await ok('render_svg', { ink: false }))).not.toContain('look here')
+  })
+
+  it('is a batch_edit op and in the guide', async () => {
+    await open()
+    await ok('batch_edit', { ops: [{ op: 'add_markup', kind: 'ellipse', from: { cycle: 1, row: 'req' }, to: { cycle: 3, row: 'req' } }, { op: 'update_markup', id: '#1', dash: 'dashed' }] })
+    expect(JSON.parse(textOf(await ok('list_markup'))).items[0]).toMatchObject({ kind: 'ellipse', dash: 'dashed' })
+    expect(GUIDE_PAGES.markup!.text).toContain('add_markup')
+    expect(SERVER_INSTRUCTIONS).toContain('list_markup')
+  })
+})

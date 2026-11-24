@@ -1,7 +1,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MAX_CYCLES, type WaveDoc, trimDoc } from '../src/core/model'
-import { inkReport } from '../src/core/ink'
+import { markupReport } from '../src/core/markup'
 import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../src/core/wavedrom'
 import pkg from '../package.json'
 import { describeDoc, diffDocs, viewDoc } from './describe'
@@ -133,15 +133,39 @@ export function createServer(): ServerHandle {
   )
 
   server.registerTool(
+    'list_markup',
+    {
+      title: 'List markup',
+      description:
+        'List the markup drawn over a diagram: shapes, arrows, text boxes, range brackets and pen strokes with their kind, place (cycle and row), text and style, plus counts, the time range in ns and the text of every text box. Text boxes are the reviewer\'s comments; shapes show what they pointed at.',
+      inputSchema: { path: pathArg },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => text(JSON.stringify(markupReport(await loadDoc(a.path)), null, 2))),
+  )
+
+  server.registerTool(
+    'get_markup',
+    {
+      title: 'Get markup',
+      description:
+        'Alias of list_markup.',
+      inputSchema: { path: pathArg },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async (a) => text(JSON.stringify(markupReport(await loadDoc(a.path)), null, 2))),
+  )
+
+  server.registerTool(
     'get_ink',
     {
       title: 'Get feedback ink',
       description:
-        'Read the review ink (pen strokes, highlights, notes) drawn on a diagram in feedback mode: counts, the time range it covers in ns, and the text of every note. Notes are the reviewer\'s comments; strokes show where they pointed.',
+        'Old name of list_markup (feedback mode was renamed Markup).',
       inputSchema: { path: pathArg },
       annotations: { readOnlyHint: true },
     },
-    guard(async (a) => text(JSON.stringify(inkReport(await loadDoc(a.path)), null, 2))),
+    guard(async (a) => text(JSON.stringify(markupReport(await loadDoc(a.path)), null, 2))),
   )
 
   server.registerTool(
@@ -247,14 +271,15 @@ export function createServer(): ServerHandle {
         transparent: z.boolean().optional().describe('Transparent background (default: the paper color of the style).'),
         zoom: z.number().min(8).max(400).optional().describe('Pixels per cycle (default 48). Raise for long labels, lower for long diagrams.'),
         edge_style: z.enum(['square', 'slope']).optional().describe('Transition shape: "square" (default, simulator style) or "slope" (datasheet style).'),
-        ink: z.boolean().optional().describe('Draw the feedback ink (default false).'),
+        markup: z.boolean().optional().describe('Draw the markup (shapes, text boxes, pen) over the waveform. Default true; pass false for a clean picture.'),
+        ink: z.boolean().optional().describe('Old name of markup. Ignored when markup is given.'),
         output_path: z.string().optional().describe('Also write the image to this file.'),
       },
       annotations: { readOnlyHint: true },
     },
     guard(async (a) => {
       const doc = trimDoc(await loadDoc(a.path))
-      const opts = { style: a.style, ruler: a.ruler, grid: a.grid, transparent: a.transparent, zoom: a.zoom, edge_style: a.edge_style, scale: a.scale, ink: a.ink }
+      const opts = { style: a.style, ruler: a.ruler, grid: a.grid, transparent: a.transparent, zoom: a.zoom, edge_style: a.edge_style, scale: a.scale, markup: a.markup, ink: a.ink }
       const format = a.format ?? 'png'
       if (format === 'svg') {
         const svg = renderSvg(doc, opts)

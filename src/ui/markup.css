@@ -1,0 +1,165 @@
+/* 마크업 모드: 도구 모음, 그리는 레이어, 글자 입력칸. 아래쪽은 클럭 행 설정 팝오버. */
+.mk-palette {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 36px);
+  padding: 4px 8px;
+  border: 1px solid var(--control-border-floating);
+  border-radius: var(--radius-lg);
+  background: var(--control-surface-expanded);
+  box-shadow: 0 6px 18px var(--shadow-floating);
+  font-size: 12px;
+  backdrop-filter: blur(6px);
+}
+.mk-palette.moved { right: auto; }
+.mk-grip { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 26px; margin-left: -4px; color: var(--text-faint); cursor: grab; touch-action: none; }
+.mk-grip:hover { color: var(--text-muted); }
+.mk-grip:active { cursor: grabbing; }
+.mk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; }
+.mk-row.mk-style { padding-top: 4px; border-top: 1px solid var(--divider); }
+.mk-group { display: flex; align-items: center; gap: 2px; }
+.mk-row > .mk-group + .mk-group { padding-left: 8px; border-left: 1px solid var(--divider); }
+.mk-row > .mk-group:first-child, .mk-row > .mk-grip + .mk-group { padding-left: 0; border-left: 0; }
+.mk-group.mk-end { margin-left: auto; }
+
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mk-btn:hover:not(:disabled) { background: var(--chrome-hover); color: var(--text-strong); }
+.mk-btn:active:not(:disabled) { background: var(--divider); }
+.mk-btn:disabled { opacity: .4; cursor: default; }
+.mk-btn.on { background: var(--accent-soft); color: var(--accent-text); }
+.mk-btn.danger:hover:not(:disabled) { color: var(--danger-text); }
+.mk-btn:focus-visible, .mk-sb:focus-visible, .mk-swatch:focus-visible, .mk-text-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.mk-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+.mk-text-btn:hover { background: var(--chrome-hover); }
+.mk-text-btn.primary { margin-left: 4px; border-color: var(--accent); color: var(--accent-text); }
+.mk-text-btn.danger { border-color: var(--danger); color: var(--danger-text); }
+.mk-confirm { margin-right: 4px; color: var(--text-muted); white-space: nowrap; }
+
+.mk-swatch {
+  position: relative;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.mk-swatch::before { content: ''; position: absolute; inset: 4px 3px; border-radius: 50%; background: var(--c); }
+.mk-swatch:hover::before { inset: 3px 2px; }
+.mk-swatch.on::after { content: ''; position: absolute; inset: 1px 0; border: 2px solid var(--c); border-radius: 50%; }
+.mk-swatch.mk-custom::before { background: var(--c, conic-gradient(#cf4a3c, #e0b424, #1e9e69, #2f7be6, #7a5cd6, #cf4a3c)); }
+.mk-color-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.mk-style-item { display: inline-flex; align-items: center; gap: 6px; }
+.mk-style > .mk-style-item { padding-left: 8px; border-left: 1px solid var(--divider); }
+.mk-seg { display: inline-flex; padding: 1px; gap: 1px; border-radius: 7px; background: var(--chrome-hover); }
+.mk-sb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.mk-sb:hover:not(.on) { color: var(--text-strong); }
+.mk-sb.on { background: var(--paper); color: var(--accent-text); box-shadow: 0 0 0 1px var(--control-border-floating); }
+.mk-num { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.mk-opacity { gap: 4px; color: var(--text-muted); }
+.mk-opacity input[type='range'] { width: 56px; height: 16px; margin: 0; accent-color: var(--accent); }
+.mk-val { min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.mk-capture { touch-action: none; cursor: default; }
+.mk-capture.m-pen, .mk-capture.m-highlighter, .mk-capture.m-rect, .mk-capture.m-round, .mk-capture.m-ellipse,
+.mk-capture.m-line, .mk-capture.m-arrow, .mk-capture.m-span { cursor: crosshair; }
+.mk-capture.m-text { cursor: text; }
+.mk-capture.m-eraser { cursor: pointer; }
+.markup-layer { user-select: none; }
+.mk-item text { font-family: var(--font-ui); }
+.mk-outline { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
+.mk-union { stroke-opacity: .6; }
+.mk-handle { fill: var(--paper); stroke: var(--accent); stroke-width: 1.5; }
+.mk-marquee { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 2; }
+
+.mk-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 2.5px 5.5px;
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  resize: none;
+  outline: none;
+}
+
+/* 클럭 행 설정 */
+.clk-set { display: flex; flex-direction: column; gap: 4px; }
+.clk-set .seg button { padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clk-gates { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.clk-gate { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.clk-gate input {
+  width: 52px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.clk-gate .icon-btn { margin-left: auto; }
+.clk-none { color: var(--text-dim); font-size: 12px; }
+.clk-add {
+  align-self: flex-start;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px dashed var(--divider-strong);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.clk-add:hover { border-color: var(--accent); color: var(--accent); }

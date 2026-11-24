@@ -14,7 +14,7 @@ import './ui/groups-annotations.css'
 import './ui/mcp.css'
 import './ui/overview.css'
 import './ui/toolbar.css'
-import './ui/ink.css'
+import './ui/markup.css'
 
 installContextBlocker()
 const root = document.getElementById('root')

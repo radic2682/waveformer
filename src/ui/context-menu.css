@@ -73,5 +73,8 @@
 .app-context-choice:is(:hover, :focus-visible) { background: var(--chrome-hover); outline: none; }
 .app-context-choice.is-current { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .app-context-choice.is-swatch { min-width: 24px; padding: 0; }
+.app-context-row.is-dense .app-context-choices { gap: 2px; }
+.app-context-row.is-dense .app-context-choice { min-width: 20px; padding: 0 5px; }
+.app-context-row.is-dense .app-context-choice.is-swatch { min-width: 20px; padding: 0; }
 .app-context-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
 .app-context-dot[style*='transparent'] { background: repeating-linear-gradient(45deg, var(--divider-strong) 0 1px, transparent 1px 3px); }

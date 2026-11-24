@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowsHorizontal, PaintBrush, PencilSimpleLine } from '@phosphor-icons/react'
+import { ArrowsHorizontal, PaintBrush, Shapes } from '@phosphor-icons/react'
 import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import {
   ArrowClockwise,
@@ -81,12 +81,12 @@ import { AiActivityPill } from './mcp/AiActivityPill'
 
 const DEFAULT_ZOOM = 48
 
-const TOOL_BUTTONS: { tool: EditorTool; label: 'tool.select' | 'tool.draw' | 'tool.link' | 'tool.painter' | 'tool.feedback'; tip: 'tb.selectTip' | 'tb.drawTip' | 'tb.linkTip' | 'tb.painterTip' | 'tb.feedbackTip'; icon: React.ReactNode }[] = [
+const TOOL_BUTTONS: { tool: EditorTool; label: 'tool.select' | 'tool.draw' | 'tool.link' | 'tool.painter' | 'tool.markup'; tip: 'tb.selectTip' | 'tb.drawTip' | 'tb.linkTip' | 'tb.painterTip' | 'tb.markupTip'; icon: React.ReactNode }[] = [
   { tool: 'select', label: 'tool.select', tip: 'tb.selectTip', icon: <SelectionIcon size={16} /> },
   { tool: 'draw', label: 'tool.draw', tip: 'tb.drawTip', icon: <Hand size={16} /> },
   { tool: 'link', label: 'tool.link', tip: 'tb.linkTip', icon: <LineSegment size={16} /> },
   { tool: 'painter', label: 'tool.painter', tip: 'tb.painterTip', icon: <PaintBrush size={16} /> },
-  { tool: 'feedback', label: 'tool.feedback', tip: 'tb.feedbackTip', icon: <PencilSimpleLine size={16} /> },
+  { tool: 'markup', label: 'tool.markup', tip: 'tb.markupTip', icon: <Shapes size={16} /> },
 ]
 
 /** 예제나 가져온 문서를 처음 열 때의 zoom. 창 폭에 맞추되 너무 작거나 커지지 않게 한다. */
@@ -829,7 +829,7 @@ export function App() {
       else if (k === 'b') setTool('draw')
       else if (k === 'l') setTool('link')
       else if (k === 'p') setTool('painter', { sticky: tool === 'painter' })
-      else if (k === 'f') setTool('feedback')
+      else if (k === 'm') setTool('markup')
       else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow) {
@@ -1128,13 +1128,13 @@ export function App() {
         </button>
       </div>
 
-      {tool !== 'feedback' ? (
+      {tool !== 'markup' ? (
         <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={history.apply} commands={commandsRef.current} />
       ) : (
-        // 같은 높이의 안내 줄: 피드백 모드에 들어가도 화면이 위로 튀지 않는다
-        <div className="fmtbar fmtbar-feedback" role="status">
-          <PencilSimpleLine size={15} />
-          <span className="fb-label">{t('fb.modeHint')}</span>
+        // 같은 높이의 안내 줄: 마크업 모드에 들어가도 화면이 위로 튀지 않는다
+        <div className="fmtbar fmtbar-markup" role="status">
+          <Shapes size={15} />
+          <span className="fb-label">{t('mk.modeHint')}</span>
         </div>
       )}
 
@@ -1159,8 +1159,8 @@ export function App() {
           onSelectionInfo={onSelectionInfo}
           commandsRef={commandsRef}
           onTool={setTool}
-          feedback={tool === 'feedback'}
-          onFeedbackDone={() => setTool('select')}
+          markup={tool === 'markup'}
+          onMarkupDone={() => setTool('select')}
           painterSticky={painterSticky}
           onNotice={flash}
         />

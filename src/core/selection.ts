@@ -4,6 +4,7 @@
  */
 import { formatBusValue, incrementValue, parseBusValue } from './busvalue'
 import { copyName } from './rowops'
+import { type ClipMarkup, copyMarkupRange, copyMarkupRows, pasteMarkup } from './markup'
 import {
   type Grain,
   type RowKind,
@@ -34,6 +35,8 @@ export interface Clip {
   rows: { kind: RowKind; values: Value[]; /** 값이 같아도 구간이 나뉜 칸(클립 안 번호) */ breaks?: number[] }[]
   /** 행 통째로 복사한 클립이면 그 행들(이름, 색, 폭 포함). 붙여넣기는 새 행이 된다. */
   whole?: SignalRow[]
+  /** 범위 안(또는 복사한 행)에 있던 마크업. 붙일 때 같이 놓인다. */
+  markup?: ClipMarkup
 }
 
 /** 붙여넣기 방식: 덮어쓰기, 또는 끼워 넣고 뒤의 칸을 오른쪽으로 밀기 */
@@ -179,7 +182,8 @@ export function copySelection(doc: WaveDoc, sel: Selection): Clip | null {
     const breaks = (row.breaks ?? []).filter((b) => b > checked.s0 && b < checked.s1).map((b) => b - checked.s0)
     return { kind: row.kind, values, ...(breaks.length ? { breaks } : {}) }
   })
-  return { width: checked.s1 - checked.s0, rows }
+  const markup = copyMarkupRange(doc, checked.domainId, checked.r0, checked.r1, checked.s0, checked.s1)
+  return { width: checked.s1 - checked.s0, rows, ...(markup ? { markup } : {}) }
 }
 
 function asKind(v: Value, from: RowKind, to: RowKind): Value {
@@ -241,7 +245,8 @@ export function pasteClip(
       return out.values.length === row.values.length && out.values.every((v, k) => v === row.values[k]) && JSON.stringify(out.breaks) === JSON.stringify(row.breaks) ? row : out
     }),
   }))
-  return { doc: next, sel: { domainId, r0: rowIndex, r1: rowIndex + rowCount - 1, s0, s1: s0 + width } }
+  const withMarkup = clip.markup ? pasteMarkup(next, domainId, rowIndex, s0, clip.markup).doc : next
+  return { doc: withMarkup, sel: { domainId, r0: rowIndex, r1: rowIndex + rowCount - 1, s0, s1: s0 + width } }
 }
 
 /** 행을 통째로 복사한다(이름, 색, 폭, 진법과 값). ids 는 문서 순서로 정리된다. */
@@ -251,7 +256,8 @@ export function copyRows(doc: WaveDoc, ids: readonly string[]): Clip | null {
   for (const d of doc.domains) for (const r of d.rows) if (want.has(r.id)) rows.push({ ...r, values: r.values.slice() })
   if (rows.length === 0) return null
   const width = Math.max(...rows.map((r) => r.values.length))
-  return { width, rows: rows.map((r) => ({ kind: r.kind, values: rowValues(r, width), ...(r.breaks?.length ? { breaks: r.breaks.slice() } : {}) })), whole: rows }
+  const markup = copyMarkupRows(doc, rows.map((r) => r.id))
+  return { width, rows: rows.map((r) => ({ kind: r.kind, values: rowValues(r, width), ...(r.breaks?.length ? { breaks: r.breaks.slice() } : {}) })), whole: rows, ...(markup ? { markup } : {}) }
 }
 
 /**
@@ -285,7 +291,8 @@ export function pasteRows(doc: WaveDoc, domainId: string, index: number, clip: C
     rows.splice(at, 0, ...made)
     return { ...d, rows }
   })
-  return { doc: next, ids }
+  const withMarkup = clip.markup ? pasteMarkup(next, domainId, 0, 0, clip.markup, ids).doc : next
+  return { doc: withMarkup, ids }
 }
 
 /** 선택한 칸에 같은 값을 넣는다. bit 행은 0·1·x·z 만 받고, bus 행은 x·z 나 쓴 값을 그대로 받는다. */

@@ -33,7 +33,6 @@ import {
   setClockRow,
   clockOf,
   clockChipText,
-  clearInk,
   updateArrow,
   updateDomain,
   updateRow,
@@ -75,7 +74,8 @@ import { gapMenuItems } from './edit/gapMenu'
 import { RowStylePanel } from './edit/RowStylePanel'
 import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
-import { InkLayer, InkPalette, useInkTools } from './InkLayer'
+import { MarkupLayer, useMarkupTools } from './MarkupLayer'
+import { MarkupPalette } from './MarkupPalette'
 import { ClockSettings } from './edit/ClockSettings'
 import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
 import { WaveWindow, cullByX } from './WaveWindow'
@@ -145,10 +145,10 @@ interface Props {
   painterSticky?: boolean
   /** Short messages for the shell (toast). */
   onNotice?: (message: string) => void
-  /** 피드백(잉크) 모드. 켜면 파형 편집이 잠기고 잉크 도구 모음이 뜬다. */
-  feedback?: boolean
-  /** 도구 모음의 완료 단추 (선택 도구로 돌아가기) */
-  onFeedbackDone?: () => void
+  /** 마크업 모드. 켜면 파형 편집이 잠기고 마크업 도구 모음이 뜬다. */
+  markup?: boolean
+  /** 도구 모음의 완료 단추와 Esc (선택 도구로 돌아가기) */
+  onMarkupDone?: () => void
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -197,11 +197,11 @@ interface Cell {
 
 export { freqLabel }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, feedback = false, onFeedbackDone }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, onMarkupDone }: Props) {
   const tr = useT()
-  const inkTools = useInkTools()
-  const feedbackOn = feedback
-  const finishFeedback = () => onFeedbackDone?.()
+  const markupTools = useMarkupTools()
+  const markupOn = markup
+  const finishMarkup = () => onMarkupDone?.()
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
   const ROW_H = rowH
@@ -519,7 +519,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (e.button !== 0) return
-    if (tool === 'feedback') return
+    if (tool === 'markup') return
     // Alt+끌기는 확대 상자. 끌지 않고 놓으면 예전처럼 Alt+클릭(Z 칠하기)이다.
     // 구간 위에서 누르면 구간을 끄는 동작이고, 그 안의 Alt 는 놓을 때 끼워 넣기로만 쓴다.
     if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e)) {
@@ -690,7 +690,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       setHoverRow(it && it.kind !== 'header' ? it.id : null)
       return
     }
-    if (tool === 'feedback') return
+    if (tool === 'markup') return
     let zone: HoverBus | null = null
     if (it && it.kind === 'row' && p.x < layout.width && isSegRow(it.row.kind) && (tool === 'draw' || tool === 'select')) {
       const hit = segHit(it, p.x)
@@ -786,7 +786,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool === 'feedback' || tool === 'painter') return
+    if (tool === 'markup' || tool === 'painter') return
     const grp = groupAtY(layout, local(e).y)
     if (grp) {
       apply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
@@ -830,7 +830,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   /** 파형 영역(SVG)의 오른쪽 클릭: 눈금, 칸, 그룹 띠. 아무 데도 아니면 빈 캔버스 메뉴로 넘긴다. */
   function onContextMenu(e: React.MouseEvent<SVGSVGElement>) {
     e.preventDefault()
-    if (tool === 'feedback') return
+    if (tool === 'markup') return
     const p = local(e)
     const grp = groupAtY(layout, p.y)
     if (grp) return onGroupMenu(e, grp)
@@ -968,6 +968,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (isEditableTarget(e.target)) return
     e.preventDefault()
     if ((e.target as HTMLElement).closest('.edit-overlay, .floating, button, input')) return
+    // 마크업 모드의 메뉴는 마크업 레이어가 연다. 레이어 밖의 빈 곳에서는 열지 않는다.
+    if (tool === 'markup') return
     const last = doc.domains[doc.domains.length - 1]
     showMenu(
       e.clientX,
@@ -1493,7 +1495,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (tool === 'link' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
       e.stopPropagation()
       if (tool === 'painter') return paintOne({ kind: 'dimension', id })
-      if (tool === 'feedback') return
+      if (tool === 'markup') return
       changeSel(null)
       onSelectArrow(null)
       setSelDim(id)
@@ -1530,7 +1532,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onRowClick(e: React.MouseEvent, id: string) {
-    if (tool === 'feedback') {
+    if (tool === 'markup') {
       e.preventDefault()
       e.stopPropagation()
       return
@@ -1709,7 +1711,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   keyRef.current = (e) => {
     const t = e.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-    if (tool === 'feedback') return
+    if (tool === 'markup') return
     const k = e.key.toLowerCase()
     const hasCells = sel !== null || segSel !== null
     const arrow = k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown'
@@ -1819,7 +1821,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (tool === 'link' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
       e.stopPropagation()
       if (tool === 'painter') return paintOne({ kind: 'arrow', id })
-      if (tool === 'feedback') return
+      if (tool === 'markup') return
       changeSel(null)
       setSelDim(null)
       onSelectArrow(id)
@@ -1952,7 +1954,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         return cellRect({ rowId: busSel.rowId, domainId: busSel.domainId, start: lo, end: hi })
       })()
     : null
-  const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref && !feedbackOn ? cellRect(hoverCell) : null
+  const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref && !markupOn ? cellRect(hoverCell) : null
   const selRect = (() => {
     if (!sel) return null
     const band = bandOf(layout, sel.domainId)
@@ -1995,13 +1997,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${feedbackOn ? ' feedback-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
-        {feedbackOn && <InkPalette tools={inkTools} hasInk={(doc.ink?.length ?? 0) > 0} onClear={() => apply(clearInk)} onDone={finishFeedback} />}
+        {markupOn && <MarkupPalette tools={markupTools} doc={doc} layout={layout} apply={apply} begin={begin} end={end} onDone={finishMarkup} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
@@ -2270,13 +2272,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             </g>
           ))}
           {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x - 2.5} y={pasteRect.y - 0.5} width={pasteRect.w + 5} height={pasteRect.h + 1} rx={4} />}
-          {cursorLine && tool !== 'feedback' && <line className="cell-cursor" x1={cursorLine.x} x2={cursorLine.x} y1={cursorLine.y + 2} y2={cursorLine.y + cursorLine.h - 2} />}
+          {cursorLine && tool !== 'markup' && <line className="cell-cursor" x1={cursorLine.x} x2={cursorLine.x} y1={cursorLine.y + 2} y2={cursorLine.y + cursorLine.h - 2} />}
           <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} />
           <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
-          <InkLayer doc={doc} layout={layout} pal={SCREEN_PAL} feedback={feedbackOn} tools={inkTools} apply={apply} scrollRef={scrollRef} nameW={NAME_W} />
+          <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={apply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
 
           {tool === 'link' &&
             anchors
