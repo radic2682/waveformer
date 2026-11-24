@@ -47,6 +47,26 @@ export interface ClockSpec {
 export const CLOCK_DIVS = [1, 2, 4, 8, 16] as const
 export const MAX_CLOCK_DIV = 64
 
+/** 버스 행을 숫자 그래프로 그리는 방식: step 은 계단, interp 는 값 사이를 직선으로 잇는다 */
+export type AnalogMode = 'step' | 'interp'
+/** 세로 눈금: visible 은 지금 그려진 구간의 최소·최대, all 은 행 전체 */
+export type AnalogScale = 'visible' | 'all'
+export interface AnalogSpec {
+  mode: AnalogMode
+  scale: AnalogScale
+  /** 행 높이 배수(1..4) */
+  height: 1 | 2 | 3 | 4
+  /** 최상위 비트를 부호로 읽는다 */
+  signed?: boolean
+}
+
+/** 값 이름표. value 는 버스 값(0, 0x1F, 0b101 모두 같은 수로 본다), name 은 칸에 보일 이름 */
+export interface ValueMap {
+  id: string
+  name: string
+  entries: { value: string; name: string }[]
+}
+
 export interface SignalRow {
   id: string
   name: string
@@ -64,6 +84,12 @@ export interface SignalRow {
   breaks?: number[]
   /** bus 행의 진법. 없으면 입력한 그대로. */
   radix?: Radix
+  /** bus 행: 숫자 그래프로 그린다. 없으면 보통 칸. */
+  analog?: AnalogSpec
+  /** bus 행: 값 이름표(doc.valueMaps 의 id) */
+  valueMap?: string
+  /** bus 행: 값마다 색을 달리 칠한다 */
+  colorByValue?: boolean
   /** clock 행: 도메인 클럭에서 만들어 내는 값의 규칙. clock 행의 values 는 비어 있고 값은 여기서 나온다. */
   clock?: ClockSpec
   /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
@@ -159,6 +185,8 @@ export interface WaveDoc {
   nameWidth?: number
   /** 마크업 모드에서 그린 표시. 없으면 없다. */
   markup?: MarkupItem[]
+  /** 버스 값 이름표. 없으면 없다. */
+  valueMaps?: ValueMap[]
 }
 
 export type MarkupKind = 'pen' | 'highlighter' | 'rect' | 'round' | 'ellipse' | 'line' | 'arrow' | 'text' | 'span'
@@ -519,7 +547,17 @@ export function setClockRow(doc: WaveDoc, rowId: string, patch: Partial<ClockSpe
 
 /** bit ↔ bus. 값은 뜻이 이어지게 옮긴다(bus 의 0 이 아닌 값은 1). */
 export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc {
-  return mapRow(doc, rowId, (row, domain) => {
+  return mapRow(doc, rowId, (row0, domain) => {
+    const out = convertRowKind(doc, row0, domain, kind)
+    if (out === row0 || out.kind === 'bus') return out
+    // 그래프·이름표·값 색은 버스만 쓴다
+    const { analog: _a, valueMap: _m, colorByValue: _c, ...plain } = out
+    return plain
+  })
+}
+
+function convertRowKind(doc: WaveDoc, row: SignalRow, domain: Domain, kind: RowKind): SignalRow {
+  {
     if (row.kind === kind) return row
     if (kind === 'clock') {
       const { radix: _radix, style: _style, breaks: _breaks, ...rest } = row
@@ -557,7 +595,7 @@ export function setRowKind(doc: WaveDoc, rowId: string, kind: RowKind): WaveDoc 
       return /^(0+|0x0+|'?h?0+|)$/i.test(v.trim()) ? '0' : '1'
     })
     return withRowValues({ ...row, kind, width: kind === 'bit' ? 1 : Math.max(2, row.width === 1 ? 8 : row.width) }, values)
-  })
+  }
 }
 
 /** 새 행의 종류. clock 은 도메인 주기로 토글하는 1-bit 행(이후 손으로 고칠 수 있다 — gated clock 등). */
@@ -842,6 +880,9 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         ...(kind === 'bus' || kind === 'text' ? coerceBreaks(r) : {}),
         ...(kind === 'clock' ? { clock: normalizeClock(r.clock as Partial<ClockSpec> | undefined) } : {}),
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
+        ...(kind === 'bus' && coerceAnalog(r.analog) ? { analog: coerceAnalog(r.analog)! } : {}),
+        ...(kind === 'bus' && typeof r.valueMap === 'string' ? { valueMap: r.valueMap } : {}),
+        ...(kind === 'bus' && r.colorByValue === true ? { colorByValue: true } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
         ...(kind !== 'bit' && coerceStyle(r.style) ? { style: coerceStyle(r.style)! } : {}),
       })
@@ -908,6 +949,15 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
   })
   const markup = coerceMarkup(o.markup, o.ink)
   if (markup.length) out.markup = markup
+  const valueMaps = coerceValueMaps(o.valueMaps)
+  if (valueMaps.length) {
+    out.valueMaps = valueMaps
+    // 없는 이름표를 가리키는 행은 이름표를 잃는다
+    const have = new Set(valueMaps.map((m) => m.id))
+    out.domains = out.domains.map((d) => (d.rows.some((r) => r.valueMap && !have.has(r.valueMap)) ? { ...d, rows: d.rows.map((r) => (r.valueMap && !have.has(r.valueMap) ? omitKey(r, 'valueMap') : r)) } : d))
+  } else {
+    out.domains = out.domains.map((d) => (d.rows.some((r) => r.valueMap) ? { ...d, rows: d.rows.map((r) => (r.valueMap ? omitKey(r, 'valueMap') : r)) } : d))
+  }
   if (typeof o.nameWidth === 'number' && Number.isFinite(o.nameWidth)) out.nameWidth = clampNameWidth(o.nameWidth)
   if (Array.isArray(o.dims)) {
     const dims: Dimension[] = []
@@ -926,6 +976,45 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
       })
     }
     if (dims.length) out.dims = dims
+  }
+  return out
+}
+
+function omitKey<K extends keyof SignalRow>(r: SignalRow, k: K): SignalRow {
+  const { [k]: _drop, ...rest } = r
+  return rest as SignalRow
+}
+
+/** 저장된 숫자 그래프 설정을 읽는다. 모양이 틀리면 null. */
+export function coerceAnalog(raw: unknown): AnalogSpec | null {
+  const o = raw as Record<string, unknown> | null
+  if (!o || typeof o !== 'object') return null
+  const h = Math.round(Number(o.height))
+  return {
+    mode: o.mode === 'interp' ? 'interp' : 'step',
+    scale: o.scale === 'all' ? 'all' : 'visible',
+    height: h === 2 || h === 3 || h === 4 ? h : 1,
+    ...(o.signed === true ? { signed: true } : {}),
+  }
+}
+
+/** 저장된 값 이름표들을 읽는다. 깨진 항목은 버린다. */
+export function coerceValueMaps(raw: unknown): ValueMap[] {
+  const out: ValueMap[] = []
+  if (!Array.isArray(raw)) return out
+  const seen = new Set<string>()
+  for (const r of raw) {
+    const o = r as Record<string, unknown> | null
+    if (!o || typeof o.id !== 'string' || seen.has(o.id)) continue
+    const entries: { value: string; name: string }[] = []
+    if (Array.isArray(o.entries)) {
+      for (const e of o.entries) {
+        const x = e as Record<string, unknown> | null
+        if (x && typeof x.value === 'string' && typeof x.name === 'string' && x.value.trim() && x.name.trim()) entries.push({ value: x.value.trim(), name: x.name.trim() })
+      }
+    }
+    seen.add(o.id)
+    out.push({ id: o.id, name: typeof o.name === 'string' ? o.name : '', entries })
   }
   return out
 }
