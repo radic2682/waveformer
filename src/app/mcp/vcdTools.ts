@@ -41,7 +41,7 @@ const rangeShape = {
 
 export function vcdTools(): ToolSpec[] {
   return [
-    define('vcd_open', 'Ui', 'Open a VCD (value change dump) file in the VCD viewer screen. It indexes in the background; the header is ready quickly. Shows a different screen; no document changes.', { path: z.string().min(1).transform(normPath).describe('Absolute path of the .vcd file.') }, async (a, ctx) => {
+    define('vcd_open', 'Ui', 'Open a VCD (value change dump) file as a tab (an already open tab for the same file is brought to the front). It indexes in the background; the header is ready quickly. No document changes. A VCD tab is always view-only.', { path: z.string().min(1).transform(normPath).describe('Absolute path of the .vcd file.') }, async (a, ctx) => {
       await ctx.host.allowPath(a.path).catch((cause) => {
         throw new ToolError(`Cannot use the path ${a.path}: ${cause instanceof Error ? cause.message : String(cause)}. Check that the file exists and the path is absolute.`)
       })
@@ -50,10 +50,10 @@ export function vcdTools(): ToolSpec[] {
       const s = v.state()
       return `Opened ${s.file.name} in the viewer: ${s.signals_total} signals, timescale ${s.timescale}. Rows shown: ${s.rows.map((r) => r.path).join(', ') || '(none yet)'}. Use vcd_list_signals, vcd_add_rows, vcd_set_view, vcd_import.`
     }, { timeoutMs: 120_000 }),
-    define('vcd_close', 'Ui', 'Close the VCD viewer and go back to the editor.', {}, (_a, ctx) => {
+    define('vcd_close', 'Ui', 'Close the active VCD tab.', {}, (_a, ctx) => {
       viewer(ctx.host)
       ctx.host.closeVcd()
-      return 'VCD viewer closed.'
+      return 'VCD tab closed.'
     }),
     define('vcd_state', 'R', 'State of the open VCD viewer: file, timescale, time range, shown rows (loaded or not), regions, markers, the visible view range. Times are ns.', {}, (_a, ctx) => {
       const v = viewer(ctx.host)

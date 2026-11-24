@@ -2,6 +2,9 @@
  * 파형을 <canvas> 에 그린다. 변화마다 객체를 만들지 않고, 보이는 시간 창 안의 변화만
  * 이진 탐색으로 골라 열(픽셀 한 칸) 단위로 묶어 그린다(query.ts 의 lodGroups).
  * 좌표는 CSS 픽셀이고 devicePixelRatio 는 setTransform 으로 맞춘다.
+ *
+ * 편집 화면과 같은 그림으로 보이게, 행 높이·파형 높이(swing)·글자 크기·선 굵기·버스 육각형은
+ * 편집 화면(core/geometry, core/typography, WaveWindow)의 값을 그대로 쓴다.
  */
 import type { TrackData } from './types'
 import { type Groups, type VecRadix, formatReal, formatVector, indexAt, lodGroups, makeGroups } from './query'
@@ -9,12 +12,13 @@ import { type View, tickStep, ticksIn, xAtTime } from './view'
 import type { HighlightKey, VcdMarker, VcdRegion } from './session'
 import { HIGHLIGHT_KEYS } from './session'
 import { type UnitChoice, formatTime, unitFor } from './query'
+import { HEADER_H, waveBox } from '../core/geometry'
+import { FS, FW } from '../core/typography'
 
-export const ROW_H = 30
-export const RULER_H = 44
-const PAD_Y = 7
-const FONT = '11px "Cascadia Mono", Consolas, monospace'
-const CHAR_W = 6.6
+/** 눈금(머리줄)은 편집 화면의 도메인 머리줄과 같은 높이다 */
+export const RULER_H = HEADER_H
+/** 버스 값 글자 폭 추정(편집 화면의 fitText 와 같은 7px) */
+const CHAR_W = 7
 
 export interface Palette {
   paper: string
@@ -28,7 +32,10 @@ export interface Palette {
   x: string
   z: string
   chrome: string
+  band: string
+  hatch: string
   marker: string
+  fontUi: string
   highlight: Record<HighlightKey, string>
 }
 
@@ -50,7 +57,10 @@ export function readPalette(el: Element): Palette {
     x: v('--vcd-x', '#cf4a3c'),
     z: v('--vcd-z', '#b25400'),
     chrome: v('--chrome', '#f6f6f6'),
-    marker: v('--vcd-marker', '#e07a24'),
+    band: v('--band', '#f6f6f6'),
+    hatch: v('--hatch', '#a8a8a8'),
+    marker: v('--marker', '#7a5cd6'),
+    fontUi: v('--font-ui', "'Segoe UI', system-ui, sans-serif"),
     highlight,
   }
 }
@@ -69,6 +79,8 @@ export interface Scene {
   dpr: number
   view: View
   scrollTop: number
+  /** 행 높이(설정의 좁게/보통/넓게) */
+  rowH: number
   rows: DrawRow[]
   regions: VcdRegion[]
   markers: VcdMarker[]
@@ -96,6 +108,36 @@ function setup(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number
   ctx.clearRect(0, 0, w, h)
 }
 
+const labelFont = (P: Palette) => `${FW.strong} ${FS.md}px ${P.fontUi}`
+const smallFont = (P: Palette) => `${FW.normal} ${FS.sm}px ${P.fontUi}`
+
+/** X 값에 칠하는 빗금(편집 화면의 hatch 와 같은 모양) */
+const hatchCache = new Map<string, CanvasPattern | null>()
+function hatchFill(ctx: CanvasRenderingContext2D, color: string): CanvasPattern | string {
+  let pat = hatchCache.get(color)
+  if (pat === undefined) {
+    const tile = document.createElement('canvas')
+    tile.width = 8
+    tile.height = 8
+    const t = tile.getContext('2d')
+    if (t) {
+      t.strokeStyle = color
+      t.lineWidth = 1
+      t.beginPath()
+      t.moveTo(-1, 9)
+      t.lineTo(9, -1)
+      t.moveTo(-1, 1)
+      t.lineTo(1, -1)
+      t.moveTo(7, 9)
+      t.lineTo(9, 7)
+      t.stroke()
+    }
+    pat = t ? ctx.createPattern(tile, 'repeat') : null
+    hatchCache.set(color, pat)
+  }
+  return pat ?? color
+}
+
 /** 눈금 글자에 쓸 단위와 간격 */
 export function rulerTicks(scene: Pick<Scene, 'view' | 'width' | 'secondsPerTick'>): { step: number; ticks: number[]; unit: UnitChoice } {
   const step = tickStep(scene.view.scale, 96)
@@ -107,22 +149,22 @@ export function rulerTicks(scene: Pick<Scene, 'view' | 'width' | 'secondsPerTick
 /* ── 파형 층 ───────────────────────────────────────────────────────── */
 
 export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { width, height, palette: P, view } = scene
+  const { width, height, palette: P, view, rowH } = scene
   setup(ctx, scene, width, height)
-  ctx.font = FONT
-  ctx.textBaseline = 'middle'
+  ctx.font = labelFont(P)
+  ctx.textBaseline = 'alphabetic'
   const { ticks } = rulerTicks(scene)
   const t1 = view.t0 + width / view.scale
 
   // 행 배경 강조
-  const first = Math.max(0, Math.floor(scene.scrollTop / ROW_H))
-  const last = Math.min(scene.rows.length - 1, Math.floor((scene.scrollTop + height) / ROW_H))
+  const first = Math.max(0, Math.floor(scene.scrollTop / rowH))
+  const last = Math.min(scene.rows.length - 1, Math.floor((scene.scrollTop + height) / rowH))
   for (let i = first; i <= last; i += 1) {
     const color = scene.rows[i]!.color
     if (!color) continue
     ctx.globalAlpha = 0.3
     ctx.fillStyle = P.highlight[color]
-    ctx.fillRect(0, i * ROW_H - scene.scrollTop, width, ROW_H)
+    ctx.fillRect(0, i * rowH - scene.scrollTop, width, rowH)
   }
   ctx.globalAlpha = 1
 
@@ -148,30 +190,41 @@ export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
   }
   ctx.stroke()
 
-  // 행 구분선
-  ctx.beginPath()
-  ctx.strokeStyle = P.hairline
-  for (let i = first; i <= last + 1; i += 1) {
-    const y = Math.round(i * ROW_H - scene.scrollTop) - 0.5
-    ctx.moveTo(0, y)
-    ctx.lineTo(width, y)
-  }
-  ctx.stroke()
-
   for (let i = first; i <= last; i += 1) {
     const row = scene.rows[i]!
-    const y0 = i * ROW_H - scene.scrollTop
+    const y0 = i * rowH - scene.scrollTop
     if (!row.track) {
       if (row.pending) drawPending(ctx, scene, y0)
       continue
     }
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, y0, width, ROW_H)
+    ctx.rect(0, y0, width, rowH)
     ctx.clip()
     if (row.track.kind === 'bit') drawBitRow(ctx, scene, row.track, y0)
     else if (row.track.kind === 'vec') drawVecRow(ctx, scene, row.track, row.radix, y0)
     else drawRealRow(ctx, scene, row.track, y0)
+    ctx.restore()
+  }
+
+  // 구간 이름: 구간 윗자리에 작은 딱지로
+  ctx.font = smallFont(P)
+  for (const r of scene.regions) {
+    if (!r.label || r.t1 < view.t0 || r.t0 > t1) continue
+    const x0 = Math.max(0, xAtTime(view, r.t0))
+    const x1 = Math.min(width, xAtTime(view, r.t1))
+    if (x1 - x0 < 34) continue
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x0, 0, x1 - x0, 16)
+    ctx.clip()
+    const w = Math.min(x1 - x0 - 4, ctx.measureText(r.label).width + 10)
+    ctx.fillStyle = P.paper
+    ctx.globalAlpha = 0.85
+    ctx.fillRect(x0 + 2, 2, w, 14)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = P.text
+    ctx.fillText(r.label, x0 + 7, 12.5)
     ctx.restore()
   }
 }
@@ -181,19 +234,18 @@ function drawPending(ctx: CanvasRenderingContext2D, scene: Scene, y0: number): v
   ctx.globalAlpha = 0.5
   ctx.setLineDash([2, 4])
   ctx.beginPath()
-  ctx.moveTo(0, y0 + ROW_H / 2)
-  ctx.lineTo(scene.width, y0 + ROW_H / 2)
+  ctx.moveTo(0, y0 + scene.rowH / 2)
+  ctx.lineTo(scene.width, y0 + scene.rowH / 2)
   ctx.stroke()
   ctx.setLineDash([])
   ctx.globalAlpha = 1
 }
 
 function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number): void {
-  const { view, width, palette: P } = scene
+  const { view, width, palette: P, rowH } = scene
   const { times, n } = track
   const vals = track.vals!
-  const top = y0 + PAD_Y
-  const bot = y0 + ROW_H - PAD_Y
+  const { top, bottom: bot } = waveBox(y0, rowH, rowH)
   const mid = (top + bot) / 2
   const level = (v: number) => (v === 1 ? top : v === 0 ? bot : mid)
   const tL = view.t0
@@ -204,6 +256,7 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
   const line = new Path2D()
   const xLine = new Path2D()
   const zLine = new Path2D()
+  const hatch = new Path2D()
   let cur = i0 >= 0 ? vals[i0]! : -1
   let x = 0
   const seg = (xa: number, xb: number, v: number) => {
@@ -212,10 +265,7 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       line.moveTo(xa, level(v))
       line.lineTo(xb, level(v))
     } else if (v === 2) {
-      ctx.globalAlpha = 0.18
-      ctx.fillStyle = P.x
-      ctx.fillRect(xa, top, xb - xa, bot - top)
-      ctx.globalAlpha = 1
+      hatch.rect(xa, top, xb - xa, bot - top)
       xLine.moveTo(xa, top)
       xLine.lineTo(xb, top)
       xLine.moveTo(xa, bot)
@@ -249,16 +299,18 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
     }
   }
   seg(x, width, cur)
-  ctx.lineWidth = 1.4
+  ctx.fillStyle = hatchFill(ctx, P.hatch)
+  ctx.fill(hatch)
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 1.6
   ctx.strokeStyle = P.wave
   ctx.stroke(line)
-  ctx.lineWidth = 1.2
-  ctx.strokeStyle = P.x
+  ctx.lineWidth = 1.4
   ctx.stroke(xLine)
-  ctx.strokeStyle = P.z
-  ctx.setLineDash([3, 3])
+  ctx.setLineDash([1, 3])
   ctx.stroke(zLine)
   ctx.setLineDash([])
+  ctx.lineCap = 'butt'
 }
 
 function vecText(track: TrackData, i: number, radix: VecRadix, avail: number): string | null {
@@ -270,17 +322,16 @@ function vecText(track: TrackData, i: number, radix: VecRadix, avail: number): s
 }
 
 function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, radix: VecRadix, y0: number): void {
-  const { view, width, palette: P } = scene
+  const { view, width, palette: P, rowH } = scene
   const { times, n } = track
-  const top = y0 + PAD_Y
-  const bot = y0 + ROW_H - PAD_Y
+  const { top, bottom: bot } = waveBox(y0, rowH, rowH)
   const mid = (top + bot) / 2
   const tL = view.t0
   const tR = tL + width / view.scale
   const g = groupsFor(width)
   lodGroups(times, n, tL, tR, view.scale, g)
-  const line = new Path2D()
-  const xLine = new Path2D()
+  const fill = new Path2D()
+  const bad = new Path2D()
   const hasMask = track.xz != null
   const nw = track.nw
   const isX = (i: number): boolean => {
@@ -288,17 +339,15 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
     for (let j = 0; j < nw; j += 1) if (track.xz![i * nw + j] !== 0) return true
     return false
   }
-  const texts: { x: number; s: string; bad: boolean }[] = []
+  const texts: { x: number; s: string }[] = []
   const seg = (xa: number, xb: number, i: number) => {
     if (i < 0 || xb <= xa) return
-    const bad = isX(i)
-    const p = bad ? xLine : line
-    const c = Math.min(3, (xb - xa) / 3)
+    const x = isX(i)
+    const p = x ? bad : fill
+    // 칸 끝은 뾰족한 육각형. 기울기는 편집 화면의 busSlopeOf 와 같다(칸 폭의 1/4, 최대 4px).
+    const c = Math.max(0, Math.min(4, (xb - xa) / 4))
     if (xb - xa < 3) {
-      p.moveTo(xa, top)
-      p.lineTo(xb, top)
-      p.moveTo(xa, bot)
-      p.lineTo(xb, bot)
+      p.rect(xa, top, Math.max(1, xb - xa), bot - top)
     } else {
       p.moveTo(xa, mid)
       p.lineTo(xa + c, top)
@@ -308,14 +357,8 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       p.lineTo(xa + c, bot)
       p.closePath()
     }
-    if (bad) {
-      ctx.globalAlpha = 0.14
-      ctx.fillStyle = P.x
-      ctx.fillRect(xa, top, xb - xa, bot - top)
-      ctx.globalAlpha = 1
-    }
-    const s = vecText(track, i, radix, xb - xa - 2 * c)
-    if (s) texts.push({ x: (xa + xb) / 2, s, bad })
+    const s = x ? null : vecText(track, i, radix, xb - xa - 2 * c)
+    if (s) texts.push({ x: (xa + xb) / 2, s })
   }
   let cur = indexAt(times, n, tL)
   let x = 0
@@ -338,25 +381,32 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
     }
   }
   seg(x, width, cur)
-  ctx.lineWidth = 1.2
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 1.4
+  ctx.globalAlpha = 0.09
+  ctx.fillStyle = P.wave
+  ctx.fill(fill)
+  ctx.globalAlpha = 1
   ctx.strokeStyle = P.wave
-  ctx.stroke(line)
-  ctx.strokeStyle = P.x
-  ctx.stroke(xLine)
+  ctx.stroke(fill)
+  ctx.fillStyle = hatchFill(ctx, P.hatch)
+  ctx.fill(bad)
+  ctx.stroke(bad)
+  ctx.lineJoin = 'miter'
+  ctx.font = labelFont(P)
   ctx.textAlign = 'center'
-  for (const t of texts) {
-    ctx.fillStyle = t.bad ? P.x : P.text
-    ctx.fillText(t.s, t.x, mid + 0.5)
-  }
+  ctx.fillStyle = P.text
+  for (const t of texts) ctx.fillText(t.s, t.x, mid + 4.2)
   ctx.textAlign = 'start'
 }
 
 function drawRealRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number): void {
-  const { view, width, palette: P } = scene
+  const { view, width, palette: P, rowH } = scene
   const { times, n } = track
   const reals = track.reals!
-  const top = y0 + PAD_Y - 2
-  const bot = y0 + ROW_H - PAD_Y + 2
+  const box = waveBox(y0, rowH, rowH)
+  const top = box.top
+  const bot = box.bottom
   const span = track.max - track.min || 1
   const yOf = (v: number) => bot - ((v - track.min) / span) * (bot - top)
   const tL = view.t0
@@ -406,16 +456,17 @@ function drawRealRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDa
     }
   }
   hold(x, width, cur)
-  ctx.lineWidth = 1.3
+  ctx.lineWidth = 1.6
   ctx.strokeStyle = P.wave
   ctx.stroke(path)
+  ctx.font = smallFont(P)
   ctx.fillStyle = P.textDim
   ctx.textAlign = 'center'
-  for (const t of texts) ctx.fillText(t.s, t.x, y0 + ROW_H / 2 - 7 + 0.5)
+  for (const t of texts) ctx.fillText(t.s, t.x, y0 + 12)
   ctx.textAlign = 'start'
 }
 
-/* ── 눈금자 ────────────────────────────────────────────────────────── */
+/* ── 눈금자(머리줄) ────────────────────────────────────────────────── */
 
 export interface RulerExtra {
   cursor: number | null
@@ -427,43 +478,30 @@ export interface RulerExtra {
 export function drawRuler(ctx: CanvasRenderingContext2D, scene: Scene, extra: RulerExtra): void {
   const { width, view, palette: P } = scene
   setup(ctx, scene, width, RULER_H)
-  ctx.font = '11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = P.chrome
+  ctx.font = smallFont(P)
+  ctx.textBaseline = 'alphabetic'
+  // 머리줄: 도메인 머리줄과 같은 띠 바탕, 위아래 가는 선, 눈금 숫자는 눈금 오른쪽 4px
+  ctx.fillStyle = P.band
   ctx.fillRect(0, 0, width, RULER_H)
-  const { ticks, step, unit } = rulerTicks(scene)
-  const sub = tickStep(view.scale, 14)
-  // 잔 눈금
-  if (sub < step) {
-    ctx.beginPath()
-    ctx.strokeStyle = P.gridMajor
-    const t1 = view.t0 + width / view.scale
-    for (const t of ticksIn(view.t0, t1, sub)) {
-      const x = Math.round(xAtTime(view, t)) + 0.5
-      ctx.moveTo(x, RULER_H - 5)
-      ctx.lineTo(x, RULER_H)
-    }
-    ctx.stroke()
-  }
-  ctx.beginPath()
-  ctx.strokeStyle = P.textDim
-  for (const t of ticks) {
-    const x = Math.round(xAtTime(view, t)) + 0.5
-    ctx.moveTo(x, RULER_H - 11)
-    ctx.lineTo(x, RULER_H)
-  }
-  ctx.stroke()
+  ctx.fillStyle = P.gridMajor
+  ctx.fillRect(0, 0, width, 1)
+  ctx.fillRect(0, RULER_H - 1, width, 1)
+  const { ticks, unit } = rulerTicks(scene)
+  const baseY = RULER_H - 8
+  // 표지 이름은 눈금 숫자와 겹치지 않게 그 자리를 비운다
+  const flags = scene.markers.map((m, i) => ({ x: xAtTime(view, m.t), label: `M${i + 1}`, w: ctx.measureText(`M${i + 1}`).width }))
   ctx.fillStyle = P.textDim
   for (const t of ticks) {
     const x = xAtTime(view, t)
     const text = formatTime(t, scene.secondsPerTick, unit)
     const tw = ctx.measureText(text).width
+    if (flags.some((f) => x + 2 < f.x + 14 + f.w && x + 6 + tw > f.x - 6)) continue
     // 오른쪽 끝에서 잘릴 글자는 눈금 왼쪽에 붙여 쓰고, 그래도 안 들어가면 그리지 않는다
-    if (x + 4 + tw <= width - 2) ctx.fillText(text, x + 4, RULER_H - 22)
-    else if (x - 4 - tw >= 2 && x <= width) ctx.fillText(text, x - 4 - tw, RULER_H - 22)
+    if (x + 4 + tw <= width - 2) ctx.fillText(text, x + 4, baseY)
+    else if (x - 4 - tw >= 2 && x <= width) ctx.fillText(text, x - 4 - tw, baseY)
   }
-  // 구간 띠와 이름
-  const stripY = 3
+  // 구간 띠
+  const stripY = 1
   for (const r of scene.regions) {
     const x0 = xAtTime(view, r.t0)
     const x1 = xAtTime(view, r.t1)
@@ -472,72 +510,57 @@ export function drawRuler(ctx: CanvasRenderingContext2D, scene: Scene, extra: Ru
     const w = Math.max(2, Math.min(width, x1) - a)
     ctx.fillStyle = P.highlight[r.color]
     ctx.globalAlpha = 0.95
-    ctx.fillRect(a, stripY, w, 14)
+    ctx.fillRect(a, stripY, w, 5)
     ctx.globalAlpha = 1
     if (scene.selectedRegion === r.id) {
       ctx.strokeStyle = P.accent
       ctx.lineWidth = 1.5
-      ctx.strokeRect(a + 0.5, stripY + 0.5, w - 1, 13)
-    }
-    if (r.label && w > 30) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(a, stripY, w, 14)
-      ctx.clip()
-      ctx.fillStyle = P.text
-      ctx.fillText(r.label, a + 5, stripY + 7.5)
-      ctx.restore()
+      ctx.strokeRect(a + 0.5, stripY + 0.5, w - 1, 4)
     }
   }
   if (extra.draft) {
     const a = xAtTime(view, Math.min(extra.draft.t0, extra.draft.t1))
     const b = xAtTime(view, Math.max(extra.draft.t0, extra.draft.t1))
     ctx.fillStyle = P.accent
-    ctx.globalAlpha = 0.35
-    ctx.fillRect(a, stripY, Math.max(1, b - a), 14)
+    ctx.globalAlpha = 0.45
+    ctx.fillRect(a, stripY, Math.max(1, b - a), 5)
     ctx.globalAlpha = 1
   }
-  // 표지 깃발
-  scene.markers.forEach((m, i) => {
-    const x = Math.round(xAtTime(view, m.t)) + 0.5
-    if (x < -20 || x > width + 20) return
+  // 표지: 아래쪽 작은 깃발과 이름
+  for (const f of flags) {
+    const x = Math.round(f.x) + 0.5
+    if (x < -20 || x > width + 20) continue
     ctx.fillStyle = P.marker
     ctx.beginPath()
-    ctx.moveTo(x - 5, RULER_H - 13)
-    ctx.lineTo(x + 5, RULER_H - 13)
-    ctx.lineTo(x, RULER_H - 6)
+    ctx.moveTo(x - 4, RULER_H - 9)
+    ctx.lineTo(x + 4, RULER_H - 9)
+    ctx.lineTo(x, RULER_H - 2)
     ctx.closePath()
     ctx.fill()
-    ctx.fillText(`M${i + 1}`, x + 7, RULER_H - 14)
-  })
-  // 커서 깃발
+    ctx.fillText(f.label, x + 7, baseY)
+  }
+  // 커서: 머리줄을 채우는 작은 알약
   if (extra.cursor != null) {
     const x = Math.round(xAtTime(view, extra.cursor)) + 0.5
     if (x >= 0 && x <= width) {
       const label = formatTime(extra.cursor, scene.secondsPerTick)
-      const w = label.length * 6.4 + 12
+      const w = ctx.measureText(label).width + 12
       const bx = Math.min(Math.max(0, x - w / 2), width - w)
       ctx.fillStyle = P.accent
       ctx.beginPath()
-      ctx.roundRect(bx, RULER_H - 22, w, 17, 4)
+      ctx.roundRect(bx, 4, w, RULER_H - 9, 4)
       ctx.fill()
       ctx.fillStyle = P.paper
       ctx.textAlign = 'center'
-      ctx.fillText(label, bx + w / 2, RULER_H - 13)
+      ctx.fillText(label, bx + w / 2, baseY)
       ctx.textAlign = 'start'
     }
   }
-  ctx.fillStyle = P.gridMajor
-  ctx.fillRect(0, RULER_H - 1, width, 1)
 }
 
 /* ── 위 층: 커서·표지·끌기 ─────────────────────────────────────────── */
 
-export function drawOverlay(
-  ctx: CanvasRenderingContext2D,
-  scene: Scene,
-  extra: RulerExtra & { regionDraft: boolean },
-): void {
+export function drawOverlay(ctx: CanvasRenderingContext2D, scene: Scene, extra: RulerExtra & { regionDraft: boolean }): void {
   const { width, height, view, palette: P } = scene
   setup(ctx, scene, width, height)
   ctx.lineWidth = 1

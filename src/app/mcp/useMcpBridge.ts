@@ -32,6 +32,7 @@ import { rasterize } from '../export/raster'
 import { getExportPick } from '../export/selectionBridge'
 import { sourceFromPath } from '../../vcd/files'
 import { getVcdControl, type VcdControl } from '../../vcd/control'
+import { viewModeOf } from '../edit/viewMode'
 import type { VcdSource } from '../../vcd/client'
 import type { History } from '../useHistory'
 import type { TabState, TabsAction, TabsState } from '../tabs/tabsState'
@@ -62,6 +63,7 @@ export interface AppApi {
   vcdOpen: () => boolean
   showVcd: (path: string) => Promise<void>
   closeVcd: () => void
+  setViewMode: (id: string, on: boolean) => boolean
   dialog: (name: 'settings' | 'shortcuts' | 'export' | 'start' | 'close') => void
   theme: () => ThemePreference
   setTheme: (t: ThemePreference) => void
@@ -94,14 +96,18 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     docs(): DocInfo[] {
       const api = getApi()
       const { tabs, activeId } = api.tabs()
-      return tabs.map((t) => {
-        if (t.id === activeId) {
-          const h = api.history().getState()
-          const l = api.live()
-          return { id: t.id, name: displayName(l.file), path: l.file.path, doc: h.present, dirty: h.present !== l.saved, active: true, canUndo: h.past.length > 0, canRedo: h.future.length > 0, zoom: l.zoom }
-        }
-        return { id: t.id, name: displayName(t.file), path: t.file.path, doc: t.doc, dirty: t.doc !== t.saved, active: false, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom }
-      })
+      // A VCD tab is not a document: it has its own vcd_* tools.
+      return tabs
+        .filter((t) => t.kind !== 'vcd')
+        .map((t) => {
+          const viewMode = viewModeOf(t)
+          if (t.id === activeId) {
+            const h = api.history().getState()
+            const l = api.live()
+            return { id: t.id, name: displayName(l.file), path: l.file.path, doc: h.present, dirty: h.present !== l.saved, active: true, canUndo: h.past.length > 0, canRedo: h.future.length > 0, zoom: l.zoom, viewMode }
+          }
+          return { id: t.id, name: displayName(t.file), path: t.file.path, doc: t.doc, dirty: t.doc !== t.saved, active: false, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode }
+        })
     },
     applyDoc(id, next) {
       const api = getApi()
@@ -270,6 +276,7 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     },
     find: (q, opts) => editorOrThrow().find(q, opts),
     closeFind: () => editorOrThrow().closeFind(),
+    setViewMode: (id, on) => getApi().setViewMode(id, on),
     async buildExport(doc, o, extra) {
       const built = buildExportSvg(doc, o, { zoom: extra.zoom, edgeStyle: extra.edgeStyle, rowH: getApi().rowH(), pick: extra.usePick ? getExportPick() : null })
       return { svg: built.svg, width: built.width, height: built.height }
@@ -290,13 +297,14 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     },
     vcd: () => getVcdControl(),
     async openVcd(path) {
-      const prev = getVcdControl()
       await getApi().showVcd(path)
+      const same = (p: string | null) => p !== null && p.replaceAll('\\', '/').toLowerCase() === path.replaceAll('\\', '/').toLowerCase()
       const t0 = Date.now()
       for (;;) {
+        // the tab registers its control when it comes to the front; a tab that was already open for this file answers at once
         const c = getVcdControl()
-        if (c && c !== prev) return c as VcdControl
-        if (Date.now() - t0 > 20_000) throw new ToolError(`The VCD viewer did not open ${path}. Check that it is a readable VCD file.`)
+        if (c && same(c.state().file.path)) return c as VcdControl
+        if (Date.now() - t0 > 20_000) throw new ToolError(`The VCD tab did not open ${path}. Check that it is a readable VCD file.`)
         await tick()
       }
     },
@@ -308,7 +316,7 @@ export function createAppHost(getApi: () => AppApi): McpHost {
 
 function editorOrThrow() {
   const c = getEditorControl()
-  if (!c) throw new ToolError('The editor is not on screen (the start screen or the VCD viewer is showing). Call switch_tab for a document, or vcd_close, then try again.')
+  if (!c) throw new ToolError('The editor is not on screen (the start screen or a VCD tab is showing). Call switch_tab for a document tab, then try again.')
   return c
 }
 

@@ -1,4 +1,4 @@
-import { DotsThree, Minus, Plus } from '@phosphor-icons/react'
+import { DotsThree, Eye, Minus, Plus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
@@ -26,6 +26,8 @@ export interface FormatBarProps {
   grain: Grain
   apply: Apply
   commands: EditorCommands | null
+  /** View mode: only the controls that do not change the document stay (the row height). */
+  viewMode?: boolean
 }
 
 interface Item {
@@ -42,6 +44,21 @@ function common<T, K>(list: readonly T[], pick: (x: T) => K): K | undefined {
 
 export function FormatBar(props: FormatBarProps) {
   const t = useT()
+  if (props.viewMode) {
+    const items: Item[] = [
+      {
+        key: 'view',
+        node: (
+          <span className="fb-viewnote">
+            <Eye size={14} />
+            {t('fb.viewModeNote')}
+          </span>
+        ),
+      },
+      { key: 'density', node: <DensityControl t={t} /> },
+    ]
+    return <Bar items={items} resetKey="view" label={t('fb.bar')} />
+  }
   const target = resolveFormat(props.doc, props.info)
   const items = itemsFor(target, props, t)
   return <Bar items={items} resetKey={`${target.mode}`} label={t('fb.bar')} />
@@ -178,7 +195,7 @@ function Sep() {
 
 /* ── 모드별 항목 ───────────────────────────────────────────────────── */
 
-type Tr = ReturnType<typeof useT>
+export type Tr = ReturnType<typeof useT>
 
 function itemsFor(target: FormatTarget, p: FormatBarProps, t: Tr): Item[] {
   switch (target.mode) {
@@ -242,7 +259,7 @@ function noneItems(target: Extract<FormatTarget, { mode: 'none' }>, { doc, apply
   return list
 }
 
-function DensityControl({ t }: { t: Tr }) {
+export function DensityControl({ t }: { t: Tr }) {
   const density = useRowDensity()
   const opts: RowDensity[] = ['compact', 'normal', 'roomy']
   return (

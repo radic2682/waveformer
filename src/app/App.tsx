@@ -1,7 +1,9 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowsHorizontal, PaintBrush, PencilSimpleLine } from '@phosphor-icons/react'
-import { type VcdSource, VcdScreenLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
+import { ArrowsHorizontal, Eye, PaintBrush, PencilSimpleLine } from '@phosphor-icons/react'
+import { type VcdSource, VcdTabLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
+import { sourceFromPath } from '../vcd/files'
+import { getVcdActions, useVcdUi } from '../vcd/vcdUi'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -21,7 +23,7 @@ import {
   PictureInPicture,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, docWeight, nameWidthOf, addDomain, deleteArrow } from '../core/model'
+import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -60,13 +62,14 @@ import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/upda
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { FormatBar } from './edit/FormatBar'
 import { type EditorCommands, type EditorTool, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
+import { VIEW_MODE_SHORTCUT, canToggleViewMode, effectiveTool, guardEdit, toggledViewMode, toolAllowed, viewModeOf } from './edit/viewMode'
 import { RIGHT_PAD, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
 import { ContextMenu } from './menu/ContextMenu'
 import { menuLabel } from './menu/model'
-import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems } from './shell/appMenus'
+import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
@@ -113,6 +116,8 @@ export function App() {
       file: t.file,
       zoom: t.zoom !== null ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, t.zoom)) : DEFAULT_ZOOM,
       scroll: { left: 0, top: 0 },
+      ...(t.kind === 'vcd' && t.vcd ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
+      ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
     }))
     const active = tabs.find((t) => t.id === session?.activeId) ?? tabs[0] ?? null
     return {
@@ -160,17 +165,20 @@ export function App() {
   const dlgRef = useRef<Dlg>(null)
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
-  const [vcd, setVcdState] = useState<VcdSource | null>(null)
-  // 같은 화면에서 다른 VCD 를 열면 보기 화면을 새로 띄운다(헤더와 신호 목록이 섞이지 않게)
-  const [vcdKey, setVcdKey] = useState(0)
-  const setVcd = useCallback((s: VcdSource | null) => {
-    setVcdKey((k) => k + 1)
-    setVcdState(s)
-  }, [])
+  // VCD 탭이 읽을 파일. 탭 아이디로 찾는다. 없으면 그 탭은 파일을 다시 고르게 한다.
+  const [vcdSources, setVcdSources] = useState<Record<string, VcdSource>>({})
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
-  const dirty = doc !== saved
+  const activeTab = tabsState.tabs.find((x) => x.id === tabsState.activeId)
+  const isVcd = activeTab?.kind === 'vcd'
+  const viewMode = viewModeOf(activeTab)
+  const viewModeRef = useRef(viewMode)
+  viewModeRef.current = viewMode
+  const isVcdRef = useRef(isVcd)
+  isVcdRef.current = isVcd
+  const vcdUi = useVcdUi()
+  const dirty = !isVcd && doc !== saved
   const lang = useLang()
   const vw = useViewportWidth()
 
@@ -196,7 +204,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight, vcd !== null, true)
+  useWindowFit(contentHeight, isVcd ? vcdUi.contentH : null, true)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -249,7 +257,15 @@ export function App() {
         const live = t.id === activeId
         const d = live ? h.present : t.doc
         const sv = live ? l.saved : t.saved
-        return { id: t.id, doc: d, file: live ? l.file : t.file, dirty: d !== sv, zoom: live ? l.zoom : t.zoom }
+        return {
+          id: t.id,
+          doc: d,
+          file: live ? l.file : t.file,
+          dirty: t.kind !== 'vcd' && d !== sv,
+          zoom: live ? l.zoom : t.zoom,
+          ...(t.kind === 'vcd' ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
+          ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
+        }
       }),
       activeId,
     })
@@ -395,6 +411,52 @@ export function App() {
     [stashActive, switchTo, commitTabs, loadLive],
   )
 
+  /** VCD 파일을 새 탭에 연다. 같은 파일이 이미 열려 있으면 그 탭으로 간다. 열린 탭의 id 를 돌려준다. */
+  const openVcdTab = useCallback(
+    (source: VcdSource): string => {
+      stashActive()
+      const existing = source.path ? findByPath(tabsRef.current.tabs, source.path) : undefined
+      if (existing && existing.kind === 'vcd') {
+        setVcdSources((prev) => (prev[existing.id] ? prev : { ...prev, [existing.id]: source }))
+        switchTo(existing.id)
+        return existing.id
+      }
+      const active = tabsRef.current.tabs.find((x) => x.id === tabsRef.current.activeId)
+      // VCD 탭의 doc 는 자리표시다. 파일 내용은 탭 안의 보기가 들고 있다.
+      const blank = createDoc()
+      const tab: TabState = {
+        id: newTabId(),
+        kind: 'vcd',
+        vcd: { name: source.name, size: source.size, path: source.path, session: null },
+        doc: blank,
+        saved: blank,
+        past: [],
+        future: [],
+        file: { path: source.path, name: source.name },
+        zoom: DEFAULT_ZOOM,
+        scroll: { left: 0, top: 0 },
+      }
+      setVcdSources((prev) => ({ ...prev, [tab.id]: source }))
+      commitTabs({ type: 'open', tab, replaceId: active && isPristine(active) ? active.id : undefined })
+      loadLive(tab)
+      return tab.id
+    },
+    [stashActive, switchTo, commitTabs, loadLive],
+  )
+
+  // 다시 시작했을 때 되살린 VCD 탭: 경로를 알면(데스크톱) 파일을 다시 연다. 아니면 탭이 파일을 다시 고르게 한다.
+  useEffect(() => {
+    if (!isDesktop()) return
+    for (const tab of tabsRef.current.tabs) {
+      if (tab.kind !== 'vcd' || !tab.vcd?.path) continue
+      const id = tab.id
+      void sourceFromPath(tab.vcd.path).then(
+        (src) => setVcdSources((prev) => (prev[id] ? prev : { ...prev, [id]: src })),
+        () => undefined,
+      )
+    }
+  }, [])
+
   const newDoc = useCallback(async () => {
     openInTab(createDocWithDefaults(), untitledFile(tabsRef.current.tabs.map((x) => x.file)))
   }, [openInTab])
@@ -505,7 +567,7 @@ export function App() {
 
   const showVcd = useCallback(
     (x: { file?: File; path?: string }) =>
-      void vcdSourceOf(x).then(setVcd, (cause) => showError(`${t('app.err.openVcd')}\n${cause instanceof Error ? cause.message : String(cause)}`)),
+      void vcdSourceOf(x).then(openVcdTab, (cause) => showError(`${t('app.err.openVcd')}\n${cause instanceof Error ? cause.message : String(cause)}`)),
     [],
   )
 
@@ -581,6 +643,11 @@ export function App() {
 
   const saveDoc = useCallback(
     async (as: boolean): Promise<boolean> => {
+      if (isVcdRef.current) {
+        // 파일 내용은 바뀌지 않는다. 저장은 보기 상태(신호, 구간, 표지)를 파일로 남기는 것이다.
+        await getVcdActions()?.saveSession()
+        return true
+      }
       const current = history.present
       try {
         const text = serializeDoc(current)
@@ -604,6 +671,7 @@ export function App() {
 
   const exportImage = useCallback(
     async (kind: 'png' | 'svg') => {
+      if (isVcdRef.current) return
       try {
         const blob =
           kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle, undefined, { rowH })
@@ -617,6 +685,7 @@ export function App() {
   )
 
   const copyImage = useCallback(async () => {
+    if (isVcdRef.current) return
     try {
       await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } }))
       flash(t('export.copied'))
@@ -766,13 +835,21 @@ export function App() {
   }, [])
   const toggleOverview = useCallback(() => {
     setOvPref((p) => {
-      const shown = overviewShown(p, historyRef.current.present.cycles)
+      const shown = overviewShown(p, isVcdRef.current ? Number.POSITIVE_INFINITY : historyRef.current.present.cycles)
       const next = shown ? 'off' : 'on'
       saveOverviewPref(next)
       return next
     })
   }, [])
+  const toggleViewMode = useCallback(() => {
+    const tab = tabsRef.current.tabs.find((x) => x.id === tabsRef.current.activeId)
+    if (!tab || !canToggleViewMode(tab)) return
+    const next = toggledViewMode(tab)
+    commitTabs({ type: 'update', id: tab.id, patch: { viewMode: next } })
+    flash(next ? t('tb.viewModeOn') : t('tb.viewModeOff'))
+  }, [commitTabs, flash])
   const actions = {
+    toggleViewMode,
     newDoc,
     openDoc,
     saveDoc,
@@ -804,16 +881,17 @@ export function App() {
       const k = e.key.toLowerCase()
       const a = actionsRef.current
       if (e.ctrlKey || e.metaKey) {
-        if (k === 'z' && !e.shiftKey) history.undo()
-        else if (k === 'y' || (k === 'z' && e.shiftKey)) history.redo()
+        if (k === 'h' && e.shiftKey) a.toggleViewMode()
+        else if (k === 'z' && !e.shiftKey) viewModeRef.current || history.undo()
+        else if (k === 'y' || (k === 'z' && e.shiftKey)) viewModeRef.current || history.redo()
         else if (k === 's') void a.saveDoc(e.shiftKey)
         else if (k === 'o') void a.openDoc()
         else if (k === 'n' || k === 't') void a.newDoc()
         else if (k === 'w') (e.shiftKey ? a.closeAll() : a.closeTab())
         else if (k === 'tab') a.cycleTab(e.shiftKey ? -1 : 1)
         else if (k === 'c' && e.shiftKey) void a.copyImage()
-        else if (k === 'e' && e.shiftKey) a.openExport()
-        else if (k === 'j' && e.shiftKey) setSourceOpen((v) => !v)
+        else if (k === 'e' && e.shiftKey) isVcdRef.current || a.openExport()
+        else if (k === 'j' && e.shiftKey) viewModeRef.current || setSourceOpen((v) => !v)
         else if (k === ',') setDlg({ k: 'settings' })
         else if (k === 'm' && e.shiftKey) a.toggleOverview()
         else if (e.code === 'Digit0' && e.shiftKey) a.zoomSelection()
@@ -825,19 +903,23 @@ export function App() {
         e.preventDefault()
         return
       }
+      // 보기 모드에서는 선택 도구만 쓴다. VCD 탭에서는 도구 키가 아무 일도 하지 않는다.
+      const locked = viewModeRef.current
       if (k === 'v') setTool('select')
-      else if (k === 'b') setTool('draw')
-      else if (k === 'l') setTool('link')
-      else if (k === 'p') setTool('painter', { sticky: tool === 'painter' })
-      else if (k === 'f') setTool('feedback')
-      else if (k === 'g') setGrain((g) => (g === 'full' ? 'half' : 'full'))
+      else if (k === 'b') locked || setTool('draw')
+      else if (k === 'l') locked || setTool('link')
+      else if (k === 'p') locked || setTool('painter', { sticky: tool === 'painter' })
+      else if (k === 'f') locked ? undefined : setTool('feedback')
+      else if (k === 'g') locked || setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
-      else if ((k === 'delete' || k === 'backspace') && selectedArrow) {
+      else if ((k === 'delete' || k === 'backspace') && selectedArrow && !locked) {
         const id = selectedArrow
         history.apply((d) => deleteArrow(d, id))
         setSelectedArrow(null)
       } else if (k === 'escape') setSelectedArrow(null)
       else return
+      // 도구 키를 눌러도 보기 모드에서는 아무 일도 없으므로 키는 그대로 다른 곳으로 간다
+      if (locked && 'blpfg'.includes(k) && k.length === 1) return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -887,9 +969,20 @@ export function App() {
     fitZoom,
     remember: (f, text) => setRecent(rememberRecent(f, text)),
     startOpen: () => startOpen,
-    vcdOpen: () => vcdOpenRef.current,
-    showVcd: async (path) => setVcd(await vcdSourceOf({ path })),
-    closeVcd: () => setVcd(null),
+    vcdOpen: () => isVcdRef.current,
+    showVcd: async (path) => {
+      openVcdTab(await vcdSourceOf({ path }))
+    },
+    closeVcd: () => {
+      const tab = tabsRef.current.tabs.find((x) => x.id === tabsRef.current.activeId)
+      if (tab?.kind === 'vcd') void closeTab(tab.id, true)
+    },
+    setViewMode: (id, on) => {
+      const tab = tabsRef.current.tabs.find((x) => x.id === id)
+      if (!tab || !canToggleViewMode(tab)) return false
+      commitTabs({ type: 'update', id, patch: { viewMode: on } })
+      return true
+    },
     dialog: (name) => {
       if (name === 'start') setStartOpen(true)
       else if (name === 'close') setDlg(null)
@@ -903,18 +996,22 @@ export function App() {
     setDefaults,
     rowH: () => rowH,
   }
-  const vcdOpenRef = useRef(false)
-  vcdOpenRef.current = vcd !== null
   const mcpHost = useMemo(() => createAppHost(() => apiRef.current), [])
   useMcpBridge(mcpHost)
   const tabItems: TabItem[] = tabsState.tabs.map((t) =>
     t.id === tabsState.activeId
-      ? { id: t.id, name: file.name, path: file.path, dirty }
-      : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t) },
+      ? { id: t.id, name: file.name, path: file.path, dirty, kind: t.kind ?? 'diagram' }
+      : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t), kind: t.kind ?? 'diagram' },
   )
-  const zoomPct = zoomPercent(zoom, DEFAULT_ZOOM)
-  const ovShown = overviewShown(ovPref, doc.cycles)
-  const hint = hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
+  const zoomPct = isVcd ? vcdUi.pct : zoomPercent(zoom, DEFAULT_ZOOM)
+  const ovShown = isVcd ? ovPref !== 'off' : overviewShown(ovPref, doc.cycles)
+  // 보기 모드에서는 쓰기 입구(apply, begin, end)가 아무 일도 하지 않는다. 도구도 선택 하나뿐이다.
+  const editApply = useMemo(() => guardEdit(history.apply, viewMode), [history.apply, viewMode])
+  const editBegin = useMemo(() => guardEdit(history.begin, viewMode), [history.begin, viewMode])
+  const editEnd = useMemo(() => guardEdit(history.end, viewMode), [history.end, viewMode])
+  const shownTool = effectiveTool(tool, viewMode)
+  const hint = viewMode ? t('hint.viewMode') : hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
+  const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
 
   return (
     <div className="app">
@@ -951,7 +1048,7 @@ export function App() {
           recent={recent}
           onNew={() => void newDoc()}
           onOpen={() => void openDoc()}
-          onOpenVcd={() => void pickVcd().then((x) => x && setVcd(x))}
+          onOpenVcd={() => void pickVcd().then((x) => x && openVcdTab(x))}
           onOpenRecent={(r) => void openRecent(r)}
           onClearRecent={() => setRecent(clearRecent())}
           onRemoveRecent={(r) => setRecent(forgetRecent(r))}
@@ -993,10 +1090,10 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
-          <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!history.canUndo} onClick={history.undo}>
+          <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!history.canUndo || viewMode} onClick={history.undo}>
             <ArrowCounterClockwise size={17} />
           </button>
-          <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!history.canRedo} onClick={history.redo}>
+          <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!history.canRedo || viewMode} onClick={history.redo}>
             <ArrowClockwise size={17} />
           </button>
         </div>
@@ -1006,10 +1103,11 @@ export function App() {
             <button
               key={b.tool}
               type="button"
-              className={tool === b.tool ? 'on' : ''}
-              aria-pressed={tool === b.tool}
+              className={shownTool === b.tool && !isVcd ? 'on' : ''}
+              aria-pressed={shownTool === b.tool && !isVcd}
               aria-label={t(b.label)}
               title={t(b.tip)}
+              disabled={!toolAllowed(b.tool, viewMode) || (isVcd && b.tool === 'select')}
               onClick={() => setTool(b.tool)}
               onDoubleClick={b.tool === 'painter' ? () => setTool('painter', { sticky: true }) : undefined}
             >
@@ -1019,10 +1117,10 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className="seg" role="group" aria-label={t('tb.step')}>
-          <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title={t('tb.stepFullTip')} onClick={() => setGrain('full')}>
+          <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title={t('tb.stepFullTip')} disabled={isVcd} onClick={() => setGrain('full')}>
             1T
           </button>
-          <button type="button" className={grain === 'half' ? 'on' : ''} aria-pressed={grain === 'half'} title={t('tb.stepHalfTip')} onClick={() => setGrain('half')}>
+          <button type="button" className={grain === 'half' ? 'on' : ''} aria-pressed={grain === 'half'} title={t('tb.stepHalfTip')} disabled={isVcd} onClick={() => setGrain('half')}>
             ½T
           </button>
         </div>
@@ -1033,6 +1131,7 @@ export function App() {
               className={edgeStyle === 'square' ? 'on' : ''}
               aria-pressed={edgeStyle === 'square'}
               title={t('tb.squareTip')}
+              disabled={isVcd}
               onClick={() => setEdgeStyle('square')}
             >
               {t('set.square')}
@@ -1042,6 +1141,7 @@ export function App() {
               className={edgeStyle === 'slope' ? 'on' : ''}
               aria-pressed={edgeStyle === 'slope'}
               title={t('tb.slantedTip')}
+              disabled={isVcd}
               onClick={() => setEdgeStyle('slope')}
             >
               {t('set.slanted')}
@@ -1067,6 +1167,17 @@ export function App() {
               <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
                 <PictureInPicture size={17} />
               </button>
+              <button
+                type="button"
+                className={`tb-btn${viewMode ? ' on' : ''}`}
+                title={viewModeTip}
+                aria-label={t('tb.viewMode')}
+                aria-pressed={viewMode}
+                disabled={isVcd}
+                onClick={toggleViewMode}
+              >
+                <Eye size={17} />
+              </button>
             </div>
           </>
         )}
@@ -1090,6 +1201,7 @@ export function App() {
           type="button"
           className="tb-text"
           title={t('tb.exportTip')}
+          disabled={isVcd}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             setExportMenu({ x: r.left, y: r.bottom + 4 })
@@ -1099,7 +1211,7 @@ export function App() {
         </button>
         {!compact && (
           <span className="tb-split">
-            <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
+            <button type="button" className="tb-text" title={t('tb.copyTip')} disabled={isVcd} onClick={() => void copyImage()}>
               <Copy size={16} /> {t('tb.copy')}
             </button>
             <button
@@ -1108,6 +1220,7 @@ export function App() {
               title={t('export.copyThemeTip')}
               aria-label={t('export.copyThemeTip')}
               aria-haspopup="menu"
+              disabled={isVcd}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 setCopyMenu({ x: r.right - 190, y: r.bottom + 4 })
@@ -1122,14 +1235,15 @@ export function App() {
           className={`tb-text${sourceOpen ? ' on' : ''}`}
           title={t('tb.sourceTip')}
           aria-pressed={sourceOpen}
+          disabled={viewMode}
           onClick={() => setSourceOpen((v) => !v)}
         >
           <BracketsCurly size={16} /> {t('tb.source')}
         </button>
       </div>
 
-      {tool !== 'feedback' ? (
-        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={history.apply} commands={commandsRef.current} />
+      {isVcd ? null : tool !== 'feedback' || viewMode ? (
+        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} />
       ) : (
         // 같은 높이의 안내 줄: 피드백 모드에 들어가도 화면이 위로 튀지 않는다
         <div className="fmtbar fmtbar-feedback" role="status">
@@ -1138,20 +1252,22 @@ export function App() {
         </div>
       )}
 
+      {isVcd ? null : (
       <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         <WaveEditor
           key={tabsState.activeId ?? 'none'}
           doc={doc}
-          tool={tool}
+          tool={shownTool}
+          viewMode={viewMode}
           grain={grain}
           edgeStyle={edgeStyle}
           zoom={zoom}
           onZoom={changeZoom}
           onFitZoom={fitZoom}
           onActualZoom={() => setZoom(DEFAULT_ZOOM)}
-          apply={history.apply}
-          begin={history.begin}
-          end={history.end}
+          apply={editApply}
+          begin={editBegin}
+          end={editEnd}
           selectedArrow={selectedArrow}
           onSelectArrow={setSelectedArrow}
           overview={ovShown}
@@ -1159,16 +1275,20 @@ export function App() {
           onSelectionInfo={onSelectionInfo}
           commandsRef={commandsRef}
           onTool={setTool}
-          feedback={tool === 'feedback'}
+          feedback={shownTool === 'feedback'}
           onFeedbackDone={() => setTool('select')}
           painterSticky={painterSticky}
           onNotice={flash}
         />
-        {sourceOpen && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
+        {sourceOpen && !viewMode && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
+      )}
 
+      {isVcd ? null : (
       <StatusBar
-        tool={tool}
+        tool={shownTool}
+        viewMode={viewMode}
+        onViewMode={toggleViewMode}
         onToggleTool={() => setTool(tool === 'draw' ? 'link' : 'draw')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
@@ -1192,8 +1312,29 @@ export function App() {
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}
       />
+      )}
         </>
       )}
+
+      {/* VCD 탭은 가려 둔 채로도 살아 있다. 다시 돌아오면 바로 보이고, 파일을 두 번 읽지 않는다. */}
+      <Suspense fallback={null}>
+        {tabsState.tabs
+          .filter((x) => x.kind === 'vcd' && x.vcd)
+          .map((x) => (
+            <VcdTabLazy
+              key={x.id}
+              tabId={x.id}
+              active={!showStart && x.id === tabsState.activeId}
+              info={x.vcd!}
+              source={vcdSources[x.id] ?? null}
+              overview={ovPref !== 'off'}
+              onSession={(json) => commitTabs({ type: 'update', id: x.id, patch: { vcd: { ...(tabsRef.current.tabs.find((y) => y.id === x.id)?.vcd ?? x.vcd!), session: json } } })}
+              onRelink={(src) => setVcdSources((prev) => ({ ...prev, [x.id]: src }))}
+              onImport={(next, name) => openInTab(next, { path: null, name }, { fit: true })}
+              onShortcuts={() => setDlg({ k: 'shortcuts' })}
+            />
+          ))}
+      </Suspense>
 
       {newMenu && (
         <ContextMenu
@@ -1232,7 +1373,7 @@ export function App() {
           entries={recentFilesMenuItems({
             files: recent.map((r) => ({ key: `${r.path ?? ''}|${r.name}|${r.at}`, name: r.name, folder: r.path ? parentName(r.path) : t('start.thisBrowser'), onOpen: () => void openRecent(r) })),
             onClear: () => setRecent(clearRecent()),
-            onVcd: () => void pickVcd().then((x) => x && setVcd(x)),
+            onVcd: () => void pickVcd().then((x) => x && openVcdTab(x)),
           })}
         />
       )}
@@ -1243,7 +1384,11 @@ export function App() {
           label={menuLabel(t('tb.save'))}
           autoFocus
           onClose={() => setSaveMenu(null)}
-          entries={saveMenuItems({ onSave: () => void saveDoc(false), onSaveAs: () => void saveDoc(true) })}
+          entries={
+            isVcd
+              ? vcdSaveMenuItems({ onSave: () => void getVcdActions()?.saveSession(), onLoad: () => void getVcdActions()?.loadSession() })
+              : saveMenuItems({ onSave: () => void saveDoc(false), onSaveAs: () => void saveDoc(true) })
+          }
         />
       )}
       {moreMenu && (
@@ -1268,7 +1413,7 @@ export function App() {
               onOverview: toggleOverview,
               overviewShown: ovShown,
             },
-            onAddDomain: () => history.apply(addDomain),
+            onAddDomain: () => editApply(addDomain),
             onCopyImage: () => void copyImage(),
           })}
         />
@@ -1318,19 +1463,6 @@ export function App() {
         <div className="drop-veil">
           <div className="drop-card">{t('app.drop')}</div>
         </div>
-      )}
-      {vcd && (
-        <Suspense fallback={null}>
-          <VcdScreenLazy
-            key={vcdKey}
-            source={vcd}
-            onBack={() => setVcd(null)}
-            onImport={(next, name) => {
-              openInTab(next, { path: null, name }, { replacePristine: true, fit: true })
-              setVcd(null)
-            }}
-          />
-        </Suspense>
       )}
       <AiActivityPill host={mcpHost} />
       {toast && <div className="toast">{toast}</div>}

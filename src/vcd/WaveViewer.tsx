@@ -4,12 +4,13 @@
  * 마우스를 움직이는 동안 React 가 다시 그려지지 않게 한다.
  */
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { DotsSixVertical, X } from '@phosphor-icons/react'
+import { DotsSixVertical, Plus, X } from '@phosphor-icons/react'
 import type { TrackData, VcdHeader } from './types'
 import { type VecRadix, formatTime, indexAt, valueText } from './query'
 import { type TimeRange, type View, clampPan, fitView, panBy, timeAtX, viewOfSpan, zoomAt } from './view'
 import { HIGHLIGHT_KEYS, type HighlightKey, type ShownRow, type VcdMarker, type VcdRegion, varPath } from './session'
-import { type DrawRow, type Palette, ROW_H, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
+import { type DrawRow, type Palette, RULER_H, type Scene, drawOverlay, drawRuler, drawWave, readPalette } from './render'
+import { NAME_W } from '../core/geometry'
 import { Floating } from '../app/Floating'
 import { ContextMenu } from '../app/menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../app/menu/model'
@@ -17,7 +18,6 @@ import type { MessageKey } from '../i18n'
 import { plotMenuItems, viewerRowMenuItems } from './menus'
 import { useLang, useT } from '../i18n/react'
 
-export const NAME_W = 248
 let idSeq = 0
 export const newVid = (p: string) => `${p}${(idSeq += 1).toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
@@ -48,13 +48,22 @@ export interface WaveViewerProps {
   onSelectRegion: (id: string | null) => void
   /** 보기 창이 바뀔 때 부른다(맞춤 버튼 상태 등) */
   onViewChange?: () => void
+  /** 행 높이(설정의 좁게/보통/넓게). 편집 화면과 같은 값이다. */
+  rowH: number
+  /** 이름 열 머리줄에 쓰는 파일 이름과 전체 길이 */
+  fileName: string
+  spanText: string
+  /** 이름 열 맨 아래 "+ 신호" 칩. 신호 목록을 연다. */
+  onPickSignals: (anchor: { x: number; y: number }) => void
 }
 
 const PERF_RING = 240
 
 export function WaveViewer(props: WaveViewerProps) {
   const t = useT()
-  const { header, tracks, pending, range, rows, radix, regions, markers, selectedRegion } = props
+  const { header, tracks, pending, range, rows, radix, regions, markers, selectedRegion, rowH } = props
+  const rowHRef = useRef(rowH)
+  rowHRef.current = rowH
   const rootRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const rulerRef = useRef<HTMLCanvasElement>(null)
@@ -95,7 +104,7 @@ export function WaveViewer(props: WaveViewerProps) {
   )
 
   const sceneRef = useRef<Scene | null>(null)
-  const contentH = rows.length * ROW_H
+  const contentH = rows.length * rowH
   const maxScroll = Math.max(0, contentH - size.h)
 
   const schedule = useCallback((layers: Partial<typeof dirty.current>) => {
@@ -143,7 +152,7 @@ export function WaveViewer(props: WaveViewerProps) {
 
   const setScroll = useCallback(
     (y: number) => {
-      const max = Math.max(0, propsRef.current.rows.length * ROW_H - sizeRef.current.h)
+      const max = Math.max(0, propsRef.current.rows.length * rowHRef.current - sizeRef.current.h)
       const next = Math.min(max, Math.max(0, y))
       if (next === scrollRef.current) return
       scrollRef.current = next
@@ -204,7 +213,7 @@ export function WaveViewer(props: WaveViewerProps) {
         userMoved.current = true
         setView(viewOfSpan(a, b, sizeRef.current.w, 0))
       },
-      scrollToRow: (i) => setScroll(i * ROW_H - ROW_H),
+      scrollToRow: (i) => setScroll(i * rowHRef.current - rowHRef.current),
     }),
     [animateTo, fit, setScroll, setView],
   )
@@ -215,6 +224,8 @@ export function WaveViewer(props: WaveViewerProps) {
     if (!el) return
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect()
+      // 가려 둔 탭은 크기가 0이다. 그때 값을 받아 가로 보기와 세로 스크롤이 틀어지지 않게 한다.
+      if (r.width === 0 || r.height === 0) return
       setSize({ w: Math.max(40, Math.round(r.width)), h: Math.max(40, Math.round(r.height)) })
     })
     ro.observe(el)
@@ -251,6 +262,7 @@ export function WaveViewer(props: WaveViewerProps) {
       dpr,
       view: viewRef.current,
       scrollTop: scrollRef.current,
+      rowH,
       rows: drawRows,
       regions,
       markers,
@@ -261,7 +273,7 @@ export function WaveViewer(props: WaveViewerProps) {
     // 신호를 지워 스크롤 범위가 줄면 맞춘다
     if (scrollRef.current > maxScroll) setScroll(maxScroll)
     schedule({ wave: true, ruler: true, overlay: true })
-  }, [drawRows, regions, markers, secondsPerTick, selectedRegion, plotW, size.h, dpr, maxScroll, schedule, setScroll])
+  }, [drawRows, regions, markers, secondsPerTick, selectedRegion, plotW, size.h, dpr, maxScroll, rowH, schedule, setScroll])
 
   // 구간 길이가 처음 정해지거나 바뀌면, 사용자가 만지기 전까지는 전체 맞춤을 유지한다
   useEffect(() => {
@@ -535,8 +547,8 @@ export function WaveViewer(props: WaveViewerProps) {
 
   /* ── 이름 열 ── */
   const probeT = cursor ?? hover
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 1)
-  const last = Math.min(rows.length - 1, Math.ceil((scrollTop + size.h) / ROW_H))
+  const first = Math.max(0, Math.floor(scrollTop / rowH) - 1)
+  const last = Math.min(rows.length - 1, Math.ceil((scrollTop + size.h) / rowH))
   const values = useMemo(() => {
     const out: string[] = []
     if (probeT == null) return out
@@ -563,7 +575,7 @@ export function WaveViewer(props: WaveViewerProps) {
     target.setPointerCapture(e.pointerId)
     const overOf = (ev: PointerEvent) => {
       const y = ev.clientY - top + scrollRef.current
-      return Math.max(0, Math.min(rowsRef.current.length, Math.round(y / ROW_H)))
+      return Math.max(0, Math.min(rowsRef.current.length, Math.round(y / rowHRef.current)))
     }
     setDragRow({ id, over: overOf(e.nativeEvent) })
     const move = (ev: PointerEvent) => setDragRow({ id, over: overOf(ev) })
@@ -624,60 +636,75 @@ export function WaveViewer(props: WaveViewerProps) {
 
   return (
     <div className="vw" ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
-      <div className="vw-names" style={{ width: NAME_W }}>
-        <div className="vw-names-head" style={{ height: RULER_H }}>
-          <span>{t('vcd.pick.total', { n: rows.length })}</span>
-          <span className="vw-names-sub">{cursor != null ? t('vcd.view.cursorValue') : t('vcd.view.positionValue')}</span>
+      <div className="name-col vw-namecol" style={{ width: NAME_W, flexBasis: NAME_W }}>
+        <div className="nm-head" style={{ top: 0, height: RULER_H }}>
+          <span className="nm-domain" title={props.fileName}>
+            {props.fileName}
+          </span>
+          <span className="nm-period">{props.spanText}</span>
         </div>
-        <div className="vw-names-body" onWheel={onNamesWheel}>
+        <div className="vw-names-body" style={{ top: RULER_H }} onWheel={onNamesWheel}>
           {rows.slice(first, last + 1).map((r, k) => {
             const i = first + k
             const v = header.vars[r.varIndex]
             if (!v) return null
             const path = varPath(header, v)
             const text = values[i]
+            const chip = v.kind === 'real' ? 'real' : v.width > 1 ? v.range || `[${v.width - 1}:0]` : '1bit'
             return (
               <div
                 key={r.id}
-                className={`vw-name${dragRow?.id === r.id ? ' dragging' : ''}`}
-                style={{ top: i * ROW_H - scrollTop, height: ROW_H }}
+                className={`nm-row vw-row${dragRow?.id === r.id ? ' nm-dragging' : ''}`}
+                style={{ top: i * rowH - scrollTop, height: rowH }}
                 title={path}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   openRowMenu(e, r)
                 }}
               >
-                <span className="vw-handle" title={t('vcd.view.reorderTip')} onPointerDown={(e) => startRowDrag(e, r.id)}>
-                  <DotsSixVertical size={14} />
+                <span className="nm-handle" title={t('vcd.view.reorderTip')} onPointerDown={(e) => startRowDrag(e, r.id)}>
+                  <DotsSixVertical size={14} weight="bold" />
                 </span>
                 <button
                   type="button"
-                  className={`vw-swatch${r.color ? ` hl-${r.color}` : ''}`}
+                  className="nm-color"
+                  style={{ background: r.color ? `var(--vcd-hl-${r.color})` : 'var(--wave)' }}
                   title={t('vcd.rowHighlight')}
                   aria-label={t('vcd.rowHighlight')}
                   onClick={(e) => {
-                    const b = e.currentTarget.getBoundingClientRect()
-                    setPalette({ id: r.id, x: b.left, y: b.bottom + 4 })
+                    const bb = e.currentTarget.getBoundingClientRect()
+                    setPalette({ id: r.id, x: bb.left, y: bb.bottom + 4 })
                   }}
                 />
-                <span className="vw-name-text">
-                  {v.name}
-                  {v.range ? <span className="vw-range"> {v.range}</span> : null}
-                </span>
-                {text ? <span className={`vw-val${/[xz]/i.test(text) ? ' bad' : ''}`}>{text}</span> : null}
                 <button
                   type="button"
-                  className="icon-btn vw-del"
+                  className="icon-btn nm-del"
                   title={t('vcd.view.removeSignal')}
                   aria-label={t('vcd.view.removeSignal')}
                   onClick={() => props.onRows(rows.filter((x) => x.id !== r.id))}
                 >
                   <X size={12} />
                 </button>
+                <span className="nm-name">{v.name}</span>
+                {text ? <span className={`nm-val${/[xz]/i.test(text) ? ' bad' : ''}`}>{text}</span> : null}
+                <span className="nm-kind vw-chip-kind">{chip}</span>
               </div>
             )
           })}
-          {dragRow ? <div className="vw-ins" style={{ top: dragRow.over * ROW_H - scrollTop - 1 }} /> : null}
+          {dragRow ? <div className="vw-ins" style={{ top: dragRow.over * rowH - scrollTop - 1 }} /> : null}
+          <div className="add-chips" role="group" style={{ top: rows.length * rowH - scrollTop + 8 }}>
+            <button
+              type="button"
+              className="add-chip"
+              title={t('vcd.addSignalTip')}
+              onClick={(e) => {
+                const bb = e.currentTarget.getBoundingClientRect()
+                props.onPickSignals({ x: bb.left, y: bb.bottom + 6 })
+              }}
+            >
+              <Plus size={10} weight="bold" /> {t('bulk.signal')}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -693,34 +720,36 @@ export function WaveViewer(props: WaveViewerProps) {
           onContextMenu={onPlotMenu}
         />
         <div className="vw-body">
-        <div
-          ref={wrapRef}
-          className="vw-canvas-wrap"
-          style={{ cursor: cursorStyle }}
-          onContextMenu={onPlotMenu}
-          onPointerDown={onPlotDown}
-          onPointerMove={onPlotMove}
-          onPointerUp={onPlotUp}
-          onPointerLeave={() => !drag.current && updateHover(null)}
-          onDoubleClick={(e) => {
-            if (e.shiftKey) return
-            const w = sizeRef.current.w
-            userMoved.current = true
-            animateTo(zoomAt(viewRef.current, localX(e), 2.5, propsRef.current.range, w), 160)
-          }}
-        >
-          <canvas ref={waveRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
-          <canvas ref={overlayRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
-          {emptyHint ? <div className="vw-empty">{t('vcd.view.emptyHint')}</div> : null}
-        </div>
-        <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
-          {thumbH > 0 ? (
-              <div className="vw-thumb" style={{ height: thumbH, transform: `translateY(${thumbTop}px)` }} onPointerDown={onThumbDown} />
-          ) : null}
-        </div>
-        </div>
-        <div className="vw-readout">
-          {readout.length ? readout.map((p) => <span key={p.key}>{p.text}</span>) : <span className="dim">{t('vcd.view.hint')}</span>}
+          <div
+            ref={wrapRef}
+            className="vw-canvas-wrap"
+            style={{ cursor: cursorStyle }}
+            onContextMenu={onPlotMenu}
+            onPointerDown={onPlotDown}
+            onPointerMove={onPlotMove}
+            onPointerUp={onPlotUp}
+            onPointerLeave={() => !drag.current && updateHover(null)}
+            onDoubleClick={(e) => {
+              if (e.shiftKey) return
+              const w = sizeRef.current.w
+              userMoved.current = true
+              animateTo(zoomAt(viewRef.current, localX(e), 2.5, propsRef.current.range, w), 160)
+            }}
+          >
+            <canvas ref={waveRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
+            <canvas ref={overlayRef} className="vw-layer" style={{ width: plotW, height: size.h }} />
+            {emptyHint ? <div className="vw-empty">{t('vcd.view.emptyHint')}</div> : null}
+            {readout.length ? (
+              <div className="range-chip vw-readout">
+                {readout.map((p) => (
+                  <span key={p.key}>{p.text}</span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="vw-scroll" onPointerDown={(e) => e.stopPropagation()}>
+            {thumbH > 0 ? <div className="vw-thumb" style={{ height: thumbH, transform: `translateY(${thumbTop}px)` }} onPointerDown={onThumbDown} /> : null}
+          </div>
         </div>
       </div>
 

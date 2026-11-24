@@ -17,6 +17,7 @@ interface FakeTab {
   past: WaveDoc[]
   future: WaveDoc[]
   zoom: number
+  viewMode?: boolean
 }
 
 export interface FakeHost extends McpHost {
@@ -57,7 +58,13 @@ export function createFakeHost(): FakeHost {
     screen: (): ScreenName => (host.vcdControl ? 'vcd' : host.tabs.length ? 'editor' : 'start'),
     activeId: () => active,
     docs(): DocInfo[] {
-      return host.tabs.map((t) => ({ id: t.id, name: t.name, path: t.path, doc: t.doc, dirty: t.doc !== t.saved, active: t.id === active, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom }))
+      return host.tabs.map((t) => ({ id: t.id, name: t.name, path: t.path, doc: t.doc, dirty: t.doc !== t.saved, active: t.id === active, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode: t.viewMode === true }))
+    },
+    setViewMode(id, on) {
+      const t = host.tabs.find((x) => x.id === id)
+      if (!t) return false
+      t.viewMode = on
+      return true
     },
     applyDoc(id, next) {
       const t = host.tabs.find((x) => x.id === id)

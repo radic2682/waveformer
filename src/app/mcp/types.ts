@@ -72,6 +72,8 @@ export interface DocInfo {
   canUndo: boolean
   canRedo: boolean
   zoom: number
+  /** View mode: the tab is read-only; write tools refuse it. */
+  viewMode: boolean
 }
 
 export type ScreenName = 'start' | 'editor' | 'vcd'
@@ -158,6 +160,8 @@ export interface McpHost {
   scrollTo(target: { rowId?: string; slot?: number }): void
   find(query: string, opts?: { filter?: boolean }): { matches: string[] }
   closeFind(): void
+  /** Turn view mode on or off for a diagram tab. False when the tab does not exist or is a VCD tab (always view-only). */
+  setViewMode(id: string, on: boolean): boolean
   /** Draw a document with the export options. PNG is made only when asked, SVG always. */
   buildExport(doc: WaveDoc, o: ExportOptions, extra: { zoom: number; edgeStyle: EdgeStyle; usePick: boolean }): Promise<ExportShot>
   rasterize(shot: ExportShot, scale: number): Promise<RasterOut>

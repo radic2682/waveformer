@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus } from '@phosphor-icons/react'
+import { Plus, Waveform } from '@phosphor-icons/react'
 import { dropIndex } from './tabsState'
 import { useT } from '../../i18n/react'
 import { displayName } from '../../core/untitled'
@@ -12,6 +12,8 @@ export interface TabItem {
   name: string
   path: string | null
   dirty: boolean
+  /** VCD 탭에는 파형 아이콘이 붙는다 */
+  kind?: 'diagram' | 'vcd'
 }
 
 interface DragState {
@@ -171,6 +173,7 @@ export function TabBar({
                 }
               }}
             >
+              {t.kind === 'vcd' && <Waveform size={13} className="tab-icon" aria-hidden="true" />}
               <span className="tab-name">{displayName(t)}</span>
               <button type="button" className="tab-x" title={tr('tabs.closeTip')} aria-label={tr('tabs.close', { name: displayName(t) })} tabIndex={-1} onClick={() => onClose(t.id)}>
                 <svg viewBox="0 0 10 10" aria-hidden="true" className="tab-x-icon">

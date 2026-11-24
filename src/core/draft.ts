@@ -3,7 +3,7 @@
  * 앱을 다시 열거나 화면이 새로 고쳐져도 하던 작업이 돌아오게 한다.
  * 파일 저장을 대신하지 않는다 — 저장하지 않은 변경인지(dirty)도 같이 기억한다.
  */
-import { type WaveDoc, coerceDoc, packDoc } from './model'
+import { type WaveDoc, coerceDoc, createDoc, packDoc } from './model'
 import { untitledFile } from './untitled'
 
 export interface Draft {
@@ -67,6 +67,10 @@ export interface SessionTab {
   /** 파일에 저장하지 않은 변경이 있었는가 */
   dirty: boolean
   zoom: number | null
+  /** 없으면 diagram. VCD 탭의 doc 는 자리표시 문서다. */
+  kind?: 'diagram' | 'vcd'
+  viewMode?: boolean
+  vcd?: { name: string; size: number; path: string | null; session: string | null }
 }
 
 export interface Session {
@@ -89,6 +93,17 @@ function coerceFile(raw: unknown): { path: string | null; name: string } {
   return untitledFile()
 }
 
+function coerceVcd(raw: unknown): SessionTab['vcd'] | undefined {
+  const v = raw as { name?: unknown; size?: unknown; path?: unknown; session?: unknown } | null | undefined
+  if (!v || typeof v.name !== 'string') return undefined
+  return {
+    name: v.name,
+    size: typeof v.size === 'number' && Number.isFinite(v.size) ? v.size : 0,
+    path: typeof v.path === 'string' ? v.path : null,
+    session: typeof v.session === 'string' ? v.session : null,
+  }
+}
+
 /** 깨진 탭은 건너뛰고, 아이디가 겹치면 뒤쪽을 버린다. 읽을 수 있는 탭이 없으면 빈 세션. */
 export function parseSession(raw: string | null): Session | null {
   if (!raw) return null
@@ -100,15 +115,18 @@ export function parseSession(raw: string | null): Session | null {
     for (const t of o.tabs.slice(0, MAX_SESSION_TABS)) {
       const r = t as Partial<SessionTab> | null
       if (!r || typeof r.id !== 'string' || seen.has(r.id)) continue
-      const doc = coerceDoc(r.doc)
+      const vcd = coerceVcd(r.kind === 'vcd' ? r.vcd : undefined)
+      const doc = coerceDoc(r.doc) ?? (vcd ? createDoc() : null)
       if (!doc) continue
+      if (r.kind === 'vcd' && !vcd) continue
       seen.add(r.id)
       tabs.push({
         id: r.id,
         doc,
         file: coerceFile(r.file),
-        dirty: r.dirty === true,
+        dirty: vcd ? false : r.dirty === true,
         zoom: typeof r.zoom === 'number' && Number.isFinite(r.zoom) && r.zoom > 0 ? r.zoom : null,
+        ...(vcd ? { kind: 'vcd' as const, vcd } : r.viewMode === true ? { viewMode: true } : {}),
       })
     }
     const activeId = typeof o.activeId === 'string' && seen.has(o.activeId) ? o.activeId : (tabs[0]?.id ?? null)

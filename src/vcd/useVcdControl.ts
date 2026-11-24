@@ -3,7 +3,7 @@ import { type Radix, type WaveDoc } from '../core/model'
 import { ToolError } from '../../mcp/errors'
 import { globToRegExp, pathOf, resolveVar } from '../../mcp/vcdCore'
 import type { IndexResult, TrackData, VcdHeader } from './types'
-import { type VcdControl, type VcdImportSpec, type VcdRadix, type VcdStateInfo, registerVcdControl } from './control'
+import { type VcdControl, type VcdImportSpec, type VcdRadix, type VcdStateInfo, registerVcdControl, unregisterVcdControl } from './control'
 import { type ShownRow, type VcdMarker, type VcdRegion, HIGHLIGHT_KEYS, isHighlightKey, serializeSession } from './session'
 import { vcdToDoc } from './toDoc'
 import { newVid, type WaveViewerHandle } from './WaveViewer'
@@ -27,6 +27,8 @@ export interface VcdBridgeInput {
   setRadix: (r: VcdRadix) => void
   applySession: (text: string) => { missing: number } | null
   error: () => string | null
+  /** Only the tab on screen hands its control to the MCP server. */
+  active: boolean
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -43,6 +45,7 @@ async function until(cond: () => boolean, what: string, timeoutMs = 60_000): Pro
 export function useVcdControl(input: VcdBridgeInput): void {
   const ref = useRef(input)
   ref.current = input
+  const controlRef = useRef<VcdControl | null>(null)
 
   useEffect(() => {
     const cur = () => ref.current
@@ -226,7 +229,13 @@ export function useVcdControl(input: VcdBridgeInput): void {
         return { doc: r.doc as WaveDoc, notes, name: `${now.source.name.replace(/\.vcd$/i, '')}.json` }
       },
     }
-    registerVcdControl(control)
-    return () => registerVcdControl(null)
+    controlRef.current = control
+    if (ref.current.active) registerVcdControl(control)
+    return () => unregisterVcdControl(control)
   }, [])
+
+  // A tab becomes the MCP viewer when it comes to the front; it stays the viewer when another tab takes over.
+  useEffect(() => {
+    if (input.active && controlRef.current) registerVcdControl(controlRef.current)
+  }, [input.active])
 }

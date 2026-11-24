@@ -133,7 +133,9 @@ export function aiUndo(host: McpHost, opts: { steps?: number; docId?: string; se
     res.skipped.push({ seq: opts.seq, reason: 'unknown seq' })
     return res
   }
-  const open = new Set(host.docs().map((d) => d.id))
+  const docsNow = host.docs()
+  const open = new Set(docsNow.map((d) => d.id))
+  const locked = new Set(docsNow.filter((d) => d.viewMode).map((d) => d.id))
   for (const c of [...log].reverse()) {
     if (res.undone.length >= want) break
     if (opts.docId && c.docId !== opts.docId) continue
@@ -144,6 +146,10 @@ export function aiUndo(host: McpHost, opts: { steps?: number; docId?: string; se
     }
     if (!open.has(c.docId)) {
       res.skipped.push({ seq: c.seq, reason: 'the document was closed' })
+      continue
+    }
+    if (locked.has(c.docId)) {
+      res.skipped.push({ seq: c.seq, reason: 'the tab is in view mode (turn it off with set_view_mode first)' })
       continue
     }
     if (!host.restoreDoc(c.docId, c.after, c.before)) {

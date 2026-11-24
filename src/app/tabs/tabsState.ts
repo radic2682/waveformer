@@ -11,8 +11,25 @@ export interface TabFile {
   name: string
 }
 
+/** 탭의 종류. 다이어그램 탭은 문서를 편집하고, VCD 탭은 큰 덤프 파일을 보기만 한다. */
+export type TabKind = 'diagram' | 'vcd'
+
+/** VCD 탭이 다시 열릴 때 필요한 것: 파일과, 직렬화한 보기 세션(신호·구간·표지·진법·확대) */
+export interface VcdTabInfo {
+  name: string
+  size: number
+  path: string | null
+  /** 보기 세션 JSON(session.ts). 아직 없으면 null */
+  session: string | null
+}
+
 export interface TabState {
   id: string
+  /** 없으면 diagram */
+  kind?: TabKind
+  /** 보기 모드. 켜면 문서를 고칠 수 없다. VCD 탭은 이 값과 상관없이 늘 보기 모드다. */
+  viewMode?: boolean
+  vcd?: VcdTabInfo
   doc: WaveDoc
   /** 마지막으로 저장한 문서. doc 와 다른 객체이면 저장 안 한 변경이 있는 것이다. */
   saved: WaveDoc
@@ -46,13 +63,14 @@ export function newTabId(): string {
   return `tab-${Date.now().toString(36)}-${counter}`
 }
 
-export function isDirty(tab: Pick<TabState, 'doc' | 'saved'>): boolean {
-  return tab.doc !== tab.saved
+export function isDirty(tab: Pick<TabState, 'doc' | 'saved' | 'kind'>): boolean {
+  // VCD 탭의 파일 내용은 바뀌지 않는다(자리표시 문서만 들고 있다)
+  return tab.kind !== 'vcd' && tab.doc !== tab.saved
 }
 
 /** 빈 새 문서를 아직 건드리지 않은 탭. 파일이나 예제를 열 때 이 탭은 쌓지 않고 바꿔 쓴다. */
 export function isPristine(tab: TabState): boolean {
-  return tab.file.path === null && isUntitledName(tab.file.name) && !isDirty(tab) && tab.past.length === 0 && tab.future.length === 0
+  return tab.kind !== 'vcd' && tab.file.path === null && isUntitledName(tab.file.name) && !isDirty(tab) && tab.past.length === 0 && tab.future.length === 0
 }
 
 /** 같은 파일인지 비교하는 키. 드라이브 글자가 있는 Windows 경로는 대소문자와 구분자를 무시한다. */
@@ -160,7 +178,15 @@ export function withoutTabs(state: TabsState, ids: readonly string[]): TabsState
 export function sessionInput(state: TabsState, exclude: readonly string[] = []): { tabs: SessionTab[]; activeId: string | null } {
   const kept = withoutTabs(state, exclude)
   return {
-    tabs: kept.tabs.map((t) => ({ id: t.id, doc: t.doc, file: t.file, dirty: isDirty(t), zoom: t.zoom })),
+    tabs: kept.tabs.map((t) => ({
+      id: t.id,
+      doc: t.doc,
+      file: t.file,
+      dirty: isDirty(t),
+      zoom: t.zoom,
+      ...(t.kind === 'vcd' ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
+      ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
+    })),
     activeId: kept.activeId,
   }
 }

@@ -86,6 +86,7 @@ import { InlineText } from './InlineText'
 import { Floating } from './Floating'
 import { ContextMenu } from './menu/ContextMenu'
 import { type MenuEntry, menuLabel } from './menu/model'
+import { hasPickable, viewOnlyEntries } from './edit/viewMode'
 import { isEditableTarget } from './contextBlock'
 import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, derivedClockMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
@@ -149,6 +150,8 @@ interface Props {
   feedback?: boolean
   /** 도구 모음의 완료 단추 (선택 도구로 돌아가기) */
   onFeedbackDone?: () => void
+  /** 보기 모드: 칸을 고르고 복사할 수 있지만 문서를 고칠 수 없다. 쓰기 입구(apply, begin, end)는 바깥에서 막혀 있다. */
+  viewMode?: boolean
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -197,11 +200,22 @@ interface Cell {
 
 export { freqLabel }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, feedback = false, onFeedbackDone }: Props) {
+/**
+ * In view mode only these keys do anything: arrows, Home/End, zoom keys, Escape, Ctrl+A and Ctrl+C.
+ * Everything else would edit (values, delete, paste, duplicate, rename, group).
+ */
+function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
+  if (e.ctrlKey || e.metaKey) return !e.altKey && !e.shiftKey && (k === 'c' || k === 'a' || k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown')
+  return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
+}
+
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, feedback = false, onFeedbackDone, viewMode = false }: Props) {
   const tr = useT()
   const inkTools = useInkTools()
   const feedbackOn = feedback
   const finishFeedback = () => onFeedbackDone?.()
+  /** 보기 모드의 메뉴는 고치는 항목을 뺀다 */
+  const menuEntries = (items: MenuEntry[]) => (viewMode ? viewOnlyEntries(items) : items)
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
   const ROW_H = rowH
@@ -420,6 +434,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function startRuler(e: DownSnap, domainId: string, x: number) {
+    if (viewMode) return
     onSelectArrow(null)
     changeSel(null)
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -465,6 +480,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const resize = hit.zone !== 'move'
     const items = resize || !has ? [ref] : cur
     setSegSel({ domainId: it.domain.id, items })
+    if (viewMode) return
     const band = bandOf(layout, it.domain.id)!
     segGesture.current = {
       kind: resize ? 'resize' : 'move',
@@ -786,7 +802,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool === 'feedback' || tool === 'painter') return
+    if (tool === 'feedback' || tool === 'painter' || viewMode) return
     const grp = groupAtY(layout, local(e).y)
     if (grp) {
       apply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
@@ -1711,6 +1727,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
     if (tool === 'feedback') return
     const k = e.key.toLowerCase()
+    if (viewMode && !viewModeKeyOk(e, k)) return
     const hasCells = sel !== null || segSel !== null
     const arrow = k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown'
     const canMove = tool === 'draw' || tool === 'select'
@@ -1995,7 +2012,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${feedbackOn ? ' feedback-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${feedbackOn ? ' feedback-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >
@@ -2353,7 +2370,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         )}
       </div>
 
-      {menu && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(tr(menu.target))} entries={menu.items} onClose={() => setMenu(null)} />}
+      {menu && hasPickable(menuEntries(menu.items)) && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(tr(menu.target))} entries={menuEntries(menu.items)} onClose={() => setMenu(null)} />}
 
       {tool === 'link' && (
         <div className="edit-overlay edit-overlay-bottom">

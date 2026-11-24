@@ -45,6 +45,69 @@ async function open(args: Record<string, unknown> = HANDSHAKE): Promise<string> 
   return host.activeId()!
 }
 
+describe('view mode', () => {
+  const firstValues = (id: string) => host.tabs.find((t) => t.id === id)!.doc.domains[0]!.rows[0]!.values.join('')
+
+  it('set_view_mode locks a diagram and every write tool refuses it with the way out', async () => {
+    const id = await open()
+    const before = firstValues(id)
+    await ok('set_view_mode', { on: true })
+    const msg = await fail('set_wave', { row: 'req', wave: '1111' })
+    expect(msg).toContain('view mode')
+    expect(msg).toContain('set_view_mode')
+    expect(firstValues(id)).toBe(before)
+    expect(await fail('undo')).toContain('view mode')
+    expect(await fail('redo')).toContain('view mode')
+    expect(await fail('import_wavedrom', { json: { signal: [{ name: 'x', wave: 'p..' }] }, doc_id: id })).toContain('view mode')
+    expect(firstValues(id)).toBe(before)
+    await ok('set_view_mode', { on: false })
+    await ok('set_wave', { row: 'req', wave: '1111' })
+    expect(firstValues(id)).not.toBe(before)
+  })
+
+  it('reads and renders still work in view mode, and get_state reports it', async () => {
+    const id = await open()
+    await ok('set_view_mode', { on: true })
+    await ok('describe_diagram')
+    await ok('render_svg')
+    const r = await ok('get_state')
+    expect(r.structuredContent).toBeTruthy()
+    const state = r.structuredContent as { documents: { doc_id: string; view_mode: boolean }[] }
+    expect(state.documents.find((d) => d.doc_id === id)!.view_mode).toBe(true)
+    await ok('new_doc', HANDSHAKE)
+    const other = host.activeId()!
+    expect(host.docs().find((d) => d.id === other)!.viewMode).toBe(false)
+    await ok('set_wave', { row: 'req', wave: '0110', doc_id: other })
+  })
+
+  it('locks a tab that is not active and names it in the refusal', async () => {
+    const a = await open()
+    await open()
+    await ok('set_view_mode', { on: true, doc_id: a })
+    const msg = await fail('set_wave', { row: 'req', wave: '1111', doc_id: a })
+    expect(msg).toContain('Untitled')
+    await ok('set_wave', { row: 'req', wave: '1111' })
+  })
+
+  it('ai_undo skips a tab in view mode', async () => {
+    const id = await open()
+    const before = firstValues(id)
+    await ok('set_wave', { row: 'req', wave: '1111' })
+    const changed = firstValues(id)
+    await ok('set_view_mode', { on: true })
+    const r = textOf(await ok('ai_undo'))
+    expect(r.toLowerCase()).toContain('view mode')
+    expect(firstValues(id)).toBe(changed)
+    expect(changed).not.toBe(before)
+  })
+
+  it('has the tool in the catalogue as a UI tool that takes doc_id', () => {
+    const t = buildCatalogue().tools.find((x) => x.name === 'set_view_mode')!
+    expect(t.class).toBe('Ui')
+    expect(Object.keys(t.inputSchema.properties as object)).toEqual(expect.arrayContaining(['on', 'doc_id']))
+  })
+})
+
 describe('catalogue', () => {
   const cat = buildCatalogue()
 

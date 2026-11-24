@@ -1,4 +1,4 @@
-import { Hand, Keyboard, LineSegment, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
+import { Eye, Hand, Keyboard, LineSegment, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
 import type { Grain } from '../../core/model'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
@@ -74,6 +74,8 @@ export function StatusBar({
   markers,
   update,
   onUpdate,
+  viewMode = false,
+  onViewMode,
 }: {
   tool: Tool
   onToggleTool: () => void
@@ -91,6 +93,9 @@ export function StatusBar({
   /** 새 버전이 있으면 그 버전. 없으면 칩을 그리지 않는다. */
   update?: string | null
   onUpdate?: () => void
+  /** 보기 모드가 켜져 있으면 알약을 보인다. 누르면 끈다. */
+  viewMode?: boolean
+  onViewMode?: () => void
 }) {
   const t = useT()
   return (
@@ -112,6 +117,12 @@ export function StatusBar({
           <button type="button" className="status-chip update" title={t('status.updateTip')} onClick={onUpdate}>
             <span className="status-dot update-dot" />
             {t('status.update', { version: update })}
+          </button>
+        )}
+        {viewMode && (
+          <button type="button" className="status-chip view-pill" title={t('status.viewModeTip')} onClick={onViewMode}>
+            <Eye size={12} weight="bold" />
+            {t('status.viewMode')}
           </button>
         )}
         {draftAt !== null && (

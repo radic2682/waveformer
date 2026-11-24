@@ -68,6 +68,11 @@ export function registerVcdControl(c: VcdControl | null): void {
   for (const l of [...listeners]) l()
 }
 
+/** Drop the handle only if it is still this one (a tab that was hidden must not clear the active tab's handle). */
+export function unregisterVcdControl(c: VcdControl): void {
+  if (current === c) registerVcdControl(null)
+}
+
 export function getVcdControl(): VcdControl | null {
   return current
 }

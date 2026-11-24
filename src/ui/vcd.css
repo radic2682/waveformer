@@ -1,4 +1,6 @@
-/* ── VCD 보기 ──────────────────────────────────────────────────── */
+/* ── VCD 탭 ────────────────────────────────────────────────────────
+   편집 화면의 틀(.editor, .name-col, .nm-*, .fmtbar, .overview, .statusbar)을 그대로 쓰고,
+   여기에는 VCD 에만 있는 것만 둔다. */
 .hl-yellow { background: var(--vcd-hl-yellow); }
 .hl-green { background: var(--vcd-hl-green); }
 .hl-blue { background: var(--vcd-hl-blue); }
@@ -6,33 +8,28 @@
 .hl-orange { background: var(--vcd-hl-orange); }
 .hl-violet { background: var(--vcd-hl-violet); }
 
-.vcd-screen {
-  position: fixed;
+.vcd-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.vcd-relink {
+  position: absolute;
   inset: 0;
-  z-index: 50;
   display: flex;
   flex-direction: column;
-  background: var(--workspace);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-dim);
 }
-.vcd-body { display: flex; flex: 1 1 auto; min-height: 0; }
-.vcd-main { position: relative; flex: 1 1 auto; min-width: 0; background: var(--paper); }
-.vcd-side {
-  flex: 0 0 288px;
-  width: 288px;
-  min-height: 0;
-  background: var(--paper);
-  border-right: 1px solid var(--divider);
-}
-.vcd-side.right { flex-basis: 256px; width: 256px; border-right: 0; border-left: 1px solid var(--divider); overflow: auto; }
-.vcd-wait { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--text-muted); }
+.vcd-relink-title { color: var(--text-strong); font-size: var(--fs-lg); font-weight: 600; }
+.vcd-relink-body { max-width: 360px; margin-bottom: 6px; text-align: center; font-size: var(--fs-md); line-height: 1.5; }
 
 .tb-btn.on { background: var(--chrome-hover); color: var(--ink); }
 .tb-text:disabled { opacity: .4; cursor: default; }
 .tb-text:disabled:hover { background: none; color: var(--text-muted); }
-.vcd-status { display: flex; align-items: center; gap: 10px; margin-right: 6px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.vcd-size { color: var(--text-dim); }
-.vcd-bar { position: relative; flex: 0 0 2px; height: 2px; background: var(--hairline); }
+.vcd-bar { position: fixed; left: 0; right: 0; bottom: 30px; height: 2px; z-index: 6; background: var(--hairline); pointer-events: none; }
 .vcd-bar > div { height: 100%; background: var(--accent); transition: width .12s linear; }
+.vcd-stop { width: 16px; height: 16px; margin-left: 2px; }
+.status-chip.view-pill { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.status-chip.view-pill svg { flex: 0 0 auto; }
 .vcd-error {
   position: fixed;
   left: 50%;
@@ -52,74 +49,36 @@
   box-shadow: 0 6px 18px var(--shadow-floating);
 }
 
-/* 파형 보기 */
-.vw { display: flex; height: 100%; min-width: 0; outline: none; user-select: none; }
-.vw-names {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  background: var(--paper);
-  border-right: 1px solid var(--divider);
-}
-.vw-names-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex: 0 0 auto;
-  padding: 0 10px 8px;
-  background: var(--chrome);
-  border-bottom: 1px solid var(--divider);
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.vw-names-sub { color: var(--text-dim); font-size: 11px; }
-.vw-names-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
-.vw-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 6px 0 4px;
-  border-bottom: 1px solid var(--hairline);
-  font-size: 12.5px;
-}
-.vw-name:hover { background: var(--chrome); }
-.vw-name.dragging { background: var(--cell-select); }
-.vw-handle { display: flex; align-items: center; color: var(--text-dim); opacity: 0; cursor: grab; touch-action: none; }
-.vw-name:hover .vw-handle, .vw-name.dragging .vw-handle { opacity: .85; }
-.vw-name-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
-.vw-range { color: var(--text-dim); font-size: 11px; }
-.vw-val {
+/* 신호 고르는 팝오버(이름 열의 "+ 신호") */
+.floating.vcd-picker { display: flex; flex-direction: column; width: 340px; padding: 0; overflow: hidden; }
+.vcd-picker-title { flex: 0 0 auto; padding: 9px 12px 0; color: var(--text-muted); font-size: var(--fs-md); font-weight: 600; }
+.vcd-picker-body { height: min(440px, calc(100vh - 140px)); min-height: 0; }
+
+/* 구간·표지 오른쪽 창: 편집 화면의 소스 창과 같은 자리 */
+.editor.has-rpane > .vw { right: var(--src-w, 272px); }
+.vcd-rpane { overflow: auto; width: var(--src-w, 272px); }
+.vcd-rpane .vr { padding-top: 12px; }
+
+/* 파형 보기: 편집 화면의 wave-scroll 자리에 놓인다 */
+.editor > .vw { position: absolute; inset: 0; }
+.editor.has-overview > .vw { bottom: var(--ov-h); }
+.vw { display: flex; min-width: 0; outline: none; user-select: none; background: var(--paper); }
+.vw-namecol { position: relative; z-index: 3; align-self: stretch; }
+.vw-names-body { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.vw-names-body .add-chips { z-index: 1; }
+.vw-row { cursor: default; }
+.nm-row .nm-val {
+  order: 2;
   flex: 0 1 auto;
-  max-width: 96px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--accent);
-  font: 11.5px 'Cascadia Mono', Consolas, monospace;
   white-space: nowrap;
+  color: var(--accent);
+  font: var(--fs-sm) var(--font-mono);
 }
-.vw-val.bad { color: var(--vcd-x); }
-.vw-del { opacity: 0; }
-.vw-name:hover .vw-del { opacity: 1; }
-.vw-swatch {
-  flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--wave);
-  cursor: pointer;
-}
-.vw-swatch.hl-yellow { background: var(--vcd-hl-yellow); }
-.vw-swatch.hl-green { background: var(--vcd-hl-green); }
-.vw-swatch.hl-blue { background: var(--vcd-hl-blue); }
-.vw-swatch.hl-pink { background: var(--vcd-hl-pink); }
-.vw-swatch.hl-orange { background: var(--vcd-hl-orange); }
-.vw-swatch.hl-violet { background: var(--vcd-hl-violet); }
-.vw-swatch:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--accent); }
+.nm-row .nm-val.bad { color: var(--vcd-x); }
+.vw-chip-kind { cursor: default; pointer-events: none; }
 .vw-ins { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
 
 .vw-plot { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
@@ -133,29 +92,16 @@
   align-items: center;
   justify-content: center;
   color: var(--text-dim);
+  font-size: var(--fs-md);
   pointer-events: none;
 }
 .vw-body { display: flex; flex: 1 1 auto; min-height: 0; }
 .vw-body .vw-canvas-wrap { flex: 1 1 auto; min-width: 0; }
-.vw-scroll { position: relative; flex: 0 0 12px; width: 12px; border-left: 1px solid var(--hairline); background: var(--paper); }
+/* 세로 스크롤 막대는 편집 화면의 것과 같은 12px 막대 */
+.vw-scroll { position: relative; flex: 0 0 12px; width: 12px; background: var(--paper); }
 .vw-thumb { position: absolute; left: 3px; top: 0; width: 6px; border-radius: 999px; background: var(--divider-strong); cursor: default; }
 .vw-thumb:hover { background: var(--text-dim); }
-.vw-readout {
-  display: flex;
-  align-items: center;
-  gap: 2px 16px;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  min-height: 28px;
-  padding: 4px 12px;
-  line-height: 18px;
-  background: var(--chrome);
-  border-top: 1px solid var(--divider);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-.vw-readout .dim { color: var(--text-dim); }
+.vw-readout { display: flex; gap: 4px 14px; flex-wrap: wrap; max-width: calc(100% - 44px); justify-content: flex-end; }
 
 /* 신호 고르는 목록 */
 .vp { display: flex; flex-direction: column; height: 100%; }
@@ -269,7 +215,7 @@
 .vi-msg.bad { color: var(--danger); }
 .dialog-foot .btn.primary:disabled { opacity: .45; cursor: default; filter: none; }
 
-/* 좁은 창: 통계와 파일 크기를 숨겨 도구 막대가 잘리지 않게 한다 */
-@media (max-width: 1179px) {
-  .vcd-stats, .vcd-size { display: none; }
-}
+
+/* 이름은 편집 화면의 InlineText 와 같은 안쪽 여백을 가진다(글자 위치가 같게) */
+.vw-namecol .nm-domain, .vw-row .nm-name { padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-namecol .nm-period { flex: 0 0 auto; }

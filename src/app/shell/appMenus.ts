@@ -1,7 +1,7 @@
 /**
  * 위쪽 도구 줄 단추에서 여는 메뉴의 항목 목록. 오른쪽 클릭 메뉴와 같은 틀(`menu/model`)로 만든다.
  */
-import { FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
+import { FolderOpen, FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
 import { t } from '../../i18n'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
@@ -39,6 +39,14 @@ export function saveMenuItems(c: { onSave: () => void; onSaveAs: () => void }): 
   return [
     { key: 'save', icon: FloppyDisk, label: t('tb.save'), shortcut: 'Ctrl+S', onSelect: c.onSave },
     { key: 'save-as', icon: FloppyDiskBack, label: t('tb.saveAs'), shortcut: 'Ctrl+Shift+S', onSelect: c.onSaveAs },
+  ]
+}
+
+/** VCD 탭의 파일 메뉴: 보기 상태(신호, 구간, 표지, 진법, 확대)를 파일로 남기고 불러온다 */
+export function vcdSaveMenuItems(c: { onSave: () => void; onLoad: () => void }): MenuEntry[] {
+  return [
+    { key: 'save', icon: FloppyDisk, label: t('vcd.saveView'), shortcut: 'Ctrl+S', onSelect: c.onSave },
+    { key: 'load', icon: FolderOpen, label: t('vcd.loadView'), onSelect: c.onLoad },
   ]
 }
 

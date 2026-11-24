@@ -11,11 +11,11 @@ const SETTLE_MS = 700
  * 사용자가 창을 직접 끌어 크기를 바꾸면 그 높이를 기억하고, 그보다 작게는 줄이지 않는다
  * (행이 늘어 내용이 더 커지면 그만큼은 늘린다). 화면보다 커지지는 않는다.
  */
-/** VCD 보기 화면이 열려 있을 때 창이 키울 만한 높이 */
-const VIEWER_HEIGHT = 720
-
-export function useWindowFit(contentHeight: number, viewerOpen = false, formatBarShown = true) {
-  const beforeViewer = useRef<number | null>(null)
+/**
+ * vcdContent: VCD 탭이 앞에 있을 때 그 탭의 내용 높이(머리줄 + 행 + 아래 여백). 다이어그램 탭이면 null.
+ * VCD 탭도 편집 탭과 같은 규칙으로 창 높이가 내용을 따라간다(전용으로 키우는 동작은 없다).
+ */
+export function useWindowFit(contentHeight: number, vcdContent: number | null = null, formatBarShown = true) {
   const userHeight = useRef<number | null>(null)
   const quietUntil = useRef(Date.now() + 1500) // 창이 처음 뜰 때의 resize 는 사용자 조작이 아니다
 
@@ -35,32 +35,15 @@ export function useWindowFit(contentHeight: number, viewerOpen = false, formatBa
     }
   }, [])
 
-  // VCD 보기 화면은 높이가 필요하다. 열릴 때 키우고, 편집 화면으로 돌아오면 원래 높이로 돌린다.
   useEffect(() => {
-    if (viewerOpen) {
-      if (beforeViewer.current === null) beforeViewer.current = window.innerHeight
-      const target = Math.min(VIEWER_HEIGHT, window.screen.availHeight - 24)
-      if (target > window.innerHeight + 1) {
-        quietUntil.current = Date.now() + SETTLE_MS
-        void setWindowInnerHeight(target)
-      }
-    } else if (beforeViewer.current !== null) {
-      const back = beforeViewer.current
-      beforeViewer.current = null
-      quietUntil.current = Date.now() + SETTLE_MS
-      void setWindowInnerHeight(back)
-    }
-  }, [viewerOpen])
-
-  useEffect(() => {
-    if (viewerOpen) return
     // 화면에 그려진 뒤에 잰다
     const raf = requestAnimationFrame(() => {
-      const scroller = document.querySelector<HTMLElement>('.wave-scroll')
-      const inner = document.querySelector<HTMLElement>('.wave-inner')
-      if (!scroller || !inner) return
-      const content = parseFloat(inner.style.height) || inner.offsetHeight
-      const hbar = scroller.offsetHeight - scroller.clientHeight // 가로 스크롤 막대
+      const vcd = vcdContent !== null ? document.querySelector<HTMLElement>('.vcdtab.on .vw') : null
+      const scroller = vcd ?? document.querySelector<HTMLElement>('.wave-scroll')
+      const inner = vcd ? null : document.querySelector<HTMLElement>('.wave-inner')
+      if (!scroller || (!inner && !vcd)) return
+      const content = vcd ? (vcdContent ?? 0) : parseFloat(inner!.style.height) || inner!.offsetHeight
+      const hbar = vcd ? 0 : scroller.offsetHeight - scroller.clientHeight // 가로 스크롤 막대
       const chrome = window.innerHeight - scroller.offsetHeight // 상단바·도구 막대·상태 표시줄
       let target = Math.ceil(chrome + content + hbar)
       if (userHeight.current !== null) target = Math.max(target, userHeight.current)
@@ -71,5 +54,5 @@ export function useWindowFit(contentHeight: number, viewerOpen = false, formatBa
     })
     return () => cancelAnimationFrame(raf)
     // The format bar's height is part of the chrome that is measured above, so refit when it shows or hides.
-  }, [contentHeight, viewerOpen, formatBarShown])
+  }, [contentHeight, vcdContent, formatBarShown])
 }

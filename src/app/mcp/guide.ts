@@ -5,7 +5,7 @@ import { WAVE_STRINGS_GUIDE } from '../../../mcp/guide'
 export const SERVER_INSTRUCTIONS = `Waveformer is a desktop app for timing diagrams. These tools act on the documents open in the app right now (live tabs), not on files. The person is watching: every edit shows up at once and is one undo step labelled "AI: <tool>".
 
 Workflow
-1. get_state: open documents (doc_id, name, dirty), the active one, the screen (editor or VCD viewer), settings. Omit doc_id to use the active tab; pass doc_id to work on another.
+1. get_state: open documents (doc_id, name, dirty), the active one, the screen (editor or VCD tab), view_mode per document, settings. Omit doc_id to use the active tab; pass doc_id to work on another.
 2. new_doc (a spec with domains and wave strings) or open_file / open_example. describe_diagram shows rows as wave strings you can write back.
 3. Draw with the edit tools (set_wave, add_signal, add_bus, add_arrow, add_dimension, add_marker, add_group ...) or batch_edit for many ops as ONE undo step.
 4. render_png and look at the picture. Fix what is wrong, render again.
@@ -13,7 +13,7 @@ Workflow
 
 Time is in cycles of a domain clock, 0-based, halves as 2.5. Rows are addressed by name ("req", or "domain/name"). Wave strings: 0 1 x z = . p n; read resource waveformer://guide/wave-strings once.
 
-Everything a person can do is covered: rows, domains, arrows, dimensions, groups, markers, colors, radix, cycles, export (export_image), find/select/scroll/zoom (Ui tools), settings (set_settings), and the VCD viewer (vcd_* tools; vcd_import turns a time range into an editable diagram).
+Everything a person can do is covered: rows, domains, arrows, dimensions, groups, markers, colors, radix, cycles, export (export_image), find/select/scroll/zoom (Ui tools), settings (set_settings), view mode (set_view_mode), and VCD tabs (vcd_* tools; vcd_import turns a time range into an editable diagram).
 
 If you change your mind: undo, or ai_changes then ai_undo (reverts your own changes only, and skips documents the person edited since). Never write files behind the app's back: use save / export_image so the app stays in sync.
 Call waveformer_guide for details by topic.`
@@ -26,6 +26,7 @@ const OVERVIEW = `# Waveformer overview
 - Rows are named by their name ("req"). If two domains reuse a name, write "domain/name".
 - Extras: **arrows** (causality between two edges), **dimensions** (measured time between two edges), **groups** (collapsible row headers), **markers** (A..H on the ruler), per-row colors, bus radix.
 - Every change is visible and undoable: one undo step per tool call, labelled "AI: <tool>". The person can press Ctrl+Z.
+- **View mode** (set_view_mode, the eye button in the toolbar) makes a tab read-only: write tools refuse it with a message, reading and rendering still work. get_state shows view_mode per document. Turn it off before editing a tab the person locked, and only when they asked for the change.
 - Files are touched only by open_file, save, save_as, export_image and the VCD tools; always through the app. Paths you name are allowed one at a time.`
 
 const WORKFLOW = `# Workflow
@@ -44,9 +45,9 @@ Plan the signals and the cycle each event happens in. new_doc with domains/signa
 ## Explain a diagram
 describe_diagram (text), then walk through it cycle by cycle. render_png if a picture helps. Say what looks wrong (x values, missing responses) and what to check.`
 
-const VCD = `# VCD viewer
+const VCD = `# VCD tabs
 
-The viewer opens a value change dump in its own screen. Times are in ns.
+A value change dump opens as a tab beside the diagrams, in the same layout (always view-only). The vcd_* tools act on the VCD tab that was in front last. Times are in ns.
 - vcd_open (path), vcd_state, vcd_list_signals (filter "clk", "top.cpu.*", "*valid*").
 - vcd_add_rows / vcd_remove_rows choose which signals are shown (they load from the file; keep the list small). vcd_set_radix for buses.
 - vcd_add_region (highlight a time range with color and label), vcd_add_marker, vcd_set_view (zoom to a range; no arguments fits everything).
@@ -75,7 +76,7 @@ Feedback: get_ink, clear_ink (confirm true). Ink is drawn by the person in feedb
 Structure: add_group, ungroup, collapse_group, rename_group, move_group, add_domain, remove_domain, rename_domain, set_domain_period, set_domain_async, set_name_width.
 Batch: batch_edit (all edit ops above as {"op": name, ...}).
 Import/export: import_wavedrom, export_wavedrom, export_image (png/svg to a path or the clipboard).
-View (Ui): select, scroll_to, find, set_zoom, set_settings, show_dialog.
+View (Ui): select, scroll_to, find, set_zoom, set_view_mode, set_settings, show_dialog.
 VCD: vcd_open, vcd_close, vcd_state, vcd_list_signals, vcd_add_rows, vcd_remove_rows, vcd_set_radix, vcd_add_region, vcd_remove_region, vcd_add_marker, vcd_remove_marker, vcd_set_view, vcd_save_session, vcd_load_session, vcd_import, vcd_to_diagram.
 History: ai_changes, ai_undo.`
 
@@ -83,7 +84,7 @@ export const GUIDE_PAGES: Record<string, { title: string; text: string }> = {
   overview: { title: 'Overview', text: OVERVIEW },
   'wave-strings': { title: 'Wave strings', text: `# Wave strings\n\n${WAVE_STRINGS}` },
   workflow: { title: 'Workflow', text: WORKFLOW },
-  vcd: { title: 'VCD viewer', text: VCD },
+  vcd: { title: 'VCD tabs', text: VCD },
   undo: { title: 'Undo and visibility', text: UNDO },
   tools: { title: 'Tool map', text: TOOLS },
 }

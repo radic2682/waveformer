@@ -16,6 +16,7 @@ import { parseWaveFile, stringifyWaveJson, toWaveJson } from '../../core/wavedro
 import { EXAMPLES } from '../../examples'
 import { type ExportOptions, normalizeOptions } from '../export/options'
 import { type ExportStyleId, STYLE_ORDER, describeThemes } from '../export/styles'
+import { viewModeRefusal } from '../edit/viewMode'
 import { aiUndo, hasRevertable, historyLabels, recordChange, viewChanges, activityNote } from './aiLog'
 import { GUIDE_PAGES, GUIDE_TOPICS } from './guide'
 import type { DocInfo, McpHost, ToolCtx, ToolResult, ToolSpec } from './types'
@@ -66,11 +67,13 @@ function summaryOf(d: DocInfo): Record<string, unknown> {
     markers: doc.markers.length,
     can_undo: d.canUndo,
     can_redo: d.canRedo,
+    view_mode: d.viewMode,
   }
 }
 
 /** Apply a new document to a tab as one undo step and record it for ai_changes / ai_undo. */
 export function commit(ctx: ToolCtx, d: DocInfo, next: WaveDoc, summary?: string): string[] {
+  if (d.viewMode) throw new ToolError(viewModeRefusal(d.name))
   const changes = diffDocs(trimDoc(d.doc), trimDoc(next))
   if (!changes.length) return []
   const r = ctx.host.applyDoc(d.id, next)
@@ -302,6 +305,7 @@ export function coreTools(): ToolSpec[] {
     }),
     define('undo', 'W', 'Undo the last step in a document (like Ctrl+Z; it also steps over the person\'s own edits). To revert only your own changes use ai_undo.', { doc_id: docIdArg, steps: z.number().int().min(1).max(50).optional().describe('Number of steps (default 1).') }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
+      if (d.viewMode) throw new ToolError(viewModeRefusal(d.name))
       let n = 0
       for (let i = 0; i < (a.steps ?? 1); i += 1) if (ctx.host.undoDoc(d.id)) n += 1
       activityNote(d.name, 0)
@@ -309,6 +313,7 @@ export function coreTools(): ToolSpec[] {
     }),
     define('redo', 'W', 'Redo steps that were undone in a document (like Ctrl+Y).', { doc_id: docIdArg, steps: z.number().int().min(1).max(50).optional() }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
+      if (d.viewMode) throw new ToolError(viewModeRefusal(d.name))
       let n = 0
       for (let i = 0; i < (a.steps ?? 1); i += 1) if (ctx.host.redoDoc(d.id)) n += 1
       activityNote(d.name, 0)
@@ -318,6 +323,11 @@ export function coreTools(): ToolSpec[] {
 
   /* ── read ── */
   tools.push(
+    define('set_view_mode', 'Ui', 'Turn view mode on or off for a diagram tab. In view mode the tab is read-only: the person cannot edit it and every write tool refuses it with a message (reading, rendering, exporting and zooming still work). Use it to lock a diagram you are explaining, or to unlock one you were asked to change. VCD tabs are always view-only.', { on: z.boolean().describe('true = view mode on (read-only), false = off.'), doc_id: docIdArg }, (a, ctx) => {
+      const d = resolveDoc(ctx.host, a.doc_id)
+      if (!ctx.host.setViewMode(d.id, a.on)) throw new ToolError(`${ref(d)} cannot change view mode.`)
+      return a.on ? `View mode is on for ${ref(d)}. It is read-only until you call set_view_mode with on:false.` : `View mode is off for ${ref(d)}. It can be edited again.`
+    }),
     define('describe_diagram', 'R', 'Compact summary of a document: per-row wave strings (same syntax as set_wave), values, groups, arrows, dimensions, markers. Use format "json" for structured data.', { doc_id: docIdArg, format: z.enum(['text', 'json']).optional().describe('Default "text".'), from_cycle: z.number().int().min(0).optional().describe('Only describe cycles from here (long diagrams).'), to_cycle: z.number().int().min(1).optional().describe('Only describe cycles before this one.') }, (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
       const doc = trimDoc(d.doc)

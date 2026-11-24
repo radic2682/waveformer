@@ -283,3 +283,27 @@
 .src-foot svg { flex: 0 0 auto; }
 .src-foot-err { color: var(--danger-text); }
 .tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+
+/* ── 보기 모드: 고치는 자리는 숨기거나 눌리지 않게 한다 ─────────────── */
+.wave-scroll.view-mode .add-chips,
+.wave-scroll.view-mode .add-domain,
+.wave-scroll.view-mode .ins-zone,
+.wave-scroll.view-mode .nm-del,
+.wave-scroll.view-mode .nm-ungroup,
+.wave-scroll.view-mode .nm-chev { display: none; }
+.wave-scroll.view-mode .nm-kind,
+.wave-scroll.view-mode .nm-color,
+.wave-scroll.view-mode .nm-name,
+.wave-scroll.view-mode .nm-gname,
+.wave-scroll.view-mode .nm-domain,
+.wave-scroll.view-mode .nm-period input,
+.wave-scroll.view-mode .nm-clkfreq,
+.wave-scroll.view-mode .nm-async { pointer-events: none; }
+.wave-scroll.view-mode .nm-kind:hover { border-color: var(--divider); color: var(--text-dim); }
+.fb-viewnote { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; font-size: 12px; }
+.tab-icon { flex: 0 0 auto; color: var(--text-dim); margin-right: 5px; }
+.tab.on .tab-icon { color: var(--accent); }
+.seg button:disabled { opacity: .4; }
+.seg button:disabled:hover { background: none; color: inherit; }
+.tb-zoom:disabled { opacity: .4; }
+.wave-scroll.view-mode .nm-handle { visibility: hidden; }

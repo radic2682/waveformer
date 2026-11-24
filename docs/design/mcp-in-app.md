@@ -112,3 +112,8 @@ Settings shows, with copy buttons:
 - **Status.** `clients` is the number of `initialize` handshakes in the last ten minutes (the transport is
   stateless). When enabling or restarting fails, the command still succeeds and `error` carries the reason.
 - **JSON-RPC batches** (arrays) are accepted. Commands reject any caller whose window label is not `main`.
+
+## View mode and VCD tabs
+
+- A VCD opens as a normal tab (`vcd_open`, `open_file` with a .vcd path). VCD tabs are not documents: `list_tabs` and `docs()` leave them out, the `vcd_*` tools act on the VCD tab that was in front last, and `get_state` reports `screen: "vcd"` while one is in front.
+- `set_view_mode {on, doc_id?}` (class Ui) turns the read-only lock on or off for a diagram tab. `get_state` and `list_tabs` show `view_mode` per document. Every write path (`commit`, `undo`, `redo`, `import_wavedrom` into a tab, `ai_undo`) refuses a tab in view mode with a message that names the tab and the way out; reads, renders and exports keep working.
