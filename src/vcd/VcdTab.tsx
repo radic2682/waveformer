@@ -5,8 +5,9 @@
  * view mode. Tabs stay mounted while hidden, so switching back is instant and nothing is parsed twice.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Eye, Plus, SidebarSimple, Table, Waveform, X } from '@phosphor-icons/react'
-import type { WaveDoc } from '../core/model'
+import { Eye, Plus, SidebarSimple, Table, Tag, Waveform, X } from '@phosphor-icons/react'
+import type { ValueMap, WaveDoc } from '../core/model'
+import { ValueMapDialog } from '../app/ValueMapDialog'
 import { Floating } from '../app/Floating'
 import { Keyboard } from '@phosphor-icons/react'
 import { DensityControl } from '../app/edit/FormatBar'
@@ -76,6 +77,8 @@ export function VcdTab(props: VcdTabProps) {
   const [markers, setMarkers] = useState<VcdMarker[]>([])
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null)
   const [radix, setRadix] = useState<VecRadix>('hex')
+  const [valueMaps, setValueMaps] = useState<ValueMap[]>([])
+  const [mapDialog, setMapDialog] = useState<{ initial: string | null } | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [importing, setImporting] = useState(false)
@@ -105,6 +108,7 @@ export function VcdTab(props: VcdTabProps) {
     if (!source) return
     seeded.current = false
     setRows([])
+    setValueMaps([])
     setHeader(null)
     setIndex(null)
     setError(null)
@@ -172,7 +176,7 @@ export function VcdTab(props: VcdTabProps) {
       if (!h || vars.length === 0) return
       setRows((prev) => {
         const have = new Set(prev.map((r) => r.varIndex))
-        const add = vars.filter((v) => !have.has(v) && h.vars[v]).map((v) => ({ id: newVid('r'), varIndex: v, color: null, radix: null }))
+        const add = vars.filter((v) => !have.has(v) && h.vars[v]).map((v) => ({ id: newVid('r'), varIndex: v, color: null, radix: null, analog: null, colorByValue: false, mapId: null }))
         return [...prev, ...add]
       })
       const need = vars.filter((v) => h.vars[v] && !tracksRef.current.has(h.vars[v]!.store))
@@ -202,6 +206,7 @@ export function VcdTab(props: VcdTabProps) {
       if (!s) return null
       const resolved = resolveRows(h, s.rows, () => newVid('r'))
       setRadix(s.radix)
+      setValueMaps(s.valueMaps ?? [])
       setRegions(s.regions.map((r) => ({ ...r, id: newVid('g') })))
       setMarkers(s.markers.map((m) => ({ id: newVid('m'), t: m })))
       setSelectedRegion(null)
@@ -245,11 +250,12 @@ export function VcdTab(props: VcdTabProps) {
       file: { name: source.name, size: source.size, path: source.path },
       radix,
       rows,
+      valueMaps,
       regions,
       markers,
       view: viewer.current?.getView() ?? null,
     })
-  }, [source, radix, rows, regions, markers])
+  }, [source, radix, rows, valueMaps, regions, markers])
   const makeSessionRef = useRef(makeSession)
   makeSessionRef.current = makeSession
 
@@ -266,7 +272,7 @@ export function VcdTab(props: VcdTabProps) {
     if (!restored) return
     const id = window.setTimeout(() => emitRef.current(), 500)
     return () => window.clearTimeout(id)
-  }, [restored, rows, regions, markers, radix])
+  }, [restored, rows, valueMaps, regions, markers, radix])
   // the visible range is part of the session too; coalesce moves
   useEffect(() => {
     if (!restored) return
@@ -385,6 +391,8 @@ export function VcdTab(props: VcdTabProps) {
     header,
     index,
     rows,
+    valueMaps,
+    setValueMaps: (fn) => setValueMaps(fn),
     regions,
     markers,
     radix,
@@ -447,6 +455,12 @@ export function VcdTab(props: VcdTabProps) {
         </div>
         <span className="fb-sep" aria-hidden="true" />
         <div className="fb-item">
+          <button type="button" className="fb-btn" title={t('vm.tip')} disabled={!header} onClick={() => setMapDialog({ initial: null })}>
+            <Tag size={14} /> {t('vm.label')}
+          </button>
+        </div>
+        <span className="fb-sep" aria-hidden="true" />
+        <div className="fb-item">
           <button type="button" className="fb-btn" title={t('vcd.fmt.addRegionTip')} disabled={!header} onClick={addRegionAtView}>
             <Plus size={12} weight="bold" /> {t('vcd.fmt.addRegion')}
           </button>
@@ -488,6 +502,8 @@ export function VcdTab(props: VcdTabProps) {
             markers={markers}
             selectedRegion={selectedRegion}
             rowH={rowH}
+            valueMaps={valueMaps}
+            onOpenValueMaps={(id) => setMapDialog({ initial: id ?? null })}
             fileName={base}
             spanText={spanText}
             onPickSignals={setPicker}
@@ -597,6 +613,19 @@ export function VcdTab(props: VcdTabProps) {
           onImport={(doc) => {
             setImporting(false)
             props.onImport(doc, `${base}.json`)
+          }}
+        />
+      ) : null}
+      {mapDialog && header && active ? (
+        <ValueMapDialog
+          maps={valueMaps}
+          rows={rows.filter((r) => header.vars[r.varIndex]?.kind === 'vec').map((r) => ({ id: r.id, name: header.vars[r.varIndex]!.name, mapId: r.mapId ?? null }))}
+          initialId={mapDialog.initial}
+          onClose={() => setMapDialog(null)}
+          onApply={(maps, assign) => {
+            setMapDialog(null)
+            setValueMaps(maps)
+            setRows((prev) => prev.map((r) => (r.id in assign ? { ...r, mapId: assign[r.id] ?? null } : r)))
           }}
         />
       ) : null}

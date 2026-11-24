@@ -7,7 +7,14 @@
  * 편집 화면(core/geometry, core/typography, WaveWindow)의 값을 그대로 쓴다.
  */
 import type { TrackData } from './types'
-import { type Groups, type VecRadix, formatReal, formatVector, indexAt, lodGroups, makeGroups } from './query'
+import { type Groups, type VecRadix, formatReal, formatVector, indexAt, lodGroups, makeGroups, upperBound } from './query'
+import { dutyBetween, trackSeries, trackXz, vecKind } from './series'
+import { visibleRows } from './rowlayout'
+import { analogBox, chartRange, formatAxis, seriesRange, yOfValue } from '../core/analog'
+import { periodicHalf, formatFrequency } from '../core/density'
+import { type AnalogSpec, type ValueMap } from '../core/model'
+import { nameFor } from '../core/valuemap'
+import { VALUE_LANES, valueLaneIndex } from '../core/valuecolor'
 import { type View, tickStep, ticksIn, xAtTime } from './view'
 import type { HighlightKey, VcdMarker, VcdRegion } from './session'
 import { HIGHLIGHT_KEYS } from './session'
@@ -35,6 +42,8 @@ export interface Palette {
   band: string
   hatch: string
   marker: string
+  /** lane colors for color by value, in VALUE_LANES order */
+  lanes: string[]
   fontUi: string
   highlight: Record<HighlightKey, string>
 }
@@ -60,6 +69,7 @@ export function readPalette(el: Element): Palette {
     band: v('--band', '#f6f6f6'),
     hatch: v('--hatch', '#a8a8a8'),
     marker: v('--marker', '#7a5cd6'),
+    lanes: VALUE_LANES.map((name) => v(`--lane-${name}`, '#2f7be6')),
     fontUi: v('--font-ui', "'Segoe UI', system-ui, sans-serif"),
     highlight,
   }
@@ -71,6 +81,10 @@ export interface DrawRow {
   pending: boolean
   radix: VecRadix
   color: HighlightKey | null
+  /** vectors only: draw as a chart */
+  analog: AnalogSpec | null
+  colorByValue: boolean
+  map: ValueMap | undefined
 }
 
 export interface Scene {
@@ -81,6 +95,8 @@ export interface Scene {
   scrollTop: number
   /** 행 높이(설정의 좁게/보통/넓게) */
   rowH: number
+  /** 행 윗변 y(내용 좌표). tops[n] 은 전체 높이. 그래프 행은 더 높다. */
+  tops: number[]
   rows: DrawRow[]
   regions: VcdRegion[]
   markers: VcdMarker[]
@@ -149,7 +165,7 @@ export function rulerTicks(scene: Pick<Scene, 'view' | 'width' | 'secondsPerTick
 /* ── 파형 층 ───────────────────────────────────────────────────────── */
 
 export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { width, height, palette: P, view, rowH } = scene
+  const { width, height, palette: P, view } = scene
   setup(ctx, scene, width, height)
   ctx.font = labelFont(P)
   ctx.textBaseline = 'alphabetic'
@@ -157,14 +173,13 @@ export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const t1 = view.t0 + width / view.scale
 
   // 행 배경 강조
-  const first = Math.max(0, Math.floor(scene.scrollTop / rowH))
-  const last = Math.min(scene.rows.length - 1, Math.floor((scene.scrollTop + height) / rowH))
+  const [first, last] = visibleRows(scene.tops, scene.scrollTop, scene.scrollTop + height)
   for (let i = first; i <= last; i += 1) {
     const color = scene.rows[i]!.color
     if (!color) continue
     ctx.globalAlpha = 0.3
     ctx.fillStyle = P.highlight[color]
-    ctx.fillRect(0, i * rowH - scene.scrollTop, width, rowH)
+    ctx.fillRect(0, scene.tops[i]! - scene.scrollTop, width, scene.tops[i + 1]! - scene.tops[i]!)
   }
   ctx.globalAlpha = 1
 
@@ -192,18 +207,21 @@ export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   for (let i = first; i <= last; i += 1) {
     const row = scene.rows[i]!
-    const y0 = i * rowH - scene.scrollTop
+    const y0 = scene.tops[i]! - scene.scrollTop
+    const h = scene.tops[i + 1]! - scene.tops[i]!
     if (!row.track) {
-      if (row.pending) drawPending(ctx, scene, y0)
+      if (row.pending) drawPending(ctx, scene, y0, h)
       continue
     }
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, y0, width, rowH)
+    ctx.rect(0, y0, width, h)
     ctx.clip()
-    if (row.track.kind === 'bit') drawBitRow(ctx, scene, row.track, y0)
-    else if (row.track.kind === 'vec') drawVecRow(ctx, scene, row.track, row.radix, y0)
-    else drawRealRow(ctx, scene, row.track, y0)
+    if (row.track.kind === 'bit') drawBitRow(ctx, scene, row.track, y0, h)
+    else if (row.track.kind === 'vec') {
+      if (row.analog) drawVecAnalog(ctx, scene, row, row.track, y0, h)
+      else drawVecRow(ctx, scene, row, row.track, y0, h)
+    } else drawRealRow(ctx, scene, row.track, y0, h)
     ctx.restore()
   }
 
@@ -229,23 +247,33 @@ export function drawWave(ctx: CanvasRenderingContext2D, scene: Scene): void {
   }
 }
 
-function drawPending(ctx: CanvasRenderingContext2D, scene: Scene, y0: number): void {
+function drawPending(ctx: CanvasRenderingContext2D, scene: Scene, y0: number, h: number): void {
   ctx.strokeStyle = scene.palette.textDim
   ctx.globalAlpha = 0.5
   ctx.setLineDash([2, 4])
   ctx.beginPath()
-  ctx.moveTo(0, y0 + scene.rowH / 2)
-  ctx.lineTo(scene.width, y0 + scene.rowH / 2)
+  ctx.moveTo(0, y0 + h / 2)
+  ctx.lineTo(scene.width, y0 + h / 2)
   ctx.stroke()
   ctx.setLineDash([])
   ctx.globalAlpha = 1
 }
 
-function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number): void {
-  const { view, width, palette: P, rowH } = scene
+/** A busy pixel column: more than one change inside it. */
+interface Busy {
+  xa: number
+  xb: number
+  /** change range [a, b) */
+  a: number
+  b: number
+  col: number
+}
+
+function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number, h: number): void {
+  const { view, width, palette: P } = scene
   const { times, n } = track
   const vals = track.vals!
-  const { top, bottom: bot } = waveBox(y0, rowH, rowH)
+  const { top, bottom: bot } = waveBox(y0, h, scene.rowH)
   const mid = (top + bot) / 2
   const level = (v: number) => (v === 1 ? top : v === 0 ? bot : mid)
   const tL = view.t0
@@ -253,10 +281,14 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
   const g = groupsFor(width)
   lodGroups(times, n, tL, tR, view.scale, g)
   const i0 = indexAt(times, n, tL)
+  const xzp = trackXz(track)
   const line = new Path2D()
   const xLine = new Path2D()
   const zLine = new Path2D()
   const hatch = new Path2D()
+  const xband = new Path2D()
+  const zband = new Path2D()
+  const busy: Busy[] = []
   let cur = i0 >= 0 ? vals[i0]! : -1
   let x = 0
   const seg = (xa: number, xb: number, v: number) => {
@@ -266,11 +298,13 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       line.lineTo(xb, level(v))
     } else if (v === 2) {
       hatch.rect(xa, top, xb - xa, bot - top)
+      xband.rect(xa, top, xb - xa, bot - top)
       xLine.moveTo(xa, top)
       xLine.lineTo(xb, top)
       xLine.moveTo(xa, bot)
       xLine.lineTo(xb, bot)
     } else {
+      zband.rect(xa, top, xb - xa, bot - top)
       zLine.moveTo(xa, mid)
       zLine.lineTo(xb, mid)
     }
@@ -290,60 +324,153 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       x = xa
     } else {
       const xb = Math.max((times[b - 1]! - tL) * view.scale, xa + 1)
-      ctx.globalAlpha = 0.55
-      ctx.fillStyle = P.wave
-      ctx.fillRect(xa, top, xb - xa, bot - top)
-      ctx.globalAlpha = 1
+      busy.push({ xa, xb, a, b, col: Math.floor(xa) })
       cur = vals[b - 1]!
       x = xb
     }
   }
   seg(x, width, cur)
+
+  // busy columns: a run of them is a duty band (or a clock band with its frequency); a lone one is a solid tick
+  const clocks: { x0: number; x1: number; half: number }[] = []
+  const duty = new Path2D()
+  const edges = new Path2D()
+  let i = 0
+  while (i < busy.length) {
+    let j = i
+    while (j + 1 < busy.length && busy[j + 1]!.xa - busy[j]!.xb <= 1.5) j += 1
+    const run = busy.slice(i, j + 1)
+    if (run.length >= 3) {
+      const half = periodicHalf(times, run[0]!.a, run[run.length - 1]!.b)
+      if (half > 0) clocks.push({ x0: run[0]!.xa, x1: run[run.length - 1]!.xb, half })
+      else {
+        for (const c of run) {
+          const d = dutyBetween(track, tL + c.col / view.scale, tL + (c.col + 1) / view.scale)
+          const hh = Math.min(bot - top - 1.2, Math.max(1.2, d * (bot - top)))
+          duty.rect(c.col, bot - hh, 1, hh)
+        }
+        edges.moveTo(run[0]!.xa, top)
+        edges.lineTo(run[run.length - 1]!.xb, top)
+        edges.moveTo(run[0]!.xa, bot)
+        edges.lineTo(run[run.length - 1]!.xb, bot)
+      }
+    } else {
+      for (const c of run) {
+        ctx.globalAlpha = 0.85
+        ctx.fillStyle = P.wave
+        ctx.fillRect(c.xa, top, c.xb - c.xa, bot - top)
+        ctx.globalAlpha = 1
+      }
+    }
+    i = j + 1
+  }
+  for (const c of busy) {
+    if (xzp.cx[c.b]! - xzp.cx[c.a]! > 0) xband.rect(c.xa, top, c.xb - c.xa, bot - top)
+    else if (xzp.cz[c.b]! - xzp.cz[c.a]! > 0) zband.rect(c.xa, top, c.xb - c.xa, bot - top)
+  }
+
+  ctx.globalAlpha = 0.3
+  ctx.fillStyle = P.x
+  ctx.fill(xband)
+  ctx.globalAlpha = 0.24
+  ctx.fillStyle = P.z
+  ctx.fill(zband)
+  ctx.globalAlpha = 0.55
+  ctx.fillStyle = P.wave
+  ctx.fill(duty)
+  ctx.globalAlpha = 1
+  const swing = bot - top
+  const bandH = Math.max(4, swing * 0.42)
+  for (const c of clocks) {
+    ctx.fillStyle = hatchFill(ctx, P.hatch)
+    ctx.fillRect(c.x0, mid - bandH / 2, c.x1 - c.x0, bandH)
+    ctx.strokeStyle = P.wave
+    ctx.lineWidth = 1
+    ctx.strokeRect(c.x0 + 0.5, mid - bandH / 2 + 0.5, c.x1 - c.x0 - 1, bandH - 1)
+    if (c.x1 - c.x0 >= 64) {
+      const label = formatFrequency(2 * c.half * scene.secondsPerTick)
+      if (label) haloText(ctx, label, (c.x0 + c.x1) / 2, mid + 3.6, P)
+    }
+  }
   ctx.fillStyle = hatchFill(ctx, P.hatch)
   ctx.fill(hatch)
   ctx.lineCap = 'round'
   ctx.lineWidth = 1.6
   ctx.strokeStyle = P.wave
   ctx.stroke(line)
+  ctx.stroke(edges)
   ctx.lineWidth = 1.4
   ctx.stroke(xLine)
+  ctx.strokeStyle = P.z
   ctx.setLineDash([1, 3])
   ctx.stroke(zLine)
   ctx.setLineDash([])
   ctx.lineCap = 'butt'
 }
 
-function vecText(track: TrackData, i: number, radix: VecRadix, avail: number): string | null {
+/** Text with a paper-colored halo so it reads over lines. */
+function haloText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, P: Palette): void {
+  ctx.font = labelFont(P)
+  ctx.textAlign = 'center'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 3
+  ctx.strokeStyle = P.paper
+  ctx.strokeText(text, x, y)
+  ctx.fillStyle = P.text
+  ctx.fillText(text, x, y)
+  ctx.textAlign = 'start'
+  ctx.lineJoin = 'miter'
+}
+
+function decKey(track: TrackData, i: number): string {
+  return formatVector(track, i, 'dec')
+}
+
+function vecText(track: TrackData, i: number, radix: VecRadix, avail: number, map?: ValueMap): string | null {
   const w = track.width
+  if (map) {
+    const nm = nameFor(map, decKey(track, i))
+    if (nm) return nm.length * CHAR_W + 8 <= avail ? nm : null
+  }
   const approx = radix === 'hex' ? Math.ceil(w / 4) : radix === 'bin' ? w : Math.ceil(w * 0.302) + 1
   if (approx * CHAR_W + 8 > avail) return null
   const s = formatVector(track, i, radix)
   return s.length * CHAR_W + 8 <= avail ? s : null
 }
 
-function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, radix: VecRadix, y0: number): void {
-  const { view, width, palette: P, rowH } = scene
+function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, track: TrackData, y0: number, h: number): void {
+  const { view, width, palette: P } = scene
+  const { radix, map } = row
   const { times, n } = track
-  const { top, bottom: bot } = waveBox(y0, rowH, rowH)
+  const { top, bottom: bot } = waveBox(y0, h, scene.rowH)
   const mid = (top + bot) / 2
   const tL = view.t0
   const tR = tL + width / view.scale
   const g = groupsFor(width)
   lodGroups(times, n, tL, tR, view.scale, g)
+  const xzp = trackXz(track)
   const fill = new Path2D()
   const bad = new Path2D()
-  const hasMask = track.xz != null
-  const nw = track.nw
-  const isX = (i: number): boolean => {
-    if (!hasMask) return false
-    for (let j = 0; j < nw; j += 1) if (track.xz![i * nw + j] !== 0) return true
-    return false
-  }
+  const zLine = new Path2D()
+  const lanes: Path2D[] = VALUE_LANES.map(() => new Path2D())
+  const laneUsed: boolean[] = VALUE_LANES.map(() => false)
   const texts: { x: number; s: string }[] = []
+  const busy: Busy[] = []
   const seg = (xa: number, xb: number, i: number) => {
     if (i < 0 || xb <= xa) return
-    const x = isX(i)
-    const p = x ? bad : fill
+    const k = vecKind(track, i)
+    if (k === 2) {
+      zLine.moveTo(xa, mid)
+      zLine.lineTo(xb, mid)
+      return
+    }
+    const colored = row.colorByValue && k === 0
+    let p = k === 1 ? bad : fill
+    if (colored) {
+      const li = valueLaneIndex(decKey(track, i))
+      laneUsed[li] = true
+      p = lanes[li]!
+    }
     // 칸 끝은 뾰족한 육각형. 기울기는 편집 화면의 busSlopeOf 와 같다(칸 폭의 1/4, 최대 4px).
     const c = Math.max(0, Math.min(4, (xb - xa) / 4))
     if (xb - xa < 3) {
@@ -357,7 +484,7 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       p.lineTo(xa + c, bot)
       p.closePath()
     }
-    const s = x ? null : vecText(track, i, radix, xb - xa - 2 * c)
+    const s = k === 1 ? null : vecText(track, i, radix, xb - xa - 2 * c, map)
     if (s) texts.push({ x: (xa + xb) / 2, s })
   }
   let cur = indexAt(times, n, tL)
@@ -372,26 +499,47 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       x = xa
     } else {
       const xb = Math.max((times[b - 1]! - tL) * view.scale, xa + 1)
-      ctx.globalAlpha = 0.55
-      ctx.fillStyle = P.wave
-      ctx.fillRect(xa, top, xb - xa, bot - top)
-      ctx.globalAlpha = 1
+      busy.push({ xa, xb, a, b, col: Math.floor(xa) })
       cur = b - 1
       x = xb
     }
   }
   seg(x, width, cur)
+  for (const c of busy) {
+    const hasX = xzp.cx[c.b]! - xzp.cx[c.a]! > 0
+    const hasZ = !hasX && xzp.cz[c.b]! - xzp.cz[c.a]! > 0
+    ctx.globalAlpha = hasX || hasZ ? 0.75 : 0.55
+    ctx.fillStyle = hasX ? P.x : hasZ ? P.z : P.wave
+    ctx.fillRect(c.xa, top, c.xb - c.xa, bot - top)
+  }
+  ctx.globalAlpha = 1
   ctx.lineJoin = 'round'
   ctx.lineWidth = 1.4
   ctx.globalAlpha = 0.09
   ctx.fillStyle = P.wave
   ctx.fill(fill)
+  ctx.globalAlpha = 0.3
+  VALUE_LANES.forEach((_, li) => {
+    if (!laneUsed[li]) return
+    ctx.fillStyle = P.lanes[li]!
+    ctx.fill(lanes[li]!)
+  })
   ctx.globalAlpha = 1
   ctx.strokeStyle = P.wave
   ctx.stroke(fill)
+  VALUE_LANES.forEach((_, li) => laneUsed[li] && ctx.stroke(lanes[li]!))
+  ctx.globalAlpha = 0.22
+  ctx.fillStyle = P.x
+  ctx.fill(bad)
+  ctx.globalAlpha = 1
   ctx.fillStyle = hatchFill(ctx, P.hatch)
   ctx.fill(bad)
   ctx.stroke(bad)
+  ctx.strokeStyle = P.z
+  ctx.setLineDash([1, 3])
+  ctx.lineWidth = 1.6
+  ctx.stroke(zLine)
+  ctx.setLineDash([])
   ctx.lineJoin = 'miter'
   ctx.font = labelFont(P)
   ctx.textAlign = 'center'
@@ -400,11 +548,147 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
   ctx.textAlign = 'start'
 }
 
-function drawRealRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number): void {
-  const { view, width, palette: P, rowH } = scene
+/** The chart of a vector: step or interpolated line scaled to the min..max of the visible or of all data. */
+function drawVecAnalog(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, track: TrackData, y0: number, h: number): void {
+  const spec = row.analog!
+  const { view, width, palette: P } = scene
+  const { times, n } = track
+  const { top, bottom: bot } = analogBox(y0, h)
+  const mid = (top + bot) / 2
+  const s = trackSeries(track, spec.signed === true)
+  const tL = view.t0
+  const tR = tL + width / view.scale
+  const g = groupsFor(width)
+  lodGroups(times, n, tL, tR, view.scale, g)
+  const iFirst = Math.max(0, indexAt(times, n, tL))
+  const iLast = Math.min(n, upperBound(times, n, tR))
+  const range = chartRange(s, spec.scale, iFirst, iLast)
+  ctx.strokeStyle = P.grid
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(0, bot + 0.5)
+  ctx.lineTo(width, bot + 0.5)
+  ctx.stroke()
+  if (!range) return
+  const yOf = (v: number) => yOfValue(v, range, top, bot)
+  const interp = spec.mode === 'interp'
+  const path = new Path2D()
+  const bars = new Path2D()
+  const xband = new Path2D()
+  const zline = new Path2D()
+  let pen = false
+  let penY = 0
+  /** value in effect at time t, linearly between changes in interpolated mode */
+  const valueAt = (t: number): number => {
+    const i = indexAt(times, n, t)
+    if (i < 0) return NaN
+    const v = s.v[i]!
+    if (!interp || i + 1 >= n) return v
+    const w = s.v[i + 1]!
+    if (v !== v || w !== w) return v
+    return v + ((w - v) * (t - times[i]!)) / (times[i + 1]! - times[i]!)
+  }
+  const point = (px: number, v: number) => {
+    if (v !== v) {
+      pen = false
+      return
+    }
+    const yy = yOf(v)
+    if (pen) path.lineTo(px, yy)
+    else path.moveTo(px, yy)
+    pen = true
+    penY = yy
+  }
+  /** index i holds from xa to xb: X and Z bands in both modes, the staircase in step mode */
+  const hold = (xa: number, xb: number, i: number) => {
+    if (i < 0 || xb <= xa) return
+    const v = s.v[i]!
+    if (v !== v) {
+      if (s.nk[i] === 2) {
+        zline.moveTo(xa, mid)
+        zline.lineTo(xb, mid)
+      } else xband.rect(xa, top, xb - xa, bot - top)
+      pen = false
+      return
+    }
+    if (interp) return
+    const yy = yOf(v)
+    if (pen) {
+      path.lineTo(xa, penY)
+      path.lineTo(xa, yy)
+    } else path.moveTo(xa, yy)
+    path.lineTo(xb, yy)
+    pen = true
+    penY = yy
+  }
+  let cur = indexAt(times, n, tL)
+  let x = 0
+  if (interp) point(0, valueAt(tL))
+  for (let k = 0; k < g.count; k += 1) {
+    const a = g.start[k]!
+    const b = g.end[k]!
+    const xa = (times[a]! - tL) * view.scale
+    hold(x, xa, cur)
+    if (b - a === 1) {
+      if (interp) point(xa, s.v[a]!)
+      cur = a
+      x = xa
+    } else {
+      const xb = Math.max((times[b - 1]! - tL) * view.scale, xa + 1)
+      const r = seriesRange(s, a, b)
+      if (r) {
+        bars.moveTo(xa, yOf(r.min))
+        bars.lineTo(xa, yOf(r.max))
+      }
+      const stride = Math.max(1, (b - a) >> 6)
+      for (let j = a; j < b; j += stride) if (s.nk[j] === 1) xband.rect(xa, top, Math.max(1, xb - xa), bot - top)
+      pen = false
+      cur = b - 1
+      x = xb
+      if (interp) point(xb, s.v[b - 1]!)
+    }
+  }
+  hold(x, width, cur)
+  const vEnd = valueAt(tR)
+  if (interp && pen && vEnd === vEnd) path.lineTo(width, yOf(vEnd))
+  ctx.globalAlpha = 0.3
+  ctx.fillStyle = P.x
+  ctx.fill(xband)
+  ctx.globalAlpha = 1
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = P.wave
+  ctx.stroke(path)
+  ctx.lineWidth = 1.3
+  ctx.stroke(bars)
+  ctx.strokeStyle = P.z
+  ctx.setLineDash([1, 3])
+  ctx.stroke(zline)
+  ctx.setLineDash([])
+  ctx.lineCap = 'butt'
+  ctx.lineJoin = 'miter'
+  // min and max at the left edge of the row
+  ctx.font = smallFont(P)
+  ctx.textAlign = 'start'
+  const label = (v: number) => formatAxis(v, row.radix === 'hex' || row.radix === 'bin' ? row.radix : 'dec', track.width, spec.signed === true)
+  const shown = range.flat ? [(range.min + range.max) / 2] : [range.max, range.min]
+  shown.forEach((v, k) => {
+    const text = label(v)
+    const ty = k === 0 ? top + 8 : bot - 2
+    ctx.lineWidth = 3
+    ctx.strokeStyle = P.paper
+    ctx.strokeText(text, 4, ty)
+    ctx.fillStyle = P.textDim
+    ctx.fillText(text, 4, ty)
+  })
+}
+
+function drawRealRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackData, y0: number, h: number): void {
+  const { view, width, palette: P } = scene
   const { times, n } = track
   const reals = track.reals!
-  const box = waveBox(y0, rowH, rowH)
+  const box = waveBox(y0, h, scene.rowH)
   const top = box.top
   const bot = box.bottom
   const span = track.max - track.min || 1

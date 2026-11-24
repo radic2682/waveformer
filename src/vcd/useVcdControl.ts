@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { type Radix, type WaveDoc } from '../core/model'
+import { type Radix, type ValueMap, type WaveDoc, newId } from '../core/model'
+import { normalizeAnalog, DEFAULT_ANALOG } from '../core/analog'
 import { ToolError } from '../../mcp/errors'
 import { globToRegExp, pathOf, resolveVar } from '../../mcp/vcdCore'
 import type { IndexResult, TrackData, VcdHeader } from './types'
@@ -14,6 +15,8 @@ export interface VcdBridgeInput {
   header: VcdHeader | null
   index: IndexResult | null
   rows: ShownRow[]
+  valueMaps: ValueMap[]
+  setValueMaps: (fn: (prev: ValueMap[]) => ValueMap[]) => void
   regions: VcdRegion[]
   markers: VcdMarker[]
   radix: VcdRadix
@@ -82,11 +85,21 @@ export function useVcdControl(input: VcdBridgeInput): void {
           rows: h
             ? c.rows.map((r) => {
                 const v2 = h.vars[r.varIndex]!
-                return { path: pathOf(h, v2), width: v2.width, radix: r.radix, color: r.color, loaded: c.tracks.has(v2.store) }
+                return {
+                  path: pathOf(h, v2),
+                  width: v2.width,
+                  radix: r.radix,
+                  color: r.color,
+                  chart: v2.kind === 'vec' ? (r.analog ?? null) : null,
+                  value_map: c.valueMaps.find((m) => m.id === r.mapId)?.name ?? null,
+                  color_by_value: r.colorByValue === true,
+                  loaded: c.tracks.has(v2.store),
+                }
               })
             : [],
           regions: c.regions.map((r) => ({ id: r.id, t0_ns: ns(r.t0), t1_ns: ns(r.t1), color: r.color, label: r.label })),
           markers: c.markers.map((m) => ({ id: m.id, t_ns: ns(m.t) })),
+          value_maps: c.valueMaps.map((m) => ({ id: m.id, name: m.name, entries: m.entries })),
           view: v ? { t0_ns: ns(v.t0), t1_ns: ns(v.t1) } : null,
         }
       },
@@ -123,6 +136,55 @@ export function useVcdControl(input: VcdBridgeInput): void {
         const idx = resolveVar(header(), row).index
         if (!cur().rows.some((r) => r.varIndex === idx)) throw new ToolError(`"${row}" is not shown. Add it with vcd_add_rows first.`)
         cur().setRows((prev) => prev.map((r) => (r.varIndex === idx ? { ...r, radix } : r)))
+      },
+      setChart(refs, spec) {
+        const h = header()
+        const idxs = refs.map((r) => {
+          const v = resolveVar(h, r)
+          if (v.kind !== 'vec') throw new ToolError(`"${r}" is a ${v.kind === 'bit' ? '1-bit signal' : 'real'}. Only multi-bit vectors can be drawn as a chart.`)
+          if (!cur().rows.some((x) => x.varIndex === v.index)) throw new ToolError(`"${r}" is not shown. Add it with vcd_add_rows first.`)
+          return v.index
+        })
+        cur().setRows((prev) => prev.map((r) => (idxs.includes(r.varIndex) ? { ...r, analog: spec === null ? null : normalizeAnalog({ ...(r.analog ?? DEFAULT_ANALOG), ...spec }) } : r)))
+        return idxs.map((i) => pathOf(h, h.vars[i]!))
+      },
+      setColorByValue(refs, on) {
+        const h = header()
+        const idxs = refs.map((r) => resolveVar(h, r).index)
+        cur().setRows((prev) => prev.map((r) => (idxs.includes(r.varIndex) ? { ...r, colorByValue: on } : r)))
+        return idxs.map((i) => pathOf(h, h.vars[i]!))
+      },
+      addValueMap(name, entries) {
+        const id = newId('vm')
+        cur().setValueMaps((prev) => [...prev, { id, name, entries }])
+        return id
+      },
+      updateValueMap(map, patch) {
+        const m = cur().valueMaps.find((x) => x.id === map || x.name === map)
+        if (!m) throw new ToolError(`No value map "${map}". Maps: ${cur().valueMaps.map((x) => x.name).join(', ') || 'none'}.`)
+        cur().setValueMaps((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...(patch.name ? { name: patch.name } : {}), ...(patch.entries ? { entries: patch.entries } : {}) } : x)))
+      },
+      removeValueMap(map) {
+        const m = cur().valueMaps.find((x) => x.id === map || x.name === map)
+        if (!m) throw new ToolError(`No value map "${map}". Maps: ${cur().valueMaps.map((x) => x.name).join(', ') || 'none'}.`)
+        cur().setValueMaps((prev) => prev.filter((x) => x.id !== m.id))
+        cur().setRows((prev) => prev.map((r) => (r.mapId === m.id ? { ...r, mapId: null } : r)))
+      },
+      assignValueMap(refs, map) {
+        const h = header()
+        let id: string | null = null
+        if (map !== null) {
+          const m = cur().valueMaps.find((x) => x.id === map || x.name === map)
+          if (!m) throw new ToolError(`No value map "${map}". Maps: ${cur().valueMaps.map((x) => x.name).join(', ') || 'none'}. Create one with vcd_add_value_map.`)
+          id = m.id
+        }
+        const idxs = refs.map((r) => {
+          const v = resolveVar(h, r)
+          if (v.kind !== 'vec') throw new ToolError(`"${r}" is not a multi-bit vector. Only vectors take a value name map.`)
+          return v.index
+        })
+        cur().setRows((prev) => prev.map((r) => (idxs.includes(r.varIndex) ? { ...r, mapId: id } : r)))
+        return idxs.map((i) => pathOf(h, h.vars[i]!))
       },
       addRegion(r) {
         if (!(r.t1_ns > r.t0_ns)) throw new ToolError('t1_ns must be greater than t0_ns.')
@@ -161,6 +223,7 @@ export function useVcdControl(input: VcdBridgeInput): void {
           file: { name: c.source.name, size: c.source.size, path: c.source.path },
           radix: c.radix,
           rows: c.rows,
+          valueMaps: c.valueMaps,
           regions: c.regions,
           markers: c.markers,
           view: c.viewer.current?.getView() ?? null,

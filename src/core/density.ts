@@ -66,7 +66,7 @@ export interface DensityLayers {
 }
 
 /** Half period (slots) when the transitions trans[from..to) are evenly spaced (about 50% duty), else 0. */
-export function periodicHalf(trans: Int32Array, from: number, to: number): number {
+export function periodicHalf(trans: ArrayLike<number>, from: number, to: number): number {
   const count = to - from
   if (count < 8) return 0
   const limit = Math.min(count - 1, 4096)

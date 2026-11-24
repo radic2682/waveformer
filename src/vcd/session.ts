@@ -4,6 +4,7 @@
  */
 import type { VcdHeader, VcdVar } from './types'
 import type { VecRadix } from './query'
+import { type AnalogSpec, type ValueMap, coerceAnalog, coerceValueMaps } from '../core/model'
 
 export const SESSION_VERSION = 1
 
@@ -35,13 +36,21 @@ export interface ShownRow {
   color: HighlightKey | null
   /** 이 행만 따로 정한 진법. 없으면 전체 진법 */
   radix: VecRadix | null
+  /** 벡터 행을 숫자 그래프로 그린다. 없으면 보통 칸. */
+  analog?: AnalogSpec | null
+  /** 값마다 색을 달리 칠한다 */
+  colorByValue?: boolean
+  /** 값 이름표(ViewerSession.valueMaps 의 id) */
+  mapId?: string | null
 }
 
 export interface ViewerSession {
   version: number
   file: { name: string; size: number; path: string | null }
   radix: VecRadix
-  rows: { path: string; color: HighlightKey | null; radix: VecRadix | null }[]
+  rows: { path: string; color: HighlightKey | null; radix: VecRadix | null; analog?: AnalogSpec; colorByValue?: boolean; map?: string }[]
+  /** 값 이름표들 */
+  valueMaps?: ValueMap[]
   regions: Omit<VcdRegion, 'id'>[]
   markers: number[]
   view: { t0: number; t1: number } | null
@@ -61,6 +70,7 @@ export interface SessionInput {
   file: { name: string; size: number; path: string | null }
   radix: VecRadix
   rows: ShownRow[]
+  valueMaps?: ValueMap[]
   regions: VcdRegion[]
   markers: VcdMarker[]
   view: { t0: number; t1: number } | null
@@ -74,9 +84,19 @@ export function serializeSession(input: SessionInput): string {
     rows: input.rows
       .map((r) => {
         const v = input.header.vars[r.varIndex]
-        return v ? { path: varPath(input.header, v), color: r.color, radix: r.radix } : null
+        return v
+          ? {
+              path: varPath(input.header, v),
+              color: r.color,
+              radix: r.radix,
+              ...(r.analog ? { analog: r.analog } : {}),
+              ...(r.colorByValue ? { colorByValue: true } : {}),
+              ...(r.mapId ? { map: r.mapId } : {}),
+            }
+          : null
       })
       .filter((r): r is NonNullable<typeof r> => r !== null),
+    ...(input.valueMaps?.length ? { valueMaps: input.valueMaps } : {}),
     regions: input.regions.map(({ t0, t1, color, label }) => ({ t0, t1, color, label })),
     markers: input.markers.map((m) => m.t),
     view: input.view,
@@ -109,7 +129,15 @@ export function deserializeSession(text: string): ViewerSession | null {
     for (const r of o.rows) {
       const x = r as Record<string, unknown> | null
       if (!x || typeof x.path !== 'string') continue
-      rows.push({ path: x.path, color: isHighlightKey(x.color) ? x.color : null, radix: isRadix(x.radix) ? x.radix : null })
+      const analog = coerceAnalog(x.analog)
+      rows.push({
+        path: x.path,
+        color: isHighlightKey(x.color) ? x.color : null,
+        radix: isRadix(x.radix) ? x.radix : null,
+        ...(analog ? { analog } : {}),
+        ...(x.colorByValue === true ? { colorByValue: true } : {}),
+        ...(typeof x.map === 'string' ? { map: x.map } : {}),
+      })
     }
   }
   const regions: ViewerSession['regions'] = []
@@ -128,7 +156,10 @@ export function deserializeSession(text: string): ViewerSession | null {
   const markers = Array.isArray(o.markers) ? o.markers.filter(isNum) : []
   const v = o.view as Record<string, unknown> | null | undefined
   const view = v && isNum(v.t0) && isNum(v.t1) && v.t1 > v.t0 ? { t0: v.t0, t1: v.t1 } : null
-  return { version: SESSION_VERSION, file, radix: isRadix(o.radix) ? o.radix : 'hex', rows, regions, markers, view }
+  const valueMaps = coerceValueMaps(o.valueMaps)
+  const known = new Set(valueMaps.map((m) => m.id))
+  for (const r of rows) if (r.map && !known.has(r.map)) delete r.map
+  return { version: SESSION_VERSION, file, radix: isRadix(o.radix) ? o.radix : 'hex', rows, ...(valueMaps.length ? { valueMaps } : {}), regions, markers, view }
 }
 
 /** 세션의 경로들을 헤더의 변수 번호로 되돌린다. 못 찾은 경로는 건너뛴다. */
@@ -143,7 +174,7 @@ export function resolveRows(header: VcdHeader, rows: ViewerSession['rows'], newI
   for (const r of rows) {
     const idx = byPath.get(r.path)
     if (idx === undefined) missing += 1
-    else out.push({ id: newId(), varIndex: idx, color: r.color, radix: r.radix })
+    else out.push({ id: newId(), varIndex: idx, color: r.color, radix: r.radix, analog: r.analog ?? null, colorByValue: r.colorByValue === true, mapId: r.map ?? null })
   }
   return { rows: out, missing }
 }

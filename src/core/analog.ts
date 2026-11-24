@@ -78,6 +78,14 @@ export function seriesOf(values: readonly Value[], radix: Radix | undefined, wid
     v[i] = x
     if (x !== x) nk[i] = t === 'z' ? 2 : 1
   }
+  const s = makeSeries(v, nk)
+  cache.set(values, { key, s })
+  return s
+}
+
+/** A series from its numbers (NaN where none) and kinds (see Series.nk): adds the min/max pyramid. */
+export function makeSeries(v: Float64Array, nk: Uint8Array): Series {
+  const n = v.length
   const nb = Math.ceil(n / BLOCK)
   const bmin = new Float64Array(nb).fill(Infinity)
   const bmax = new Float64Array(nb).fill(-Infinity)
@@ -88,9 +96,7 @@ export function seriesOf(values: readonly Value[], radix: Radix | undefined, wid
     if (x < bmin[b]!) bmin[b] = x
     if (x > bmax[b]!) bmax[b] = x
   }
-  const s = { v, nk, bmin, bmax }
-  cache.set(values, { key, s })
-  return s
+  return { v, nk, bmin, bmax }
 }
 
 /** Min and max over slots [a, b) of a series; null when no slot has a number. */

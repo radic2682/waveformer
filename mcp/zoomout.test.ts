@@ -67,7 +67,7 @@ describe('chart, value map and color tools', () => {
 
   it('renders the chart, names and colors through the MCP renderer', () => {
     const doc = run(base(), { op: 'add_value_map', name: 'fsm', list: '0 IDLE\n1 ADDR\n2 DATA', rows: 'state' }, { op: 'set_row_color_by_value', rows: 'state', on: true })
-    const named = renderSvg(doc, { cycleW: 60 })
+    const named = renderSvg(doc, { zoom: 60 })
     expect(named).toContain('IDLE')
     const chart = run(doc, { op: 'set_row_chart', rows: 'state', mode: 'step', height: 2 })
     const a = renderSvg(doc)

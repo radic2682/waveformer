@@ -24,8 +24,8 @@ export function clampScale(scale: number, range: TimeRange, width: number): numb
   return Math.min(MAX_SCALE, Math.max(minScale(range, width), scale))
 }
 
-/** 화면 맞춤: 전체 구간이 가장자리 여백과 함께 들어간다 */
-export function fitView(range: TimeRange, width: number, padPx = 24): View {
+/** 화면 맞춤: 파형이 이름 열 가장자리에서 바로 시작한다(편집 탭과 같다) */
+export function fitView(range: TimeRange, width: number, padPx = 0): View {
   const span = Math.max(1, range.end - range.start)
   const usable = Math.max(1, width - padPx * 2)
   const scale = Math.min(MAX_SCALE, usable / span)
@@ -33,7 +33,7 @@ export function fitView(range: TimeRange, width: number, padPx = 24): View {
 }
 
 /** 구간 [a, b] 가 화면 가득 보이게 */
-export function viewOfSpan(a: number, b: number, width: number, padPx = 24): View {
+export function viewOfSpan(a: number, b: number, width: number, padPx = 0): View {
   const lo = Math.min(a, b)
   const hi = Math.max(a, b, lo + 1)
   const usable = Math.max(1, width - padPx * 2)

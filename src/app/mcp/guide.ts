@@ -77,7 +77,7 @@ Structure: add_group, ungroup, collapse_group, rename_group, move_group, add_dom
 Batch: batch_edit (all edit ops above as {"op": name, ...}).
 Import/export: import_wavedrom, export_wavedrom, export_image (png/svg to a path or the clipboard).
 View (Ui): select, scroll_to, find, set_zoom, set_view_mode, set_settings, show_dialog.
-VCD: vcd_open, vcd_close, vcd_state, vcd_list_signals, vcd_add_rows, vcd_remove_rows, vcd_set_radix, vcd_add_region, vcd_remove_region, vcd_add_marker, vcd_remove_marker, vcd_set_view, vcd_save_session, vcd_load_session, vcd_import, vcd_to_diagram.
+VCD: vcd_open, vcd_close, vcd_state, vcd_list_signals, vcd_add_rows, vcd_remove_rows, vcd_set_radix, vcd_set_chart, vcd_set_color_by_value, vcd_add_value_map, vcd_set_value_map, vcd_add_region, vcd_remove_region, vcd_add_marker, vcd_remove_marker, vcd_set_view, vcd_save_session, vcd_load_session, vcd_import, vcd_to_diagram.
 History: ai_changes, ai_undo.`
 
 const MARKUP = `# Markup
