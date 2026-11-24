@@ -30,7 +30,7 @@ export interface FormatBarProps {
   viewMode?: boolean
 }
 
-interface Item {
+export interface Item {
   key: string
   node: ReactNode
 }
@@ -66,7 +66,7 @@ export function FormatBar(props: FormatBarProps) {
 
 /* ── 막대: 넘치는 항목은 "…" 로 접는다 ─────────────────────────────── */
 
-function Bar({ items, resetKey, label }: { items: Item[]; resetKey: string; label: string }) {
+export function Bar({ items, resetKey, label, className = '' }: { items: Item[]; resetKey: string; label: string; className?: string }) {
   const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const [cut, setCut] = useState(0)
@@ -89,7 +89,7 @@ function Bar({ items, resetKey, label }: { items: Item[]; resetKey: string; labe
   const shown = items.slice(0, items.length - cut)
   const hidden = items.slice(items.length - cut)
   return (
-    <div className="fmtbar" ref={ref} role="toolbar" aria-label={label}>
+    <div className={`fmtbar ${className}`.trim()} ref={ref} role="toolbar" aria-label={label}>
       {shown.map((it) => (
         <div className="fb-item" key={it.key}>
           {it.node}

@@ -194,6 +194,7 @@ export function App() {
   const copyTheme = useCopyTheme()
   const [copyMenu, setCopyMenu] = useState<{ x: number; y: number } | null>(null)
   const [sourceOpen, setSourceOpen] = useState(false)
+  const [mkHost, setMkHost] = useState<HTMLElement | null>(null)
   const [ovPref, setOvPref] = useState(loadOverviewPref)
   const showStartNow = tabsState.tabs.length === 0 || startOpen
   useLayoutEffect(() => setLevel(0), [vw, lang, showStartNow, sourceOpen])
@@ -1245,11 +1246,8 @@ export function App() {
       {isVcd ? null : tool !== 'markup' || viewMode ? (
         <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} />
       ) : (
-        // 같은 높이의 안내 줄: 마크업 모드에 들어가도 화면이 위로 튀지 않는다
-        <div className="fmtbar fmtbar-markup" role="status">
-          <Shapes size={15} />
-          <span className="fb-label">{t('mk.modeHint')}</span>
-        </div>
+        // 마크업 도구 줄이 WaveEditor 에서 이 자리로 들어온다(높이는 서식 줄과 같다)
+        <div className="fmtbar-slot" ref={setMkHost} />
       )}
 
       {isVcd ? null : (
@@ -1276,6 +1274,7 @@ export function App() {
           commandsRef={commandsRef}
           onTool={setTool}
           markup={shownTool === 'markup'}
+          markupHost={mkHost}
           onMarkupDone={() => setTool('select')}
           painterSticky={painterSticky}
           onNotice={flash}

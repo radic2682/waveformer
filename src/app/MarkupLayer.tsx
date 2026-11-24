@@ -2,7 +2,7 @@
  * 마크업 레이어. 파형 위에 같은 좌표(내용 좌표)로 얹힌다.
  * 항목은 시간(ns)과 행에 묶여 저장되므로 확대·스크롤을 따라가고, 보이는 범위 근처의 것만 그린다.
  * 마크업 모드에서만 고칠 수 있다: 그 밖에서는 항목을 보여 주기만 하고 포인터를 가로채지 않는다.
- * 도구 상태는 useMarkupTools 가 들고, 도구 모음(MarkupPalette)과 이 레이어가 나눠 쓴다.
+ * 도구 상태는 useMarkupTools 가 들고, 도구 모음(MarkupBar)과 이 레이어가 나눠 쓴다.
  * 한 제스처(그리기, 옮기기, 크기 바꾸기)는 놓는 순간 한 번 apply 하므로 되돌리기 한 단계다.
  */
 import { type RefObject, createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'

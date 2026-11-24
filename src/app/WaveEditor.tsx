@@ -75,7 +75,7 @@ import { RowStylePanel } from './edit/RowStylePanel'
 import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
 import { MarkupLayer, useMarkupTools } from './MarkupLayer'
-import { MarkupPalette } from './MarkupPalette'
+import { MarkupBar } from './MarkupBar'
 import { ClockSettings } from './edit/ClockSettings'
 import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
 import { WaveWindow, cullByX } from './WaveWindow'
@@ -148,6 +148,8 @@ interface Props {
   onNotice?: (message: string) => void
   /** 마크업 모드. 켜면 파형 편집이 잠기고 마크업 도구 모음이 뜬다. */
   markup?: boolean
+  /** 마크업 도구 줄이 들어갈 서식 줄 자리 */
+  markupHost?: HTMLElement | null
   /** 도구 모음의 완료 단추와 Esc (선택 도구로 돌아가기) */
   onMarkupDone?: () => void
   /** 보기 모드: 칸을 고르고 복사할 수 있지만 문서를 고칠 수 없다. 쓰기 입구(apply, begin, end)는 바깥에서 막혀 있다. */
@@ -209,7 +211,7 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, onMarkupDone, viewMode = false }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false }: Props) {
   const tr = useT()
   const markupTools = useMarkupTools()
   const markupOn = markup
@@ -2020,7 +2022,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
-        {markupOn && <MarkupPalette tools={markupTools} doc={doc} layout={layout} apply={apply} begin={begin} end={end} onDone={finishMarkup} />}
+        {markupOn && <MarkupBar host={markupHost ?? null} tools={markupTools} doc={doc} layout={layout} apply={apply} begin={begin} end={end} onDone={finishMarkup} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}

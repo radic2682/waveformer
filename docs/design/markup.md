@@ -44,9 +44,25 @@ interface MarkupItem {
 |---|---|
 | `src/core/markup.ts` | Pure logic: px conversion, geometry, hit testing, handles and resizing, move, snapping, drawing pieces (`markupPrims`, shared by screen and export), clipboard (`copyMarkupRange`, `copyMarkupRows`, `pasteMarkup`), reports for MCP. |
 | `src/app/MarkupLayer.tsx` | The layer inside the waveform svg: drawing, selection, gestures (one `apply` per gesture), text input, keyboard, context menu hook. Visible always, editable only in markup mode (no capture rect otherwise, so cell editing is never blocked). |
-| `src/app/MarkupPalette.tsx` | The draggable palette: tool row, style row that follows the selection. |
+| `src/app/MarkupBar.tsx` | The markup toolbar. It docks into the format-bar row (see Toolbar below): tools, snap, clear all, Done, then the style controls that follow the selection. |
 | `src/app/edit/markupMenu.ts` | Right-click menu, built to docs/design/context-menus.md. |
 | `src/app/export/markupSvg.ts` | Export: the same pieces as SVG strings, themed through the export palette. |
+
+## Toolbar
+
+In markup mode the format-bar row under the toolbar becomes the markup toolbar, with the same 34px
+height, 10px side padding, segmented groups, icons and tooltips as the FormatBar. Nothing floats over the
+canvas, and the row height never changes, so the canvas does not jump when markup mode starts.
+
+Left to right: tool groups (select | pen, highlighter, eraser | rectangle, rounded rectangle, ellipse |
+line, arrow | text box, range bracket), snap, clear all (asks inline), Done, a separator, then the style
+controls: colour swatches, width, dash, fill, arrowheads, text size, opacity, and duplicate, order, delete.
+The style controls follow the selection, or the active draw tool when nothing is selected, so the row
+holds only the tools while the select tool has nothing selected.
+
+When the row is too narrow it uses the FormatBar rule: whole items from the end fold into a "..." panel,
+so style controls go first and the tools stay. `MarkupBar` is rendered by `WaveEditor`, which owns the
+tool state, and portals into a slot that `App` keeps in the format-bar position. Esc still means Done.
 
 ## Copy, export, MCP
 
