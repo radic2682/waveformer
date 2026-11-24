@@ -151,8 +151,8 @@ describe('view math', () => {
   })
   it('span view fits the span', () => {
     const v = viewOfSpan(100, 200, 1000)
-    expect(xAtTime(v, 100)).toBeCloseTo(24, 6)
-    expect(xAtTime(v, 200)).toBeCloseTo(976, 6)
+    expect(xAtTime(v, 100)).toBeCloseTo(0, 6)
+    expect(xAtTime(v, 200)).toBeCloseTo(1000, 6)
   })
   it('pan moves content with the drag and cannot leave the range', () => {
     const v = panBy({ t0: 100, scale: 1 }, 40, range, 1000)

@@ -9,6 +9,8 @@ import { addMarker, deleteMarker, markerLabel, moveMarker } from '../src/core/ma
 import { addDim, deleteDim, updateDim } from '../src/core/annotations'
 import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
 import { duplicateRows } from '../src/core/rowops'
+import { setRowAnalog, setRowColorByValue } from '../src/core/analog'
+import { addValueMap, assignValueMap, mapById, parseMapList, removeValueMap, updateValueMap } from '../src/core/valuemap'
 import { canMergeSegments, emptyFor, isSegRow, mergeSegments, segmentAt, splitSegment } from '../src/core/segments'
 import { addGap, findGap, removeGap, validGapBoundary } from '../src/core/gaps'
 import { RADIUS_MAX, applyStyleToKind, rowStyleOf, setRowStyle } from '../src/core/rowstyle'
@@ -705,6 +707,113 @@ export const OPS: OpDef[] = [
       const ref = resolveSignalRow(doc, a.row)
       if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. set_bus_radix only works on buses; use set_row_kind first.`)
       return { doc: setBusRadix(doc, ref.id, a.radix === 'none' ? null : a.radix) }
+    },
+  ),
+  defineOp(
+    'set_row_chart',
+    'Draw bus rows as a chart of their numeric value (like GTKWave Analog Step / Interpolate): mode "step" (staircase), "interp" (straight lines between values) or "off" (normal cells). The line is scaled to the min..max of the visible data or of all data (scale), and the row gets taller (height 1..4 times a normal row). Values are read in the row radix; signed reads the top bit as a sign. X and Z show as a red band and an amber line. Only buses can be charts.',
+    {
+      rows: rowsArg,
+      mode: z.enum(['step', 'interp', 'off']),
+      scale: z.enum(['visible', 'all']).optional().describe('Vertical range: "visible" (default) fits what is drawn, "all" the whole row.'),
+      height: z.number().int().min(1).max(4).optional().describe('Row height as a multiple of a normal row (default 1; 2 to 4 give the chart room).'),
+      signed: z.boolean().optional().describe('Read values as two\'s complement signed numbers of the bus width.'),
+    },
+    (doc, a) => {
+      let next = doc
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(next, name)
+        if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. Only buses can be drawn as a chart; use set_row_kind first.`)
+        next =
+          a.mode === 'off'
+            ? setRowAnalog(next, ref.id, null)
+            : setRowAnalog(next, ref.id, { mode: a.mode, ...(a.scale ? { scale: a.scale } : {}), ...(a.height ? { height: a.height as 1 | 2 | 3 | 4 } : {}), ...(a.signed !== undefined ? { signed: a.signed } : {}) })
+      }
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'set_row_color_by_value',
+    'Turn "color by value" on or off for bus rows: every distinct value gets a stable color from the lane palette (readable in light and dark themes and in exports).',
+    { rows: rowsArg, on: z.boolean() },
+    (doc, a) => {
+      let next = doc
+      for (const name of asList(a.rows)) {
+        const ref = resolveSignalRow(next, name)
+        if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. Color by value only works on buses.`)
+        next = setRowColorByValue(next, ref.id, a.on)
+      }
+      return { doc: next }
+    },
+  ),
+  defineOp(
+    'add_value_map',
+    'Create a value name map: a table from bus values to names (for example 0=IDLE, 1=ADDR). Give entries as a list of {value, name}, or as "list" text with one "value name" per line. Values compare as numbers, so 1, 0x1 and 0b1 are the same value. Bus cells then show the name, and the hover shows both. Assign it to rows with assign_value_map (or pass rows here).',
+    {
+      name: z.string().min(1).describe('Name of the map, e.g. "state".'),
+      entries: z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).optional(),
+      list: z.string().optional().describe('Entries as text, one "value name" per line, e.g. "0 IDLE\\n1 ADDR".'),
+      rows: rowsArg.optional().describe('Bus rows to assign the new map to.'),
+    },
+    (doc, a) => {
+      const entries = [...(a.entries ?? []), ...(a.list ? parseMapList(a.list).entries : [])]
+      if (!entries.length) throw new ToolError('Give entries (a list of {value, name}) or list text with one "value name" per line.')
+      const made = addValueMap(doc, checkName(a.name, 'name'), entries)
+      let next = made.doc
+      if (a.rows) {
+        const ids = asList(a.rows).map((n) => {
+          const ref = resolveSignalRow(next, n)
+          if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. Only buses take a value name map.`)
+          return ref.id
+        })
+        next = assignValueMap(next, ids, made.id)
+      }
+      return { doc: next, note: `Map "${mapById(next, made.id)!.name}" has ${mapById(next, made.id)!.entries.length} entries.` }
+    },
+  ),
+  defineOp(
+    'set_value_map',
+    'Change a value name map: rename it and/or replace its entries (entries list or "list" text, one "value name" per line).',
+    {
+      map: z.string().min(1).describe('Map name or id (see describe_diagram).'),
+      name: z.string().min(1).optional(),
+      entries: z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).optional(),
+      list: z.string().optional(),
+    },
+    (doc, a) => {
+      const m = (doc.valueMaps ?? []).find((x) => x.id === a.map || x.name === a.map)
+      if (!m) throw new ToolError(`No value map "${a.map}". Maps: ${(doc.valueMaps ?? []).map((x) => x.name).join(', ') || 'none'}.`)
+      const entries = a.entries || a.list ? [...(a.entries ?? []), ...(a.list ? parseMapList(a.list).entries : [])] : undefined
+      return { doc: updateValueMap(doc, m.id, { ...(a.name ? { name: checkName(a.name, 'name') } : {}), ...(entries ? { entries } : {}) }) }
+    },
+  ),
+  defineOp(
+    'remove_value_map',
+    'Delete a value name map. Rows that used it show plain values again.',
+    { map: z.string().min(1).describe('Map name or id.') },
+    (doc, a) => {
+      const m = (doc.valueMaps ?? []).find((x) => x.id === a.map || x.name === a.map)
+      if (!m) throw new ToolError(`No value map "${a.map}". Maps: ${(doc.valueMaps ?? []).map((x) => x.name).join(', ') || 'none'}.`)
+      return { doc: removeValueMap(doc, m.id) }
+    },
+  ),
+  defineOp(
+    'assign_value_map',
+    'Give bus rows a value name map, or take it away with map "none".',
+    { rows: rowsArg, map: z.string().min(1).describe('Map name or id, or "none".') },
+    (doc, a) => {
+      let id: string | null = null
+      if (a.map !== 'none') {
+        const m = (doc.valueMaps ?? []).find((x) => x.id === a.map || x.name === a.map)
+        if (!m) throw new ToolError(`No value map "${a.map}". Maps: ${(doc.valueMaps ?? []).map((x) => x.name).join(', ') || 'none'}. Create one with add_value_map.`)
+        id = m.id
+      }
+      const ids = asList(a.rows).map((n) => {
+        const ref = resolveSignalRow(doc, n)
+        if (ref.row.kind !== 'bus') throw new ToolError(`"${ref.row.name}" is a ${ref.row.kind} row. Only buses take a value name map.`)
+        return ref.id
+      })
+      return { doc: assignValueMap(doc, ids, id) }
     },
   ),
   defineOp(

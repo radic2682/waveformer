@@ -4,6 +4,7 @@ import { describeDoc } from '../../../mcp/describe'
 import { ToolError } from '../../../mcp/errors'
 import { diagramFrom, listSignalsFrom } from '../../../mcp/vcdCore'
 import { trimDoc } from '../../core/model'
+import { parseMapList } from '../../core/valuemap'
 import { HIGHLIGHT_KEYS } from '../../vcd/session'
 import type { VcdControl } from '../../vcd/control'
 import { activityNote } from './aiLog'
@@ -101,6 +102,66 @@ export function vcdTools(): ToolSpec[] {
       v.setRadix(a.radix, a.row)
       return a.row ? `${a.row} now shows ${a.radix}.` : `All rows now show ${a.radix}.`
     }),
+    define(
+      'vcd_set_chart',
+      'Ui',
+      'Draw multi-bit signals of the viewer as a chart of their numeric value: mode "step" or "interp" (straight lines between values), or "off" for normal cells. scale "visible" fits the shown range, "all" the whole dump; height 1..4 makes the row taller; signed reads two\'s complement. X and Z show as a red band and an amber line. Only vectors can be charts.',
+      {
+        signals: sigList,
+        mode: z.enum(['step', 'interp', 'off']),
+        scale: z.enum(['visible', 'all']).optional(),
+        height: z.number().int().min(1).max(4).optional(),
+        signed: z.boolean().optional(),
+      },
+      async (a, ctx) => {
+        const v = viewer(ctx.host)
+        await v.ready()
+        const names = v.setChart(a.signals, a.mode === 'off' ? null : { mode: a.mode, ...(a.scale ? { scale: a.scale } : {}), ...(a.height ? { height: a.height as 1 | 2 | 3 | 4 } : {}), ...(a.signed !== undefined ? { signed: a.signed } : {}) })
+        return a.mode === 'off' ? `${names.join(', ')} show normal cells again.` : `${names.join(', ')} drawn as a ${a.mode} chart.`
+      },
+    ),
+    define('vcd_set_color_by_value', 'Ui', 'Turn color by value on or off for signals of the viewer: every distinct value gets a stable color from the lane palette.', { signals: sigList, on: z.boolean() }, async (a, ctx) => {
+      const v = viewer(ctx.host)
+      await v.ready()
+      return `Color by value is ${a.on ? 'on' : 'off'} for ${v.setColorByValue(a.signals, a.on).join(', ')}.`
+    }),
+    define(
+      'vcd_add_value_map',
+      'Ui',
+      'Create a value name map for the viewer (bus value to name, for example 0=IDLE). Give entries, or list text with one "value name" per line. Optionally assign it to signals. Values compare as numbers (1, 0x1 and 0b1 are one value). Returns the map id.',
+      { name: z.string().min(1).max(64), entries: z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).optional(), list: z.string().optional(), signals: sigList.optional() },
+      async (a, ctx) => {
+        const v = viewer(ctx.host)
+        await v.ready()
+        const entries = [...(a.entries ?? []), ...(a.list ? parseMapList(a.list).entries : [])]
+        if (!entries.length) throw new ToolError('Give entries (a list of {value, name}) or list text with one "value name" per line.')
+        const id = v.addValueMap(a.name, entries)
+        if (a.signals) v.assignValueMap(a.signals, id)
+        return `Value map "${a.name}" (id ${id}) has ${entries.length} entries${a.signals ? ` and is assigned to ${a.signals.join(', ')}` : ''}.`
+      },
+    ),
+    define(
+      'vcd_set_value_map',
+      'Ui',
+      'Change a value name map of the viewer (rename it or replace its entries), assign it to signals with signals, or take it away from them with map "none". remove: true deletes the map.',
+      { map: z.string().min(1).describe('Map name or id, or "none" together with signals.'), name: z.string().min(1).max(64).optional(), entries: z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).optional(), list: z.string().optional(), signals: sigList.optional(), remove: z.boolean().optional() },
+      async (a, ctx) => {
+        const v = viewer(ctx.host)
+        await v.ready()
+        if (a.remove) {
+          v.removeValueMap(a.map)
+          return `Removed value map "${a.map}".`
+        }
+        if (a.map === 'none') {
+          if (!a.signals) throw new ToolError('Pass signals to take the map away from.')
+          return `Signals ${v.assignValueMap(a.signals, null).join(', ')} show plain values.`
+        }
+        const entries = a.entries || a.list ? [...(a.entries ?? []), ...(a.list ? parseMapList(a.list).entries : [])] : undefined
+        if (a.name || entries) v.updateValueMap(a.map, { ...(a.name ? { name: a.name } : {}), ...(entries ? { entries } : {}) })
+        if (a.signals) v.assignValueMap(a.signals, a.name ?? a.map)
+        return `Updated value map "${a.map}".`
+      },
+    ),
     define('vcd_add_region', 'Ui', `Highlight a time range of the viewer (a region, listed in the right panel). color: ${HIGHLIGHT_KEYS.join(', ')} (default yellow). Returns the region id.`, { t0_ns: z.number().min(0), t1_ns: z.number().min(0), color: z.enum(HIGHLIGHT_KEYS).optional(), label: z.string().max(60).optional() }, async (a, ctx) => {
       const v = viewer(ctx.host)
       await v.ready()

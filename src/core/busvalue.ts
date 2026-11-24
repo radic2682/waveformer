@@ -20,7 +20,7 @@ export function parseBusValue(text: string, radix?: Radix): bigint | null {
   if (lower.startsWith('0x')) {
     r = 'hex'
     digits = t.slice(2)
-  } else if (lower.startsWith('0b')) {
+  } else if (lower.startsWith('0b') && radix !== 'hex') {
     r = 'bin'
     digits = t.slice(2)
   } else if (!r) {

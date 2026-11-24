@@ -1,5 +1,7 @@
 // Generates a large synthetic VCD (neutral signal names) for parser and viewer benchmarks.
-// Usage: node scripts/dev/gen-vcd.mjs [--mb 300] [--signals 2000] [--out .tmp/big.vcd] [--seed 1]
+// Usage: node scripts/dev/gen-vcd.mjs [--mb 300] [--signals 2000] [--out .tmp/big.vcd] [--seed 1] [--features]
+// --features makes signals 2..6 fixed demo signals: cnt (a counter), state (a state machine bus), glitch (rare
+// one-tick pulses), xzbit and xzbus (long X and Z stretches). Everything else stays random.
 import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -14,6 +16,8 @@ const args = Object.fromEntries(
 const targetMb = Number(args.mb ?? 300)
 const nSignals = Number(args.signals ?? 2000)
 const out = args.out ?? '.tmp/big.vcd'
+const features = 'features' in args
+const FIRST = features ? 7 : 2
 let seed = Number(args.seed ?? 1) >>> 0 || 1
 
 function rnd() {
@@ -44,6 +48,18 @@ for (let i = 0; i < nSignals; i += 1) {
   const mod = `u${Math.floor(i / 50)}`
   const name = i === 0 ? 'clk' : i === 1 ? 'rst_n' : `${stems[i % stems.length]}_${i}`
   sigs.push({ id: idCode(i), kind, width, mod, name, v: kind === 'real' ? 0 : 0 })
+}
+if (features) {
+  const demo = [
+    ['cnt', 'vec', 16],
+    ['state', 'vec', 4],
+    ['glitch', 'bit', 1],
+    ['xzbit', 'bit', 1],
+    ['xzbus', 'vec', 8],
+  ]
+  demo.forEach(([name, kind, width], k) => Object.assign(sigs[2 + k], { name, kind, width, mod: 'u0' }))
+  sigs[0].mod = 'u0'
+  sigs[1].mod = 'u0'
 }
 
 mkdirSync(dirname(out), { recursive: true })
@@ -95,15 +111,42 @@ const goal = targetMb * 1024 * 1024
 let t = 0
 let changes = 0
 let clk = 0
+let cnt = 0
+let state = 0
+let steps = 0
 while (bytes + partLen < goal) {
   t += 5
   emit(`#${t}\n`)
   clk ^= 1
   emit(`${clk}${sigs[0].id}\n`)
   changes += 1
+  if (features) {
+    steps += 1
+    if (clk === 1) {
+      cnt = (cnt + 1) & 0xffff
+      emit(`b${cnt.toString(2)} ${sigs[2].id}\n`)
+    }
+    if (steps % 400 === 0) {
+      state = (state + 1) % 5
+      emit(`b${state.toString(2)} ${sigs[3].id}\n`)
+    }
+    if (rnd() < 1 / 4000) {
+      // a glitch: one tick high
+      emit(`1${sigs[4].id}\n`)
+      t += 1
+      emit(`#${t}\n0${sigs[4].id}\n`)
+      changes += 2
+    }
+    // X and Z stretches on a bit and on a bus: a long X, a long Z, in turn
+    if (steps % 30000 === 5000) emit(`x${sigs[5].id}\nbxxxxxxxx ${sigs[6].id}\n`)
+    if (steps % 30000 === 7000) emit(`0${sigs[5].id}\nb10101010 ${sigs[6].id}\n`)
+    if (steps % 30000 === 15000) emit(`z${sigs[5].id}\nbzzzzzzzz ${sigs[6].id}\n`)
+    if (steps % 30000 === 16500) emit(`1${sigs[5].id}\nb01010101 ${sigs[6].id}\n`)
+    if (steps % 5000 === 0) emit(`b${(steps / 5000 * 37 & 255).toString(2)} ${sigs[6].id}\n`)
+  }
   const k = 1 + Math.floor(rnd() * 6)
   for (let j = 0; j < k; j += 1) {
-    const s = sigs[2 + Math.floor(rnd() * (nSignals - 2))]
+    const s = sigs[FIRST + Math.floor(rnd() * (nSignals - FIRST))]
     if (!s) continue
     if (s.kind === 'bit') {
       s.v ^= 1
@@ -117,7 +160,7 @@ while (bytes + partLen < goal) {
   }
   if (rnd() < 0.002) {
     // a burst of activity on one signal
-    const s = sigs[2 + Math.floor(rnd() * (nSignals - 2))]
+    const s = sigs[FIRST + Math.floor(rnd() * (nSignals - FIRST))]
     if (s.kind === 'bit') {
       for (let b = 0; b < 400; b += 1) {
         t += 1

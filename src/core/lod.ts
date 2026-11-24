@@ -127,6 +127,8 @@ export interface SummaryArgs {
   cell: number
   top: number
   bottom: number
+  /** bit rows: leave busy cells to densityLayers() */
+  density?: boolean
 }
 
 /** x of cell k, relative to the first cell of the window. */
@@ -162,7 +164,8 @@ export function bitSummary(values: readonly Value[], a: SummaryArgs): Summary {
     else if (runClass === 'X') {
       hatches.push(`M${x0} ${f(a.top)}H${x1}V${f(a.bottom)}H${x0}Z`)
       lines.push(`M${x0} ${f(a.top)}H${x1}M${x0} ${f(a.bottom)}H${x1}`)
-    } else {
+    } else if (!a.density) {
+      // busy cells; with `density` the caller draws them (duty band, exact edges, clock band, see density.ts)
       fills.push(`M${x0} ${f(a.top)}H${x1}V${f(a.bottom)}H${x0}Z`)
       lines.push(`M${x0} ${f(a.top)}H${x1}M${x0} ${f(a.bottom)}H${x1}`)
     }

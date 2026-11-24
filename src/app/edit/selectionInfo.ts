@@ -43,6 +43,8 @@ export interface EditorCommands {
   autoIncrement(): void
   /** Open the pattern popover for the selected cells, anchored at the screen point. */
   openPattern?(at: { x: number; y: number }): void
+  /** Open the value name dialog, with this map selected when given. */
+  openValueMaps?(mapId?: string | null): void
   /** Drop the painter's copied format and any armed state. */
   clearPainter(): void
 }

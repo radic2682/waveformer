@@ -1,0 +1,72 @@
+/* Zoomed-out drawing: hover readout, analog axis labels, value name dialog. Uses the shared tokens only. */
+
+.wave-tip {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  min-width: 120px;
+  max-width: 300px;
+  padding: 6px 9px 7px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.wave-tip .wt-time { font-weight: 600; color: var(--text-strong); }
+.wave-tip .wt-dim { color: var(--text-dim); font-weight: 400; font-size: 11.5px; }
+.wave-tip .wt-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.wave-tip .wt-name { color: var(--text-dim); }
+.wave-tip .wt-val { font-weight: 700; color: var(--text-strong); }
+.wave-tip .wt-nm { color: var(--accent); font-weight: 600; }
+.wave-tip .wt-rx { display: flex; gap: 10px; flex-wrap: wrap; color: var(--text-dim); font-size: 11.5px; }
+
+/* min and max of an analog row, small, at the right edge of the name column (the left edge of the wave) */
+.nm-axis {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* value name dialog */
+.vm-dialog { width: min(640px, calc(100vw - 48px)); }
+.vm-body { display: grid; grid-template-columns: 170px 1fr; gap: 14px; min-height: 280px; }
+.vm-list { display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--divider); padding-right: 10px; overflow: auto; max-height: 340px; }
+.vm-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 30px; padding: 0 9px; border-radius: 6px; border: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.vm-item:hover, .vm-item:focus-visible { background: var(--chrome-hover); }
+.vm-item.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.vm-item .vm-count { color: var(--text-dim); font-size: 11.5px; }
+.vm-edit { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vm-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-dim); }
+.vm-edit input, .vm-edit textarea {
+  font: inherit; font-size: 12.5px; color: var(--text); background: var(--paper);
+  border: 1px solid var(--divider); border-radius: 6px; padding: 5px 8px;
+}
+.vm-edit textarea { min-height: 150px; resize: vertical; font-family: var(--font-mono, ui-monospace, Consolas, monospace); }
+.vm-edit input:focus, .vm-edit textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.vm-rows { display: flex; flex-wrap: wrap; gap: 4px; }
+.vm-chip {
+  min-height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--divider);
+  background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.vm-chip:hover { background: var(--chrome-hover); }
+.vm-chip.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); border-color: var(--accent); }
+.vm-note { font-size: 11.5px; color: var(--text-dim); }
+.vm-actions { display: flex; gap: 8px; justify-content: space-between; margin-top: 4px; }

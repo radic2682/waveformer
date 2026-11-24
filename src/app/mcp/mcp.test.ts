@@ -636,6 +636,12 @@ describe('VCD tools', () => {
       addRows: async (r: string[]) => (calls.push(`rows:${r}`), r),
       removeRows: (r: string[]) => (calls.push(`rm:${r}`), r),
       setRadix: (r: string, row?: string) => void calls.push(`radix:${r}:${row ?? ''}`),
+      setChart: (r: string[], spec: { mode?: string } | null) => (calls.push(`chart:${r}:${spec?.mode ?? 'off'}`), r),
+      setColorByValue: (r: string[], on: boolean) => (calls.push(`cbv:${r}:${on}`), r),
+      addValueMap: (name: string, e: unknown[]) => (calls.push(`map:${name}:${e.length}`), 'vm1'),
+      updateValueMap: (m: string) => void calls.push(`updmap:${m}`),
+      removeValueMap: (m: string) => void calls.push(`rmmap:${m}`),
+      assignValueMap: (r: string[], m: string | null) => (calls.push(`assign:${r}:${m}`), r),
       addRegion: (r: { t0_ns: number; t1_ns: number }) => (calls.push(`region:${r.t0_ns}-${r.t1_ns}`), 'g1'),
       removeRegion: (r: string) => void calls.push(`rmregion:${r}`),
       addMarker: (t: number) => (calls.push(`marker:${t}`), 'm1'),
@@ -648,6 +654,15 @@ describe('VCD tools', () => {
     host.vcdControl = control
     await ok('vcd_add_rows', { signals: ['top.req'] })
     await ok('vcd_set_radix', { radix: 'bin', row: 'top.req' })
+    await ok('vcd_set_chart', { signals: ['top.cnt'], mode: 'interp', height: 3 })
+    await ok('vcd_set_chart', { signals: ['top.cnt'], mode: 'off' })
+    await ok('vcd_set_color_by_value', { signals: ['top.cnt'], on: true })
+    await ok('vcd_add_value_map', { name: 'fsm', list: '0 IDLE\n1 ADDR', signals: ['top.cnt'] })
+    expect(await fail('vcd_add_value_map', { name: 'x' })).toContain('entries')
+    await ok('vcd_set_value_map', { map: 'fsm', name: 'fsm2' })
+    await ok('vcd_set_value_map', { map: 'none', signals: ['top.cnt'] })
+    await ok('vcd_set_value_map', { map: 'fsm2', remove: true })
+    expect(calls).toEqual(expect.arrayContaining(['chart:top.cnt:interp', 'chart:top.cnt:off', 'cbv:top.cnt:true', 'map:fsm:2', 'assign:top.cnt:vm1', 'updmap:fsm', 'assign:top.cnt:null', 'rmmap:fsm2']))
     await ok('vcd_add_region', { t0_ns: 1, t1_ns: 9, color: 'green', label: 'x' })
     await ok('vcd_add_marker', { t_ns: 5 })
     await ok('vcd_set_view', { t0_ns: 0, t1_ns: 10 })

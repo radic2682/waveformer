@@ -16,6 +16,13 @@ import { ContextMenu } from '../app/menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../app/menu/model'
 import type { MessageKey } from '../i18n'
 import { plotMenuItems, viewerRowMenuItems } from './menus'
+import { busViewMenuItems } from '../app/edit/busViewMenu'
+import { HoverReadout, type HoverReadoutHandle } from '../app/HoverReadout'
+import { type ValueMap } from '../core/model'
+import { mapById, nameFor } from '../core/valuemap'
+import { dutyBetween, vecNumber } from './series'
+import { insertIndexAt, rowAtY, rowMult, rowTops, visibleRows } from './rowlayout'
+import { lowerBound } from './query'
 import { useLang, useT } from '../i18n/react'
 
 let idSeq = 0
@@ -50,6 +57,10 @@ export interface WaveViewerProps {
   onViewChange?: () => void
   /** 행 높이(설정의 좁게/보통/넓게). 편집 화면과 같은 값이다. */
   rowH: number
+  /** 값 이름표들 */
+  valueMaps: ValueMap[]
+  /** 값 이름표 창을 연다(이 표를 고른 채로) */
+  onOpenValueMaps: (mapId?: string | null) => void
   /** 이름 열 머리줄에 쓰는 파일 이름과 전체 길이 */
   fileName: string
   spanText: string
@@ -64,6 +75,11 @@ export function WaveViewer(props: WaveViewerProps) {
   const { header, tracks, pending, range, rows, radix, regions, markers, selectedRegion, rowH } = props
   const rowHRef = useRef(rowH)
   rowHRef.current = rowH
+  // 그래프 행은 더 높아서 행 윗변은 높이를 차례로 더한 값이다
+  const tops = useMemo(() => rowTops(rows.map((r) => rowH * rowMult(r, header.vars[r.varIndex]?.kind))), [rows, rowH, header])
+  const topsRef = useRef(tops)
+  topsRef.current = tops
+  const readoutRef = useRef<HoverReadoutHandle>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const rulerRef = useRef<HTMLCanvasElement>(null)
@@ -98,13 +114,22 @@ export function WaveViewer(props: WaveViewerProps) {
       rows.map((r) => {
         const v = header.vars[r.varIndex]
         const store = v?.store ?? -1
-        return { track: tracks.get(store) ?? null, pending: pending.has(store), radix: r.radix ?? radix, color: r.color }
+        return {
+          track: tracks.get(store) ?? null,
+          pending: pending.has(store),
+          radix: r.radix ?? radix,
+          color: r.color,
+          analog: v?.kind === 'vec' ? (r.analog ?? null) : null,
+          colorByValue: r.colorByValue === true,
+          map: mapById({ valueMaps: props.valueMaps }, r.mapId),
+        }
       }),
-    [rows, header, tracks, pending, radix],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, header, tracks, pending, radix, props.valueMaps],
   )
 
   const sceneRef = useRef<Scene | null>(null)
-  const contentH = rows.length * rowH
+  const contentH = tops[tops.length - 1] ?? 0
   const maxScroll = Math.max(0, contentH - size.h)
 
   const schedule = useCallback((layers: Partial<typeof dirty.current>) => {
@@ -152,7 +177,7 @@ export function WaveViewer(props: WaveViewerProps) {
 
   const setScroll = useCallback(
     (y: number) => {
-      const max = Math.max(0, propsRef.current.rows.length * rowHRef.current - sizeRef.current.h)
+      const max = Math.max(0, (topsRef.current[topsRef.current.length - 1] ?? 0) - sizeRef.current.h)
       const next = Math.min(max, Math.max(0, y))
       if (next === scrollRef.current) return
       scrollRef.current = next
@@ -213,7 +238,7 @@ export function WaveViewer(props: WaveViewerProps) {
         userMoved.current = true
         setView(viewOfSpan(a, b, sizeRef.current.w, 0))
       },
-      scrollToRow: (i) => setScroll(i * rowHRef.current - rowHRef.current),
+      scrollToRow: (i) => setScroll((topsRef.current[i] ?? 0) - rowHRef.current),
     }),
     [animateTo, fit, setScroll, setView],
   )
@@ -263,6 +288,7 @@ export function WaveViewer(props: WaveViewerProps) {
       view: viewRef.current,
       scrollTop: scrollRef.current,
       rowH,
+      tops,
       rows: drawRows,
       regions,
       markers,
@@ -273,7 +299,7 @@ export function WaveViewer(props: WaveViewerProps) {
     // 신호를 지워 스크롤 범위가 줄면 맞춘다
     if (scrollRef.current > maxScroll) setScroll(maxScroll)
     schedule({ wave: true, ruler: true, overlay: true })
-  }, [drawRows, regions, markers, secondsPerTick, selectedRegion, plotW, size.h, dpr, maxScroll, rowH, schedule, setScroll])
+  }, [drawRows, regions, markers, secondsPerTick, selectedRegion, plotW, size.h, dpr, maxScroll, rowH, tops, schedule, setScroll])
 
   // 구간 길이가 처음 정해지거나 바뀌면, 사용자가 만지기 전까지는 전체 맞춤을 유지한다
   useEffect(() => {
@@ -330,13 +356,53 @@ export function WaveViewer(props: WaveViewerProps) {
     }
   }
 
+  /** the hover tooltip: time and the value of the row under the pointer, in every radix for a vector */
+  const showReadout = (e: React.PointerEvent) => {
+    const p = propsRef.current
+    const box = wrapRef.current?.getBoundingClientRect()
+    if (!box) return
+    const t = timeAtX(viewRef.current, e.clientX - box.left)
+    const sec = header.timescale.seconds
+    const base = { time: formatTime(Math.round(t), sec) }
+    const i = rowAtY(topsRef.current, e.clientY - box.top + scrollRef.current)
+    const r = p.rows[i]
+    const v = r ? header.vars[r.varIndex] : undefined
+    const tk = v ? p.tracks.get(v.store) : undefined
+    if (!r || !v || !tk || e.clientY - box.top + scrollRef.current > (topsRef.current[topsRef.current.length - 1] ?? 0)) {
+      readoutRef.current?.show(e.clientX, e.clientY, base)
+      return
+    }
+    const idx = indexAt(tk.times, tk.n, t)
+    const rdx = r.radix ?? p.radix
+    // changes inside the pixel column under the pointer
+    const scale = viewRef.current.scale
+    const colA = viewRef.current.t0 + Math.floor((e.clientX - box.left)) / scale
+    const colB = colA + 1 / scale
+    const changes = Math.max(0, lowerBound(tk.times, tk.n, colB) - lowerBound(tk.times, tk.n, colA))
+    let value: string | null = idx < 0 ? null : valueText(tk, idx, rdx)
+    let name: string | null = null
+    let radixes: { hex: string; dec: string; bin: string; signed?: string } | null = null
+    if (tk.kind === 'vec' && idx >= 0) {
+      const dec = valueText(tk, idx, 'dec')
+      name = nameFor(mapById({ valueMaps: p.valueMaps }, r.mapId), dec) ?? null
+      if (!/[xz]/i.test(dec)) {
+        radixes = { hex: '0x' + valueText(tk, idx, 'hex').toUpperCase(), dec, bin: '0b' + valueText(tk, idx, 'bin') }
+        if (r.analog?.signed) radixes.signed = String(vecNumber(tk, idx, true))
+      } else value = dec
+    }
+    const duty = tk.kind === 'bit' && changes > 1 ? dutyBetween(tk, colA, colB) : null
+    readoutRef.current?.show(e.clientX, e.clientY, { ...base, row: v.name, value: tk.kind === 'bit' && value ? value.toUpperCase() : value, name, radixes, changes, duty })
+  }
+
   const onPlotMove = (e: React.PointerEvent) => {
     const d = drag.current
     if (!d) {
       updateHover(timeOf(e))
+      showReadout(e)
       setCursorStyle(e.altKey ? 'crosshair' : 'grab')
       return
     }
+    readoutRef.current?.hide()
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
     if (Math.abs(dx) + Math.abs(dy) > 3) moved.current = true
@@ -492,6 +558,16 @@ export function WaveViewer(props: WaveViewerProps) {
         radix: r.radix,
         color: r.color,
         isBus: v.kind !== 'bit' && v.kind !== 'real',
+        extra:
+          v.kind === 'vec'
+            ? busViewMenuItems({
+                analog: r.analog?.mode ?? null,
+                colorByValue: r.colorByValue === true,
+                onAnalog: (m) => patchRow({ analog: m === null ? null : { mode: m, scale: r.analog?.scale ?? 'visible', height: r.analog?.height ?? 1, ...(r.analog?.signed ? { signed: true } : {}) } }),
+                onColorByValue: () => patchRow({ colorByValue: !r.colorByValue }),
+                onNames: () => props.onOpenValueMaps(r.mapId ?? null),
+              })
+            : undefined,
         act: {
           setRadix: (radixValue) => patchRow({ radix: radixValue }),
           setColor: (k) => patchRow({ color: k }),
@@ -525,8 +601,8 @@ export function WaveViewer(props: WaveViewerProps) {
     else if (k === '-') zoomStep(1 / 1.6)
     else if (k === 'arrowleft') pan(e.shiftKey ? 0.5 : 0.1)
     else if (k === 'arrowright') pan(e.shiftKey ? -0.5 : -0.1)
-    else if (k === 'home') setView(clampPan({ t0: range.start - 24 / viewRef.current.scale, scale: viewRef.current.scale }, range, w))
-    else if (k === 'end') setView(clampPan({ t0: range.end - (w - 24) / viewRef.current.scale, scale: viewRef.current.scale }, range, w))
+    else if (k === 'home') setView(clampPan({ t0: range.start, scale: viewRef.current.scale }, range, w))
+    else if (k === 'end') setView(clampPan({ t0: range.end - w / viewRef.current.scale, scale: viewRef.current.scale }, range, w))
     else if (k === 'm') {
       const t0 = cursorRef.current ?? Math.round(timeAtX(viewRef.current, w / 2))
       props.onMarkers([...markers, { id: newVid('m'), t: t0 }])
@@ -547,8 +623,9 @@ export function WaveViewer(props: WaveViewerProps) {
 
   /* ── 이름 열 ── */
   const probeT = cursor ?? hover
-  const first = Math.max(0, Math.floor(scrollTop / rowH) - 1)
-  const last = Math.min(rows.length - 1, Math.ceil((scrollTop + size.h) / rowH))
+  const [vis0, vis1] = visibleRows(tops, scrollTop, scrollTop + size.h)
+  const first = Math.max(0, vis0 - 1)
+  const last = Math.min(rows.length - 1, vis1 + 1)
   const values = useMemo(() => {
     const out: string[] = []
     if (probeT == null) return out
@@ -575,7 +652,7 @@ export function WaveViewer(props: WaveViewerProps) {
     target.setPointerCapture(e.pointerId)
     const overOf = (ev: PointerEvent) => {
       const y = ev.clientY - top + scrollRef.current
-      return Math.max(0, Math.min(rowsRef.current.length, Math.round(y / rowHRef.current)))
+      return insertIndexAt(topsRef.current, y)
     }
     setDragRow({ id, over: overOf(e.nativeEvent) })
     const move = (ev: PointerEvent) => setDragRow({ id, over: overOf(ev) })
@@ -655,7 +732,7 @@ export function WaveViewer(props: WaveViewerProps) {
               <div
                 key={r.id}
                 className={`nm-row vw-row${dragRow?.id === r.id ? ' nm-dragging' : ''}`}
-                style={{ top: i * rowH - scrollTop, height: rowH }}
+                style={{ top: tops[i]! - scrollTop, height: tops[i + 1]! - tops[i]! }}
                 title={path}
                 onContextMenu={(e) => {
                   e.preventDefault()
@@ -691,8 +768,8 @@ export function WaveViewer(props: WaveViewerProps) {
               </div>
             )
           })}
-          {dragRow ? <div className="vw-ins" style={{ top: dragRow.over * rowH - scrollTop - 1 }} /> : null}
-          <div className="add-chips" role="group" style={{ top: rows.length * rowH - scrollTop + 8 }}>
+          {dragRow ? <div className="vw-ins" style={{ top: (tops[dragRow.over] ?? contentH) - scrollTop - 1 }} /> : null}
+          <div className="add-chips" role="group" style={{ top: contentH - scrollTop + 8 }}>
             <button
               type="button"
               className="add-chip"
@@ -728,7 +805,10 @@ export function WaveViewer(props: WaveViewerProps) {
             onPointerDown={onPlotDown}
             onPointerMove={onPlotMove}
             onPointerUp={onPlotUp}
-            onPointerLeave={() => !drag.current && updateHover(null)}
+            onPointerLeave={() => {
+              readoutRef.current?.hide()
+              if (!drag.current) updateHover(null)
+            }}
             onDoubleClick={(e) => {
               if (e.shiftKey) return
               const w = sizeRef.current.w
@@ -753,6 +833,7 @@ export function WaveViewer(props: WaveViewerProps) {
         </div>
       </div>
 
+      <HoverReadout ref={readoutRef} />
       {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
       {palette ? (
         <Floating x={palette.x} y={palette.y} onClose={() => setPalette(null)} className="pop">

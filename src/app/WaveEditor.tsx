@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
 } from 'react'
+import type { SignalRow } from '../core/model'
+import type { Layout } from '../core/geometry'
 import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
 import {
   type Grain,
@@ -95,6 +97,12 @@ import { type PatternSpec, applyPattern } from '../core/patterns'
 import { FindBar, findRows, revealRow, useFind } from './edit/find'
 import { registerEditorControl } from './mcp/editorControl'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
+import { HoverReadout, type HoverReadoutHandle } from './HoverReadout'
+import { ValueMapDialog } from './ValueMapDialog'
+import { busViewMenuItems } from './edit/busViewMenu'
+import { readoutAt } from '../core/readout'
+import { analogOf, formatAxis, rowChart, setRowAnalog, setRowColorByValue } from '../core/analog'
+import { setValueMapsAndAssign } from '../core/valuemap'
 import { NameSplitter } from './edit/NameSplitter'
 import { PatternPopover } from './edit/PatternPopover'
 import { useT } from '../i18n/react'
@@ -244,6 +252,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const anchors = useMemo(() => (tool === 'link' ? allAnchors(layout, win) : []), [layout, tool, win])
 
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
+  const readoutRef = useRef<HoverReadoutHandle>(null)
+  const [mapDialog, setMapDialog] = useState<{ initial: string | null } | null>(null)
   const [hoverRow, setHoverRow] = useState<string | null>(null)
   const [hoverAnchor, setHoverAnchor] = useState<AnchorPoint | null>(null)
   const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
@@ -639,8 +649,19 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
   }
 
+  function updateReadout(e: ReactPointerEvent<SVGSVGElement>, p: { x: number; y: number }) {
+    const busy = altDown.current || connect || markerDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
+    const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y)
+    readoutRef.current?.show(
+      e.clientX,
+      e.clientY,
+      r ? { time: r.time, extra: r.row === null ? undefined : tr('hov.cycle', { n: r.cycle }), row: r.row, value: r.value, name: r.name, radixes: r.radixes, changes: r.changes, duty: r.duty } : null,
+    )
+  }
+
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
     const p = local(e)
+    updateReadout(e, p)
     const ad = altDown.current
     if (ad) {
       if (!ad.banding && Math.hypot(p.x - ad.x, p.y - ad.y) > 4) ad.banding = true
@@ -796,6 +817,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onPointerLeave() {
+    readoutRef.current?.hide()
     if (!connect) setHoverAnchor(null)
     setHoverBus(null)
     setHoverCell(null)
@@ -1391,6 +1413,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       splitSegment: splitAtCursor,
       insertGapAtSelection,
       openPattern: (at) => sel && setPattern({ sel, x: at.x, y: at.y }),
+      openValueMaps: (mapId) => setMapDialog({ initial: mapId ?? null }),
       editValue: startEditValue,
       renameRow: startRename,
       setValueOnSelection,
@@ -1579,6 +1602,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const x = e.clientX
     const y = e.clientY
     const single = ids.length === 1 ? findRow(doc, id)?.row : undefined
+    const busRows = ids.map((rid) => findRow(doc, rid)?.row).filter((r): r is NonNullable<typeof r> => !!r && r.kind === 'bus')
     setMenu({
       x,
       y,
@@ -1591,7 +1615,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         onGroup: () => doGroup(ids),
         kind: single?.kind,
         onRename: single ? () => startRename(id) : undefined,
-        extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : undefined,
+        extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : busRows.length === ids.length ? busViewMenuItems({
+          analog: busRows.every((r) => r.analog?.mode === 'step') ? 'step' : busRows.every((r) => r.analog?.mode === 'interp') ? 'interp' : null,
+          colorByValue: busRows.every((r) => r.colorByValue === true),
+          onAnalog: (m) => apply((d) => ids.reduce((acc, rid) => setRowAnalog(acc, rid, m === null ? null : { mode: m }), d)),
+          onColorByValue: () => {
+            const on = !busRows.every((r) => r.colorByValue === true)
+            apply((d) => ids.reduce((acc, rid) => setRowColorByValue(acc, rid, on), d))
+          },
+          onNames: () => setMapDialog({ initial: busRows.find((r) => r.valueMap)?.valueMap ?? null }),
+        }) : undefined,
       }),
       target: 'ctx.t.row',
     })
@@ -2160,6 +2193,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => apply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>
+                {analogOf(row) && <AnalogAxis row={row} layout={layout} domainId={it.domain.id} win={win} />}
               </div>
             )
           })}
@@ -2433,6 +2467,20 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             setBulkColor(null)
           }}
           onClose={() => setBulkColor(null)}
+        />
+      )}
+
+      <HoverReadout ref={readoutRef} />
+      {mapDialog && (
+        <ValueMapDialog
+          maps={doc.valueMaps ?? []}
+          rows={doc.domains.flatMap((d) => d.rows.filter((r) => r.kind === 'bus').map((r) => ({ id: r.id, name: r.name, mapId: r.valueMap ?? null })))}
+          initialId={mapDialog.initial}
+          onClose={() => setMapDialog(null)}
+          onApply={(maps, assign) => {
+            setMapDialog(null)
+            apply((d) => setValueMapsAndAssign(d, maps, assign))
+          }}
         />
       )}
 
@@ -2714,5 +2762,25 @@ function LabelEditor({
         if (e.key === 'Escape') finish(null)
       }}
     />
+  )
+}
+
+/** Min and max of a chart row, small, at the left edge of the wave (the right edge of its name cell). */
+function AnalogAxis({ row, layout, domainId, win }: { row: SignalRow; layout: Layout; domainId: string; win: { x0: number; x1: number } }) {
+  const band = layout.bands.find((b) => b.domain.id === domainId)
+  if (!band) return null
+  const ch = rowChart(row, band.slots, band.slotW, win.x0, win.x1)
+  if (!ch || !ch.range) return null
+  const signed = ch.spec.signed === true
+  const lo = ch.range.min
+  const hi = ch.range.max
+  // a flat series is drawn on a widened scale; the labels show the real value
+  const flat = ch.range.flat === true
+  const text = (v: number) => formatAxis(v, row.radix, row.width, signed)
+  return (
+    <span className="nm-axis" aria-hidden="true">
+      <span>{text(flat ? (lo + hi) / 2 : hi)}</span>
+      <span>{flat ? '' : text(lo)}</span>
+    </span>
   )
 }
