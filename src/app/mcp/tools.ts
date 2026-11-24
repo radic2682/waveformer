@@ -273,6 +273,16 @@ export function coreTools(): ToolSpec[] {
       await ctx.host.closeDoc(d.id)
       return `Closed ${ref(d)}${d.dirty ? ' and discarded its unsaved changes' : ''}.`
     }),
+    define('close_all_tabs', 'D', 'Close every document tab. If any tab has unsaved changes it needs confirm: true (the changes are lost); save them first to keep them.', { confirm: z.boolean().optional().describe('Required when any tab has unsaved changes.') }, async (a, ctx) => {
+      const docs = ctx.host.docs()
+      if (!docs.length) return 'No document is open.'
+      const dirty = docs.filter((d) => d.dirty)
+      if (dirty.length && !a.confirm) {
+        throw new ToolError(`${dirty.map(ref).join(', ')} ${dirty.length === 1 ? 'has' : 'have'} unsaved changes. Save them first (save, or save_as with a path), or call close_all_tabs again with confirm: true to discard them.`)
+      }
+      for (const d of docs) await ctx.host.closeDoc(d.id)
+      return `Closed ${docs.length} tab${docs.length === 1 ? '' : 's'}${dirty.length ? ` and discarded unsaved changes in ${dirty.length}` : ''}.`
+    }),
     define('save', 'D', 'Save a document to its file. Overwrites the file with the current diagram. A document with no file yet is saved into the default save folder from Settings when one is set (never overwriting: an existing name gets " 2", " 3"); otherwise use save_as.', { doc_id: docIdArg }, async (a, ctx) => {
       const d = resolveDoc(ctx.host, a.doc_id)
       if (!d.path && !ctx.host.defaultSaveFolder()) throw new ToolError(`${ref(d)} has no file yet. Use save_as with a path, e.g. {"path": "C:/work/diagram.wavejson"}.`)

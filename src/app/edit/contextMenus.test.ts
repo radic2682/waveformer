@@ -224,11 +224,11 @@ describe('canvas, tab and recent menus', () => {
     expectStyle('canvas', canvasMenuItems({ canPaste: true, canAddRow: true, zoom: { onFit: noop, onActual: noop, onOverview: noop }, act }))
   })
   it('tab menu hides what does not apply', () => {
-    const tact = { close: noop, closeOthers: noop, closeRight: noop, copyPath: noop }
+    const tact = { close: noop, closeOthers: noop, closeRight: noop, closeAll: noop, copyPath: noop }
     const one = tabMenuItems({ index: 0, count: 1, hasPath: false, act: tact })
     expect(labels(one)).toEqual(['탭 닫기'])
     const mid = tabMenuItems({ index: 0, count: 3, hasPath: true, act: tact })
-    expect(labels(mid)).toEqual(['탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '경로 복사'])
+    expect(labels(mid)).toEqual(['탭 닫기', '다른 탭 닫기', '오른쪽 탭 닫기', '모든 탭 닫기', '경로 복사'])
     const last = tabMenuItems({ index: 2, count: 3, hasPath: true, act: tact })
     expect(find(last, '오른쪽 탭 닫기')).toBeUndefined()
     expectStyle('tab', mid)

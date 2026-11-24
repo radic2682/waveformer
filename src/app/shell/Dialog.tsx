@@ -121,3 +121,39 @@ export function UnsavedDialog({ name, onChoose }: { name: string; onChoose: (c: 
     </Dialog>
   )
 }
+
+/** 저장 안 한 문서가 여럿일 때 한 번에 묻는다. 모두 저장 · 저장 안 함 · 취소 */
+export function UnsavedManyDialog({ names, onChoose }: { names: string[]; onChoose: (c: UnsavedChoice) => void }) {
+  const t = useT()
+  return (
+    <Dialog
+      title={t('unsaved.title')}
+      width={400}
+      closable={false}
+      onClose={() => onChoose('cancel')}
+      footer={
+        <>
+          <span className="dialog-spacer" />
+          <button type="button" className="btn primary" onClick={() => onChoose('save')}>
+            {t('unsaved.saveAll')}
+          </button>
+          <button type="button" className="btn" onClick={() => onChoose('discard')}>
+            {t('unsaved.discard')}
+          </button>
+          <button type="button" className="btn" onClick={() => onChoose('cancel')}>
+            {t('common.cancel')}
+          </button>
+        </>
+      }
+    >
+      <p className="dialog-text">{t('unsaved.manyBody', { n: names.length })}</p>
+      <ul className="dialog-list">
+        {names.map((n, i) => (
+          <li key={i} className="dialog-file">
+            {n}
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  )
+}

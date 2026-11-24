@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { createDoc } from '../../core/model'
+import { type DraftStorage, loadSession, saveSession } from '../../core/draft'
+import { createDoc, rowValues, setRange } from '../../core/model'
 import {
   EMPTY_TABS,
   type TabState,
   type TabsState,
   cycleTabId,
+  dirtyTabs,
   dropIndex,
   findByPath,
   isDirty,
   isPristine,
+  sessionInput,
+  withoutTabs,
   tabsReducer,
 } from './tabsState'
 
@@ -104,5 +108,89 @@ describe('tabs reducer', () => {
     expect(dropIndex(rects, 0, 400)).toBe(2)
     expect(dropIndex(rects, 2, -250)).toBe(0)
     expect(dropIndex(rects, 1, 0)).toBe(1)
+  })
+})
+
+function memory(): DraftStorage {
+  const data = new Map<string, string>()
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) }
+}
+
+/** 고친 탭: doc 가 saved 와 다른 객체 */
+function dirtyTab(id: string, over: Partial<TabState> = {}): TabState {
+  const saved = createDoc()
+  const doc = setRange(saved, saved.domains[0]!.rows[0]!.id, 1, 3, '1')
+  return tab(id, { doc, saved, ...over })
+}
+
+describe('closing several tabs', () => {
+  it('drops the given tabs and hands focus to the right neighbour, then the left', () => {
+    const s: TabsState = { tabs: [tab('a'), tab('b'), tab('c'), tab('d')], activeId: 'b' }
+    expect(withoutTabs(s, ['b', 'c'])).toMatchObject({ activeId: 'd' })
+    expect(ids(withoutTabs(s, ['b', 'c']))).toEqual(['a', 'd'])
+    expect(withoutTabs({ ...s, activeId: 'd' }, ['c', 'd']).activeId).toBe('b')
+    expect(withoutTabs(s, ['a', 'b', 'c', 'd'])).toEqual(EMPTY_TABS)
+    expect(withoutTabs(s, ['x'])).toBe(s)
+    expect(tabsReducer(s, { type: 'closeMany', ids: ['a', 'c', 'd'] })).toEqual({ tabs: [s.tabs[1]], activeId: 'b' })
+  })
+
+  it('lists only the dirty tabs among the ones being closed', () => {
+    const s: TabsState = { tabs: [tab('a'), dirtyTab('b'), dirtyTab('c')], activeId: 'a' }
+    expect(dirtyTabs(s).map((t) => t.id)).toEqual(['b', 'c'])
+    expect(dirtyTabs(s, ['a', 'c']).map((t) => t.id)).toEqual(['c'])
+  })
+})
+
+describe('session after closing', () => {
+  const file = { path: 'C:\w\a.wavejson', name: 'a.wavejson' }
+
+  it('a tab closed with "Don\'t save" is gone on the next launch, discarded edits included', () => {
+    const store = memory()
+    // 고치는 동안 적힌 세션: 고친 탭이 들어 있다
+    const open: TabsState = { tabs: [dirtyTab('a', { file }), tab('b')], activeId: 'a' }
+    saveSession(sessionInput(open), store)
+    expect(loadSession(store)!.tabs.map((t) => t.id)).toEqual(['a', 'b'])
+    // 저장 안 함으로 닫고 바로 세션을 다시 쓴다
+    const after = tabsReducer(open, { type: 'close', id: 'a' })
+    saveSession(sessionInput(after), store)
+    const back = loadSession(store)!
+    expect(back.tabs.map((t) => t.id)).toEqual(['b'])
+    expect(back.activeId).toBe('b')
+  })
+
+  it('window close: discarded tabs leave the session, saved and clean tabs stay', () => {
+    const store = memory()
+    const saved = createDoc()
+    const open: TabsState = {
+      tabs: [dirtyTab('discard', { file }), tab('clean'), { ...tab('saved', { file: { path: 'C:\w\s.wavejson', name: 's.wavejson' } }), doc: saved, saved }],
+      activeId: 'discard',
+    }
+    // 저장 안 함을 고른 탭만 아직 dirty 로 남는다
+    const discarded = dirtyTabs(open).map((t) => t.id)
+    expect(discarded).toEqual(['discard'])
+    saveSession(sessionInput(open, discarded), store)
+    const back = loadSession(store)!
+    expect(back.tabs.map((t) => t.id)).toEqual(['clean', 'saved'])
+    expect(back.tabs.every((t) => !t.dirty)).toBe(true)
+    expect(back.activeId).toBe('clean')
+  })
+
+  it('a saved tab restores clean with the saved content', () => {
+    const store = memory()
+    const edited = dirtyTab('a', { file })
+    // 저장하면 saved 가 doc 를 따라간다
+    const afterSave: TabsState = { tabs: [{ ...edited, saved: edited.doc }], activeId: 'a' }
+    saveSession(sessionInput(afterSave, dirtyTabs(afterSave).map((t) => t.id)), store)
+    const back = loadSession(store)!
+    expect(back.tabs[0]).toMatchObject({ id: 'a', dirty: false, file })
+    expect(rowValues(back.tabs[0]!.doc.domains[0]!.rows[0]!, 4)).toEqual(['0', '1', '1', '0'])
+  })
+
+  it('cancel changes nothing, and closing everything leaves an empty session', () => {
+    const store = memory()
+    const open: TabsState = { tabs: [dirtyTab('a'), dirtyTab('b')], activeId: 'a' }
+    expect(sessionInput(open).tabs.map((t) => [t.id, t.dirty])).toEqual([['a', true], ['b', true]])
+    saveSession(sessionInput(withoutTabs(open, ['a', 'b'])), store)
+    expect(loadSession(store)).toMatchObject({ tabs: [], activeId: null })
   })
 })

@@ -51,6 +51,7 @@ import {
   WaveSquare,
   X,
   XCircle,
+  XSquare,
   Stack,
   TextT,
   LineSegment,
@@ -411,13 +412,14 @@ export function tabMenuItems(c: {
   index: number
   count: number
   hasPath: boolean
-  act: { close: () => void; closeOthers: () => void; closeRight: () => void; copyPath: () => void }
+  act: { close: () => void; closeOthers: () => void; closeRight: () => void; closeAll: () => void; copyPath: () => void }
 }): MenuEntry[] {
   return joinMenu(
     [
       { key: 'close', icon: X, label: t('sc.closeTab'), shortcut: 'Ctrl+W', onSelect: c.act.close },
       c.count > 1 && { key: 'close-others', icon: XCircle, label: t('cm.closeOthers'), onSelect: c.act.closeOthers },
       c.index < c.count - 1 && { key: 'close-right', icon: CaretLineRight, label: t('cm.closeRight'), onSelect: c.act.closeRight },
+      c.count > 1 && { key: 'close-all', icon: XSquare, label: t('cm.closeAll'), shortcut: 'Ctrl+Shift+W', onSelect: c.act.closeAll },
     ],
     [c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath }],
   )

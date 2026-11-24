@@ -3,6 +3,7 @@
  * update 로 여기에 맡기고, 탭을 바꿀 때 목표 탭의 기록을 다시 꺼내 간다.
  */
 import type { WaveDoc } from '../../core/model'
+import type { SessionTab } from '../../core/draft'
 import { isUntitledName } from '../../core/untitled'
 
 export interface TabFile {
@@ -30,6 +31,7 @@ export interface TabsState {
 export type TabsAction =
   | { type: 'open'; tab: TabState; replaceId?: string }
   | { type: 'close'; id: string }
+  | { type: 'closeMany'; ids: readonly string[] }
   | { type: 'focus'; id: string }
   | { type: 'reorder'; from: number; to: number }
   | { type: 'update'; id: string; patch: Partial<Omit<TabState, 'id'>> }
@@ -88,6 +90,8 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       const next = tabs[at] ?? tabs[at - 1] ?? null
       return { tabs, activeId: next ? next.id : null }
     }
+    case 'closeMany':
+      return withoutTabs(state, action.ids)
     case 'focus':
       return state.activeId === action.id || !state.tabs.some((t) => t.id === action.id) ? state : { ...state, activeId: action.id }
     case 'reorder': {
@@ -127,4 +131,36 @@ export function dropIndex(rects: { left: number; width: number }[], from: number
     if (i !== from && r.left + r.width / 2 < center) target += 1
   })
   return target
+}
+
+/** 저장 안 한 변경이 있는 탭. 주어진 아이디만 보고 싶으면 ids 로 좁힌다. */
+export function dirtyTabs(state: TabsState, ids?: readonly string[]): TabState[] {
+  return state.tabs.filter((t) => isDirty(t) && (!ids || ids.includes(t.id)))
+}
+
+/**
+ * 탭 여러 개를 한꺼번에 닫은 뒤의 상태. 보고 있던 탭이 닫히면 그 자리를 오른쪽 탭이, 없으면 왼쪽 탭이 이어받는다.
+ */
+export function withoutTabs(state: TabsState, ids: readonly string[]): TabsState {
+  const drop = new Set(ids)
+  if (!state.tabs.some((t) => drop.has(t.id))) return state
+  const tabs = state.tabs.filter((t) => !drop.has(t.id))
+  if (state.activeId === null || !drop.has(state.activeId)) return { tabs, activeId: state.activeId }
+  const at = state.tabs.findIndex((t) => t.id === state.activeId)
+  const right = state.tabs.slice(at + 1).find((t) => !drop.has(t.id))
+  const left = state.tabs.slice(0, at).reverse().find((t) => !drop.has(t.id))
+  const next = right ?? left ?? null
+  return { tabs, activeId: next ? next.id : null }
+}
+
+/**
+ * 다시 열 때 되살릴 세션 내용. 탭 목록에 적힌 값 그대로 쓴다(지금 탭은 먼저 stashActive 로 적어 둔다).
+ * exclude 에 든 탭은 버리기로 한 것이라 빼고, 보던 탭이 빠지면 이웃 탭으로 옮긴다.
+ */
+export function sessionInput(state: TabsState, exclude: readonly string[] = []): { tabs: SessionTab[]; activeId: string | null } {
+  const kept = withoutTabs(state, exclude)
+  return {
+    tabs: kept.tabs.map((t) => ({ id: t.id, doc: t.doc, file: t.file, dirty: isDirty(t), zoom: t.zoom })),
+    activeId: kept.activeId,
+  }
 }

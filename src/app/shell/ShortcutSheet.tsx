@@ -12,6 +12,7 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [['Ctrl', 'N'], 'sc.new'],
       [['Ctrl', 'T'], 'sc.newTab'],
       [['Ctrl', 'W'], 'sc.closeTab'],
+      [['Ctrl', 'Shift', 'W'], 'sc.closeAll'],
       [['Ctrl', 'Tab'], 'sc.nextTab'],
       [['Ctrl', 'Shift', 'Tab'], 'sc.prevTab'],
       [['Ctrl', 'O'], 'sc.open'],

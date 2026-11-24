@@ -37,7 +37,8 @@ import {
   showError,
 } from '../bridge/files'
 import { interceptWindowClose, isDesktop, setWindowTitle, watchFileDrop } from '../bridge/window'
-import { Dialog, UnsavedDialog, type UnsavedChoice } from './shell/Dialog'
+import { resolveDiscard } from './tabs/closeFlow'
+import { Dialog, UnsavedDialog, UnsavedManyDialog, type UnsavedChoice } from './shell/Dialog'
 import { SettingsDialog } from './shell/SettingsDialog'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
@@ -49,7 +50,7 @@ import { useHistory } from './useHistory'
 import { useWindowFit } from './useWindowFit'
 import { loadSession, saveSession } from '../core/draft'
 import { TabBar, type TabItem } from './tabs/TabBar'
-import { type TabState, type TabsAction, type TabsState, cycleTabId, findByPath, isDirty, isPristine, newTabId, tabsReducer } from './tabs/tabsState'
+import { type TabState, type TabsAction, type TabsState, cycleTabId, dirtyTabs, findByPath, isDirty, isPristine, newTabId, sessionInput, tabsReducer } from './tabs/tabsState'
 import { StartView } from './start/StartView'
 import { type Example, loadExample } from '../examples'
 import { UpdateDialog } from './shell/UpdateDialog'
@@ -94,7 +95,7 @@ function autoFitZoom(doc: WaveDoc): number {
   return Math.max(28, Math.min(160, Math.floor(z)))
 }
 
-type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
+type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'unsavedMany'; names: string[]; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
 export function App() {
   const t = useT()
@@ -236,7 +237,10 @@ export function App() {
     })
   }, [commitTabs])
 
+  // 창을 닫는 중에는 버린 탭을 되살리는 자동 저장을 막는다
+  const sessionFrozen = useRef(false)
   const saveSessionNow = useCallback((): number | null => {
+    if (sessionFrozen.current) return null
     const h = historyRef.current.getState()
     const l = liveRef.current
     const { tabs, activeId } = tabsRef.current
@@ -258,6 +262,13 @@ export function App() {
     }, 400)
     return () => window.clearTimeout(t)
   }, [doc, file, dirty, zoom, tabsState, saveSessionNow])
+
+  // 화면을 새로 고치거나 닫을 때 아직 안 적힌 고침이 사라지지 않게 마지막으로 한 번 적는다
+  useEffect(() => {
+    const flush = () => void saveSessionNow()
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [saveSessionNow])
 
   // 탭을 바꾼 뒤 그 탭의 스크롤 위치를 되돌린다
   useLayoutEffect(() => {
@@ -292,6 +303,22 @@ export function App() {
         if (dlgRef.current?.k === 'unsaved') return resolve('cancel')
         setDlg({
           k: 'unsaved',
+          resolve: (c) => {
+            setDlg(null)
+            resolve(c)
+          },
+        })
+      }),
+    [],
+  )
+
+  const askUnsavedMany = useCallback(
+    (names: string[]) =>
+      new Promise<UnsavedChoice>((resolve) => {
+        if (dlgRef.current?.k === 'unsaved' || dlgRef.current?.k === 'unsavedMany') return resolve('cancel')
+        setDlg({
+          k: 'unsavedMany',
+          names,
           resolve: (c) => {
             setDlg(null)
             resolve(c)
@@ -383,48 +410,83 @@ export function App() {
     [openInTab],
   )
 
-  /** 탭 하나를 닫는다. 저장 안 한 변경이 있으면 그 탭으로 가서 저장 여부를 묻는다. */
-  const closeTab = useCallback(
-    async (id: string, force = false) => {
+  /** 지금 세션을 바로(디바운스 없이) 적는다. 탭 목록에 적힌 값 그대로이므로 먼저 stashActive 를 부른 뒤에 쓴다. */
+  const writeSessionNow = useCallback((exclude: readonly string[] = []) => {
+    saveSession(sessionInput(tabsRef.current, exclude))
+  }, [])
+
+  /**
+   * 닫을 탭들의 저장 여부를 묻는다. 저장 안 한 탭이 하나면 그 탭으로 가서 기존 대화상자, 둘 이상이면 한 번에 묻는다.
+   * 취소하거나 저장이 취소되면 false.
+   */
+  const confirmDiscard = useCallback(
+    async (ids: readonly string[]): Promise<boolean> => {
       stashActive()
-      const tab = tabsRef.current.tabs.find((t) => t.id === id)
-      if (!tab) return
-      if (!force && isDirty(tab)) {
+      const goTo = (id: string) => {
         if (id !== tabsRef.current.activeId) switchTo(id, true)
-        if (!(await okToDiscard())) return
-        stashActive()
       }
+      const ok = await resolveDiscard(dirtyTabs(tabsRef.current, ids), {
+        nameOf: (x) => displayName(x.file),
+        askOne: async (x) => {
+          goTo(x.id)
+          return okToDiscard()
+        },
+        askMany: askUnsavedMany,
+        saveTab: async (x) => {
+          goTo(x.id)
+          const done = await saveRef.current(false)
+          stashActive()
+          return done
+        },
+      })
+      stashActive()
+      return ok
+    },
+    [stashActive, switchTo, okToDiscard, askUnsavedMany],
+  )
+
+  /** 탭 여러 개를 닫는다. 저장 여부는 한 번에 묻고, 끝나면 세션도 바로 적는다. */
+  const closeTabs = useCallback(
+    async (ids: string[], force = false) => {
+      stashActive()
+      const existing = ids.filter((id) => tabsRef.current.tabs.some((t) => t.id === id))
+      if (existing.length === 0) return
+      if (!force && !(await confirmDiscard(existing))) return
+      stashActive()
       const before = tabsRef.current.activeId
-      const next = commitTabs({ type: 'close', id })
+      const next = commitTabs({ type: 'closeMany', ids: existing })
+      // 닫은 탭이 세션에 남아 되살아나지 않게, 화면이 바뀌기를 기다리지 않고 지금 적는다
+      writeSessionNow()
       if (next.activeId === before) return
       const to = next.tabs.find((t) => t.id === next.activeId)
       if (to) loadLive(to)
       else resetLive()
     },
-    [stashActive, switchTo, okToDiscard, commitTabs, loadLive, resetLive],
+    [stashActive, confirmDiscard, commitTabs, writeSessionNow, loadLive, resetLive],
   )
 
-  /** 탭 여러 개를 차례로 닫는다. 저장 여부를 묻는 창에서 취소하면 거기서 멈춘다. */
-  const closeMany = useCallback(
-    async (ids: string[]) => {
-      for (const id of ids) {
-        await closeTab(id)
-        if (tabsRef.current.tabs.some((x) => x.id === id)) return
-      }
-    },
-    [closeTab],
-  )
+  /** 탭 하나를 닫는다. 저장 안 한 변경이 있으면 그 탭으로 가서 저장 여부를 묻는다. */
+  const closeTab = useCallback((id: string, force = false) => closeTabs([id], force), [closeTabs])
 
-  /** 창을 닫기 전에 저장 안 한 탭을 하나씩 확인한다. 하나라도 취소하면 false */
+  /** 탭 여러 개를 닫는다(다른 탭 닫기, 오른쪽 탭 닫기) */
+  const closeMany = closeTabs
+
+  const closeAll = useCallback(() => closeTabs(tabsRef.current.tabs.map((x) => x.id)), [closeTabs])
+
+  /**
+   * 창을 닫기 전에 저장 안 한 탭을 한 번에 확인한다. 취소하면 false.
+   * 저장 안 함으로 버린 탭은 세션에서 빼고, 저장했거나 원래 깨끗한 탭은 그대로 남겨 다음에 되살린다.
+   * 창은 이 함수가 돌아오는 즉시 닫히므로 세션은 여기서 동기로 적는다.
+   */
   const okToQuit = useCallback(async () => {
     stashActive()
-    for (const t of tabsRef.current.tabs.filter((x) => isDirty(x))) {
-      if (t.id !== tabsRef.current.activeId) switchTo(t.id, true)
-      if (!(await okToDiscard())) return false
-      stashActive()
-    }
+    if (!(await confirmDiscard(tabsRef.current.tabs.map((x) => x.id)))) return false
+    stashActive()
+    writeSessionNow(dirtyTabs(tabsRef.current).map((x) => x.id))
+    sessionFrozen.current = true
+    window.setTimeout(() => (sessionFrozen.current = false), 3000)
     return true
-  }, [stashActive, switchTo, okToDiscard])
+  }, [stashActive, confirmDiscard, writeSessionNow])
 
   const openOpened = useCallback(
     async (opened: { path: string | null; name: string; text: string }) => {
@@ -716,6 +778,7 @@ export function App() {
     saveDoc,
     copyImage,
     openExport: () => setDlg({ k: 'export' }),
+    closeAll: () => void closeAll(),
     closeTab: () => {
       const id = tabsRef.current.activeId
       if (id) void closeTab(id)
@@ -746,7 +809,7 @@ export function App() {
         else if (k === 's') void a.saveDoc(e.shiftKey)
         else if (k === 'o') void a.openDoc()
         else if (k === 'n' || k === 't') void a.newDoc()
-        else if (k === 'w') a.closeTab()
+        else if (k === 'w') (e.shiftKey ? a.closeAll() : a.closeTab())
         else if (k === 'tab') a.cycleTab(e.shiftKey ? -1 : 1)
         else if (k === 'c' && e.shiftKey) void a.copyImage()
         else if (k === 'e' && e.shiftKey) a.openExport()
@@ -867,6 +930,7 @@ export function App() {
             switchTo(id)
           }}
           onClose={(id) => void closeTab(id)}
+          onCloseAll={() => void closeAll()}
           onCloseOthers={(id) => void closeMany(tabsRef.current.tabs.filter((x) => x.id !== id).map((x) => x.id))}
           onCloseRight={(id) => {
             const at = tabsRef.current.tabs.findIndex((x) => x.id === id)
@@ -1211,6 +1275,7 @@ export function App() {
       )}
 
       {dlg?.k === 'unsaved' && <UnsavedDialog name={displayName(file)} onChoose={dlg.resolve} />}
+      {dlg?.k === 'unsavedMany' && <UnsavedManyDialog names={dlg.names} onChoose={dlg.resolve} />}
       {dlg?.k === 'export' && (
         <ExportDialog doc={doc} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} />
       )}

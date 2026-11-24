@@ -51,7 +51,7 @@ describe('catalogue', () => {
   it('has every edit op as a tool, plus the app tools', () => {
     const names = new Set(cat.tools.map((t) => t.name))
     for (const op of OPS) expect(names.has(op.name), op.name).toBe(true)
-    for (const n of ['get_state', 'list_tabs', 'list_themes', 'new_doc', 'open_file', 'switch_tab', 'close_tab', 'save', 'save_as', 'open_example', 'undo', 'redo', 'batch_edit', 'describe_diagram', 'render_png', 'render_svg', 'export_image', 'select', 'scroll_to', 'find', 'set_zoom', 'set_settings', 'ai_changes', 'ai_undo', 'waveformer_guide', 'vcd_open', 'vcd_list_signals', 'vcd_import', 'vcd_to_diagram']) {
+    for (const n of ['get_state', 'list_tabs', 'list_themes', 'new_doc', 'open_file', 'switch_tab', 'close_tab', 'close_all_tabs', 'save', 'save_as', 'open_example', 'undo', 'redo', 'batch_edit', 'describe_diagram', 'render_png', 'render_svg', 'export_image', 'select', 'scroll_to', 'find', 'set_zoom', 'set_settings', 'ai_changes', 'ai_undo', 'waveformer_guide', 'vcd_open', 'vcd_list_signals', 'vcd_import', 'vcd_to_diagram']) {
       expect(names.has(n), n).toBe(true)
     }
     expect(names.size).toBe(cat.tools.length)
@@ -204,6 +204,20 @@ describe('tabs and state', () => {
     // a clean tab closes without confirm
     const clean = await open()
     await ok('close_tab', { doc_id: clean })
+  })
+})
+
+describe('close_all_tabs', () => {
+  it('needs confirm when a tab is dirty, then closes everything', async () => {
+    const a = await open()
+    await open()
+    await ok('add_signal', { name: 'x', doc_id: a })
+    const msg = await fail('close_all_tabs', {})
+    expect(msg).toContain('confirm: true')
+    expect(host.tabs).toHaveLength(2)
+    await ok('close_all_tabs', { confirm: true })
+    expect(host.tabs).toHaveLength(0)
+    expect(buildCatalogue().tools.find((t) => t.name === 'close_all_tabs')!.class).toBe('D')
   })
 })
 

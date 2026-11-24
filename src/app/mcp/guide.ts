@@ -66,7 +66,7 @@ const UNDO = `# Undo and visibility
 
 const TOOLS = `# Tool map
 
-State: get_state, list_tabs, list_themes, switch_tab, close_tab, new_doc, open_file, open_example, save, save_as, undo, redo.
+State: get_state, list_tabs, list_themes, switch_tab, close_tab, close_all_tabs, new_doc, open_file, open_example, save, save_as, undo, redo.
 Read: describe_diagram, get_ink (review ink and notes), export_wavedrom, render_png, render_svg.
 Edit rows: add_signal, add_bus, add_text, add_clock, add_clock_row (divided or gated clock), set_clock_row, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind (bit, bus, text), set_row_style, set_bus_radix, set_bus_width. Time breaks: add_gap, remove_gap.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.

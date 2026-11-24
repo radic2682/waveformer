@@ -39,6 +39,7 @@ export function TabBar({
   onReorder,
   onCloseOthers,
   onCloseRight,
+  onCloseAll,
 }: {
   tabs: TabItem[]
   activeId: string | null
@@ -48,6 +49,7 @@ export function TabBar({
   onReorder: (from: number, to: number) => void
   onCloseOthers?: (id: string) => void
   onCloseRight?: (id: string) => void
+  onCloseAll?: () => void
 }) {
   const tr = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -74,6 +76,7 @@ export function TabBar({
           close: () => onClose(tab.id),
           closeOthers: () => onCloseOthers?.(tab.id),
           closeRight: () => onCloseRight?.(tab.id),
+          closeAll: () => onCloseAll?.(),
           copyPath: () => {
             if (tab.path) void navigator.clipboard?.writeText(tab.path).catch(() => undefined)
           },
