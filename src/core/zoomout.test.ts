@@ -23,6 +23,8 @@ describe('analog numbers', () => {
     expect(numericOf('FF', 'hex', 8, true)).toBe(-1)
     expect(numericOf('80', 'hex', 8, true)).toBe(-128)
     expect(numericOf('7F', 'hex', 8, true)).toBe(127)
+    // a hex value that starts with 0B is hex, not a 0b prefix
+    expect(numericOf('0B1F', 'hex', 16, false)).toBe(0x0b1f)
     expect(numericOf('x', 'hex', 8, false)).toBeNull()
     expect(numericOf('IDLE', undefined, 8, false)).toBeNull()
   })

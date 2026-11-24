@@ -259,6 +259,12 @@ function drawPending(ctx: CanvasRenderingContext2D, scene: Scene, y0: number, h:
   ctx.globalAlpha = 1
 }
 
+/** Is column group k dense: several changes in it, or neighbours closer than 2.5px (a fast clock or counter)? */
+function denseOf(g: Groups, times: Float64Array, tL: number, scale: number): (k: number) => boolean {
+  const px = (k: number) => (times[g.start[k]!]! - tL) * scale
+  return (k) => g.end[k]! - g.start[k]! > 1 || (k > 0 && px(k) - px(k - 1) < 2.5) || (k + 1 < g.count && px(k + 1) - px(k) < 2.5)
+}
+
 /** A busy pixel column: more than one change inside it. */
 interface Busy {
   xa: number
@@ -309,12 +315,14 @@ function drawBitRow(ctx: CanvasRenderingContext2D, scene: Scene, track: TrackDat
       zLine.lineTo(xb, mid)
     }
   }
+  const dense = denseOf(g, times, tL, view.scale)
   for (let k = 0; k < g.count; k += 1) {
     const a = g.start[k]!
     const b = g.end[k]!
     const xa = (times[a]! - tL) * view.scale
-    seg(x, xa, cur)
-    if (b - a === 1) {
+    // a sliver between two dense columns is part of the band, not a level of its own
+    if (!(dense(k) && xa - x < 2.5)) seg(x, xa, cur)
+    if (!dense(k)) {
       const next = vals[a]!
       if (cur >= 0) {
         line.moveTo(xa, cur === 2 || next === 2 ? top : level(cur))
@@ -452,6 +460,8 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, t
   const fill = new Path2D()
   const bad = new Path2D()
   const zLine = new Path2D()
+  const thin = new Path2D()
+  const ticks = new Path2D()
   const lanes: Path2D[] = VALUE_LANES.map(() => new Path2D())
   const laneUsed: boolean[] = VALUE_LANES.map(() => false)
   const texts: { x: number; s: string }[] = []
@@ -474,7 +484,10 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, t
     // 칸 끝은 뾰족한 육각형. 기울기는 편집 화면의 busSlopeOf 와 같다(칸 폭의 1/4, 최대 4px).
     const c = Math.max(0, Math.min(4, (xb - xa) / 4))
     if (xb - xa < 3) {
-      p.rect(xa, top, Math.max(1, xb - xa), bot - top)
+      // too narrow for a hexagon: a faint block and a 1px tick at the change, so no change disappears
+      thin.rect(xa, top, Math.max(1, xb - xa), bot - top)
+      ticks.moveTo(xa, top)
+      ticks.lineTo(xa, bot)
     } else {
       p.moveTo(xa, mid)
       p.lineTo(xa + c, top)
@@ -489,12 +502,14 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, t
   }
   let cur = indexAt(times, n, tL)
   let x = 0
+  const dense = denseOf(g, times, tL, view.scale)
   for (let k = 0; k < g.count; k += 1) {
     const a = g.start[k]!
     const b = g.end[k]!
     const xa = (times[a]! - tL) * view.scale
-    seg(x, xa, cur)
-    if (b - a === 1) {
+    // a sliver between two dense columns is part of the band, not a level of its own
+    if (!(dense(k) && xa - x < 2.5)) seg(x, xa, cur)
+    if (!dense(k)) {
       cur = a
       x = xa
     } else {
@@ -508,11 +523,21 @@ function drawVecRow(ctx: CanvasRenderingContext2D, scene: Scene, row: DrawRow, t
   for (const c of busy) {
     const hasX = xzp.cx[c.b]! - xzp.cx[c.a]! > 0
     const hasZ = !hasX && xzp.cz[c.b]! - xzp.cz[c.a]! > 0
-    ctx.globalAlpha = hasX || hasZ ? 0.75 : 0.55
+    ctx.globalAlpha = hasX || hasZ ? 0.6 : 0.26
     ctx.fillStyle = hasX ? P.x : hasZ ? P.z : P.wave
     ctx.fillRect(c.xa, top, c.xb - c.xa, bot - top)
+    // top and bottom hairlines keep a run of busy columns reading as a band
+    ctx.globalAlpha = 0.9
+    ctx.fillRect(c.xa, top, c.xb - c.xa, 1.2)
+    ctx.fillRect(c.xa, bot - 1.2, c.xb - c.xa, 1.2)
   }
+  ctx.globalAlpha = 0.14
+  ctx.fillStyle = P.wave
+  ctx.fill(thin)
   ctx.globalAlpha = 1
+  ctx.lineWidth = 1
+  ctx.strokeStyle = P.wave
+  ctx.stroke(ticks)
   ctx.lineJoin = 'round'
   ctx.lineWidth = 1.4
   ctx.globalAlpha = 0.09

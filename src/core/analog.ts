@@ -247,6 +247,7 @@ export function analogSummary(s: Series, a: AnalogArgs, k0: number, k1: number, 
   const cw = cell * slotW
   const y = (v: number) => yOfValue(v, range, top, bottom)
   let lastY: number | null = null
+  let lastX = 0
   let xRun = -1
   let zRun = -1
   const flushX = (k: number) => {
@@ -284,9 +285,10 @@ export function analogSummary(s: Series, a: AnalogArgs, k0: number, k1: number, 
       if (yh !== yl) parts.push(`M${x} ${f(yh)}V${f(yl)}`)
       const lastV = s.v[sb - 1]!
       const ym = y(lastV === lastV ? lastV : r.max)
-      if (lastY !== null) parts.push(`M${f((k - k0) * cw)} ${f(lastY)}L${x} ${f(ym)}`)
+      if (lastY !== null) parts.push(`M${lastX} ${f(lastY)}L${x} ${f(ym)}`)
       else parts.push(`M${f((k - k0) * cw)} ${f(ym)}H${x}`)
       lastY = ym
+      lastX = x
     } else lastY = null
   }
   flushX(end)
