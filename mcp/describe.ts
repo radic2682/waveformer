@@ -2,7 +2,7 @@
  * Model-friendly text view of a diagram, and a diff between two versions of it.
  * The wave strings are exactly what set_wave accepts, so a model can read a row and write it back.
  */
-import { type ClockSpec, type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, breaksWindow, clockOf, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
+import { type AnalogSpec, type ClockSpec, type Domain, type RowKind, type SignalRow, type WaveDoc, baseDomain, breaksWindow, clockOf, duration, hasClock, rowValues, slotCount, transitions } from '../src/core/model'
 import { gapsOf } from '../src/core/gaps'
 import { defaultStyleFor, rowStyleOf } from '../src/core/rowstyle'
 import { markerDelta, markerLabel } from '../src/core/markers'
@@ -22,6 +22,11 @@ export interface RowView {
   /** bus/text rows: the segment style, only the parts that differ from the default for the kind. */
   style: Record<string, string | number | boolean> | null
   radix: string | null
+  /** bus rows drawn as a chart: mode, scale, height multiple, signed. null for normal cells. */
+  chart: AnalogSpec | null
+  /** name of the value name map the row uses */
+  value_map: string | null
+  color_by_value: boolean
   color: string | null
   /** Group path like "Bus/Inner" (outermost first), or null. */
   group: string | null
@@ -53,6 +58,8 @@ export interface DocView {
   markers: { label: string; id: string; time_ns: number }[]
   /** Markup items (shapes, text, pen) drawn over the waveform, anchored to row and cycle. */
   markup: MarkupInfo[]
+  /** Value name maps (bus value to name). */
+  value_maps: { id: string; name: string; entries: { value: string; name: string }[]; rows: string[] }[]
 }
 
 /** Cycles from..to (to exclusive) of the base domain; omitted ends mean the start or the end. */
@@ -89,7 +96,7 @@ export function rowView(doc: WaveDoc, domain: Domain, row: SignalRow, win?: Cycl
   }
   const chain = groupChain(domain, row.group ?? null)
   const names = chain.map((id) => groupsOf(domain).find((g) => g.id === id)?.name ?? id)
-  return { name: row.name, kind: row.kind, ...(row.kind === 'clock' ? { clock: clockOf(row) } : {}), width: row.width, style, radix: row.radix ?? null, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values, ...(win && offset > 0 ? { from_cycle: offset / (unit === 'half' ? 1 : 2) } : {}) }
+  return { name: row.name, kind: row.kind, ...(row.kind === 'clock' ? { clock: clockOf(row) } : {}), width: row.width, style, radix: row.radix ?? null, chart: row.kind === 'bus' && row.analog ? row.analog : null, value_map: row.valueMap ? (doc.valueMaps?.find((m) => m.id === row.valueMap)?.name ?? null) : null, color_by_value: row.colorByValue === true, color: row.color, group: names.length ? names.join('/') : null, unit, wave, values, ...(win && offset > 0 ? { from_cycle: offset / (unit === 'half' ? 1 : 2) } : {}) }
 }
 
 export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
@@ -123,6 +130,7 @@ export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
     })),
     markers: doc.markers.map((m) => ({ label: markerLabel(doc, m.id), id: m.id, time_ns: m.t })),
     markup: (doc.markup ?? []).map((m, i) => markupInfo(doc, m, i + 1)),
+    value_maps: (doc.valueMaps ?? []).map((m) => ({ id: m.id, name: m.name, entries: m.entries, rows: doc.domains.flatMap((d) => d.rows.filter((r) => r.valueMap === m.id).map((r) => r.name)) })),
   }
 }
 
@@ -134,6 +142,9 @@ function clockDetail(c: ClockSpec): string {
 function rowDetail(r: RowView): string {
   const bits: string[] = [r.kind === 'bus' ? `bus[${r.width - 1}:0]${r.radix ? ' ' + r.radix : ''}` : r.kind === 'text' ? 'text' : r.kind === 'clock' && r.clock ? clockDetail(r.clock) : 'bit']
   if (r.style) bits.push(`style ${Object.entries(r.style).map(([k, v]) => `${k}=${v}`).join(',')}`)
+  if (r.chart) bits.push(`chart ${r.chart.mode} x${r.chart.height} scale ${r.chart.scale}${r.chart.signed ? ' signed' : ''}`)
+  if (r.value_map) bits.push(`names "${r.value_map}"`)
+  if (r.color_by_value) bits.push('colored by value')
   if (r.color) bits.push(`color ${r.color}`)
   if (r.group) bits.push(`in group ${r.group}`)
   return bits.join(' ')
@@ -212,6 +223,10 @@ export function describeDoc(doc: WaveDoc, path?: string, win?: CycleWindow): str
     mk.slice(0, 40).forEach((m, i) => out.push(markupLine(doc, m, i + 1)))
     if (mk.length > 40) out.push(`  ... and ${mk.length - 40} more`)
   } else out.push('markup: none')
+  if (v.value_maps.length) {
+    out.push('value maps (bus value to name):')
+    for (const m of v.value_maps) out.push(`  "${m.name}" [id ${m.id}]: ${m.entries.map((e) => `${e.value}=${e.name}`).join(', ')}${m.rows.length ? `; rows: ${m.rows.join(', ')}` : ''}`)
+  }
   return out.join('\n')
 }
 
@@ -253,6 +268,7 @@ function keyed(doc: WaveDoc): Keyed {
     const dv = v.dimensions[i]!
     dims.set(a.id, `${dv.from} <-> ${dv.to} "${dv.text}" ${dv.side} [id ${dv.id}]`)
   })
+  for (const m of v.value_maps) header.set(`valuemap:${m.id}`, `value map "${m.name}": ${m.entries.map((e) => `${e.value}=${e.name}`).join(', ') || 'empty'}${m.rows.length ? ` (used by ${m.rows.join(', ')})` : ''}`)
   doc.domains.forEach((d, di) => {
     for (const g of v.domains[di]!.groups) header.set(`group:${d.id}:${g.name}`, `group "${g.name}" in ${d.name}: ${g.rows} row(s)${g.collapsed ? ', collapsed' : ''}`)
     for (const g of v.domains[di]!.gaps) header.set(`gap:${g.id}`, `gap at cycle ${g.cycle} in ${d.name}${g.row ? ` on ${g.row}` : ' (whole domain)'}`)

@@ -24,7 +24,7 @@ const OVERVIEW = `# Waveformer overview
 - A diagram has one or more **domains** (clock domains, each with a period in ns) holding **rows**: 1-bit signals, multi-bit buses, derived clock rows (add_clock_row: div, phase, gates). A reviewer may leave markup over the waveform (list_markup): shapes, arrows, text boxes, range brackets, pen. A clocked domain also has an automatic clock row addressed as \`clock:<domain>\`.
 - Length is \`cycles\` of the first (base) domain. Cycle numbers are 0-based; cycle 2 starts at clock edge 2; half cycles are 2.5.
 - Rows are named by their name ("req"). If two domains reuse a name, write "domain/name".
-- Extras: **arrows** (causality between two edges), **dimensions** (measured time between two edges), **groups** (collapsible row headers), **markers** (A..H on the ruler), per-row colors, bus radix.
+- Extras: **arrows** (causality between two edges), **dimensions** (measured time between two edges), **groups** (collapsible row headers), **markers** (A..H on the ruler), per-row colors, bus radix, bus charts (set_row_chart: step or interpolated line of the numeric value), value name maps (bus value to name, add_value_map), color by value.
 - Every change is visible and undoable: one undo step per tool call, labelled "AI: <tool>". The person can press Ctrl+Z.
 - **View mode** (set_view_mode, the eye button in the toolbar) makes a tab read-only: write tools refuse it with a message, reading and rendering still work. get_state shows view_mode per document. Turn it off before editing a tab the person locked, and only when they asked for the change.
 - Files are touched only by open_file, save, save_as, export_image and the VCD tools; always through the app. Paths you name are allowed one at a time.`
@@ -69,7 +69,7 @@ const TOOLS = `# Tool map
 
 State: get_state, list_tabs, list_themes, switch_tab, close_tab, close_all_tabs, new_doc, open_file, open_example, save, save_as, undo, redo.
 Read: describe_diagram, list_markup (get_markup, get_ink are aliases), export_wavedrom, render_png, render_svg.
-Edit rows: add_signal, add_bus, add_text, add_clock, add_clock_row (divided or gated clock), set_clock_row, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind (bit, bus, text), set_row_style, set_bus_radix, set_bus_width. Time breaks: add_gap, remove_gap.
+Edit rows: add_signal, add_bus, add_text, add_clock, add_clock_row (divided or gated clock), set_clock_row, remove_row, rename_row, move_row, duplicate_row, set_row_color, set_row_kind (bit, bus, text), set_row_style, set_bus_radix, set_bus_width, set_row_chart (bus as a step or interpolated chart), set_row_color_by_value, add_value_map / set_value_map / remove_value_map / assign_value_map (bus value names). Time breaks: add_gap, remove_gap.
 Edit waves: set_wave, fill_range, invert_range, clear_range, copy_range, paste_range, insert_cycles, delete_cycles, set_cycles.
 Annotations: add_arrow, update_arrow, remove_arrow, add_dimension, update_dimension, remove_dimension, add_marker, move_marker, remove_marker, clear_markers.
 Markup: list_markup, add_markup, update_markup, remove_markup, clear_markup (confirm true; clear_ink is the old name). Images (render_png, render_svg, export_image) include markup by default; pass markup false for a clean picture. See the "markup" guide page.
