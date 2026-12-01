@@ -15,8 +15,13 @@
 
 .wave-scroll.tool-select .wave-svg { cursor: cell; }
 .wave-scroll.on-ruler .wave-svg { cursor: pointer; }
-.wave-scroll.on-marker .wave-svg { cursor: ew-resize; }
-.wave-scroll.dragging-marker .wave-svg { cursor: ew-resize; }
+/* markers and regions: handles of the ruler and the wave area */
+.wave-scroll.rh-resize .wave-svg { cursor: ew-resize; }
+.wave-scroll.rh-grab .wave-svg { cursor: grab; }
+.wave-scroll.dragging-resize .wave-svg { cursor: ew-resize !important; }
+.wave-scroll.dragging-grab .wave-svg { cursor: grabbing !important; }
+/* zoom-box mode: the whole wave area is a drag target */
+.wave-scroll.zoom-box-on .wave-svg { cursor: crosshair !important; }
 
 .pop-title-gap { margin-top: 10px; }
 .pop.pop-wide { width: 252px; }

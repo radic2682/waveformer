@@ -3,6 +3,7 @@ import type { Grain } from '../../core/model'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
+import type { StatusChipId } from './statusItems'
 
 export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | 'overview' | null
 
@@ -76,6 +77,9 @@ export function StatusBar({
   onUpdate,
   viewMode = false,
   extra,
+  chips = ['step', 'cycles', 'domains', 'arrows'],
+  span,
+  shown = 0,
 }: {
   tool: Tool
   onToggleTool: () => void
@@ -97,6 +101,10 @@ export function StatusBar({
   viewMode?: boolean
   /** more chips for the right side (the status of a dump) */
   extra?: React.ReactNode
+  /** which counters to show (a dump shows its time range and signal count, a diagram its step, cycles and arrows) */
+  chips?: StatusChipId[]
+  span?: string
+  shown?: number
 }) {
   const t = useT()
   return (
@@ -134,16 +142,24 @@ export function StatusBar({
           </span>
         )}
         {markers && <span className="status-chip static" title={t('status.markersTip')}>{markers}</span>}
-        <button type="button" className="status-chip" title={t('status.stepTip')} onClick={onToggleGrain}>
-          {t('status.step', { grain: grain === 'full' ? '1T' : '½T' })}
-        </button>
-        <button type="button" className="status-chip" title={t('status.cyclesTip')} onClick={onCycles}>
-          {t('status.cycles', { n: cycles })}
-        </button>
-        {domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
-        <button type="button" className="status-chip" title={t('status.toLinkTip')} onClick={onArrows}>
-          {t('status.arrows', { n: arrows })}
-        </button>
+        {chips.includes('span') && <span className="status-chip static">{t('status.span', { span: span ?? '' })}</span>}
+        {chips.includes('shown') && <span className="status-chip static">{t('status.shown', { n: shown })}</span>}
+        {chips.includes('step') && (
+          <button type="button" className="status-chip" title={t('status.stepTip')} onClick={onToggleGrain}>
+            {t('status.step', { grain: grain === 'full' ? '1T' : '½T' })}
+          </button>
+        )}
+        {chips.includes('cycles') && (
+          <button type="button" className="status-chip" title={t('status.cyclesTip')} onClick={onCycles}>
+            {t('status.cycles', { n: cycles })}
+          </button>
+        )}
+        {chips.includes('domains') && domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
+        {chips.includes('arrows') && (
+          <button type="button" className="status-chip" title={t('status.toLinkTip')} onClick={onArrows}>
+            {t('status.arrows', { n: arrows })}
+          </button>
+        )}
       </span>
     </footer>
   )

@@ -169,6 +169,8 @@ export interface Dimension {
 export interface Marker {
   id: string
   t: number
+  /** a name shown instead of the letter A, B, C … */
+  label?: string
 }
 
 /**
@@ -970,7 +972,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     for (const mRaw of o.markers) {
       const m = mRaw as Record<string, unknown> | null
       if (!m || typeof m.t !== 'number' || !Number.isFinite(m.t) || m.t < 0) continue
-      markers.push({ id: typeof m.id === 'string' ? m.id : newId('m'), t: m.t })
+      markers.push({ id: typeof m.id === 'string' ? m.id : newId('m'), t: m.t, ...(typeof m.label === 'string' && m.label.trim() ? { label: m.label.trim().slice(0, 24) } : {}) })
     }
   }
   const cycles = typeof o.cycles === 'number' ? o.cycles : 24

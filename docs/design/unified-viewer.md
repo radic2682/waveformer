@@ -112,3 +112,16 @@ get it copied into the rows that had none.
 - Region/marker dragging: `RegionsBody` and `MarkersBody` (WaveLayers.tsx) draw them; handles go on the ruler band.
 - Zoom-box mode: `onPointerUp` of `WaveEditor` already has the Alt+drag box (`altDown`).
 - Overview: `Overview.tsx` reads rows through feeds; an aggregate strip replaces the per-row lanes there.
+
+## Phase 2b (built)
+
+- Regions and markers are edited in place on both tab kinds, in view mode too (`src/core/rangeedit.ts` is the pure part:
+  snapping, drag maths, hit test, zoom-box range; `WaveEditor` owns the gestures). Ruler: drag empty space makes a region,
+  click makes a marker, drag a marker or region body moves it, drag a region edge resizes it. Wave area: marker lines and the
+  edges of the selected region are grabbable. Alt turns snapping off; snapping goes to the half-cycle grid (when its lines are
+  at least 3 px apart) and to other markers and region edges. Double-click or F2 names a marker or region inline, Del deletes,
+  K adds a marker at the pointer (M stays markup). Selection is shared with the region pane both ways.
+- Zoom-box mode (toolbar toggle, R, Esc ends): a drag across the waves zooms to that range, animated, recorded in the zoom history.
+- A dump's status bar shows its range and shown-signal count instead of step, cycles and arrows (`shell/statusItems.ts`).
+- Collapsed groups on a dump read their ticks through the row feed.
+- `node scripts/dev/drive-ranges.mjs` drives all of it.

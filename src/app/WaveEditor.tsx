@@ -76,7 +76,9 @@ import { deleteCycle, insertCycle } from '../core/cycles'
 import { addGap, nearestGapBoundary } from '../core/gaps'
 import { gapMenuItems } from './edit/gapMenu'
 import { RowStylePanel } from './edit/RowStylePanel'
-import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, moveMarker } from '../core/markers'
+import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, renameMarker } from '../core/markers'
+import { MAX_REGIONS, addRegion, deleteRegion, updateRegion } from '../core/regions'
+import { type RangeHit, type RegionDragMode, type SnapOpts, dragMarker, dragRegion, hitRange, snapTargetsOf, snapTimeTo, zoomBoxRange } from '../core/rangeedit'
 import { normalizeForRow, setBusRadix } from '../core/busvalue'
 import { MarkupLayer, useMarkupTools } from './MarkupLayer'
 import { MarkupBar } from './MarkupBar'
@@ -177,9 +179,22 @@ interface Props {
   viewEnd?: () => void
   /** Dump tab: the "+ signal" chip opens the signal list here. */
   onPickSignals?: (anchor: { x: number; y: number }) => void
-  /** the region highlighted in the regions pane */
+  /** the region highlighted in the regions pane (controlled by the app so the pane and the waves agree) */
   selectedRegion?: string | null
+  onSelectRegion?: (id: string | null) => void
+  /** the selected marker, likewise */
+  selectedMarker?: string | null
+  onSelectMarker?: (id: string | null) => void
+  /** zoom-box mode: dragging across the waves zooms to that range. Esc or the toolbar toggle ends it. */
+  zoomBox?: boolean
+  onZoomBoxChange?: (on: boolean) => void
 }
+
+/** A marker or region being pressed, moved, resized, or a region being drawn on the ruler. */
+type RangeGesture =
+  | { kind: 'marker'; id: string; domainId: string; began: boolean }
+  | { kind: 'region'; id: string; mode: RegionDragMode; start: { t0: number; t1: number }; grabT: number; domainId: string; x0: number; began: boolean }
+  | { kind: 'new'; domainId: string; t0: number; x0: number; regionId: string; markerId: string; created: boolean; began: boolean }
 
 /** The fields of a pointer-down event that the drawing code reads. */
 interface DownSnap {
@@ -236,7 +251,7 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion, onSelectRegion, selectedMarker, onSelectMarker, zoomBox = false, onZoomBoxChange }: Props) {
   const tr = useT()
   const src = source ?? DOC_SOURCE
   const srcVersion = useSyncExternalStore(src.subscribe, src.getVersion)
@@ -314,7 +329,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const shownLayout = useMemo(() => (previewDoc ? layoutDoc(previewDoc, zoom, edgeStyle, rowH) : layout), [previewDoc, layout, zoom, edgeStyle, rowH])
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** Alt pressed on the waves: a click draws Z as before, a drag draws a zoom box. */
-  const altDown = useRef<{ snap: DownSnap; x: number; y: number; banding: boolean } | null>(null)
+  const altDown = useRef<{ snap: DownSnap; x: number; y: number; banding: boolean; zoom?: boolean } | null>(null)
   const find = useFind(doc)
   const pickedSet = useMemo(() => new Set(rowPick.ids), [rowPick])
   const hitSet = useMemo(() => new Set(find.matches), [find.matches])
@@ -322,10 +337,30 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [sel, setSel] = useState<Selection | null>(null)
   const selDrag = useRef<{ domainId: string; anchor: { row: number; slot: number } } | null>(null)
   const [clip, setClipState] = useState<Clip | null>(sharedClip)
-  const [selMarker, setSelMarker] = useState<string | null>(null)
-  const selRegion = selectedRegion ?? null
-  const markerDrag = useRef<{ id: string; domainId: string } | null>(null)
+  const [selMarkerLocal, setSelMarkerLocal] = useState<string | null>(null)
+  const [selRegionLocal, setSelRegionLocal] = useState<string | null>(null)
+  const selMarker = selectedMarker !== undefined ? selectedMarker : selMarkerLocal
+  const selRegion = selectedRegion !== undefined ? selectedRegion : selRegionLocal
+  const setSelMarker = (id: string | null) => {
+    setSelMarkerLocal(id)
+    onSelectMarker?.(id)
+  }
+  const setSelRegion = (id: string | null) => {
+    setSelRegionLocal(id)
+    onSelectRegion?.(id)
+  }
+  /** one of the two is selected, never both */
+  const pickRange = (kind: 'marker' | 'region' | null, id: string | null) => {
+    setSelMarker(kind === 'marker' ? id : null)
+    setSelRegion(kind === 'region' ? id : null)
+  }
+  /** a marker or region being pressed, moved, resized or created; the history step starts with the first change */
+  const rangeDrag = useRef<RangeGesture | null>(null)
   const [rulerHover, setRulerHover] = useState<{ x: number; marker: string | null } | null>(null)
+  /** what the pointer is over on a marker or region, for the cursor and the handles */
+  const [rangeHover, setRangeHover] = useState<RangeHit | null>(null)
+  const [rangeEdit, setRangeEdit] = useState<{ kind: 'marker' | 'region'; id: string; x: number; y: number } | null>(null)
+  const lastT = useRef<number | null>(null)
   /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. */
   const [linkMode, setLinkMode] = useState<'arrow' | 'dim'>('arrow')
   const [selDim, setSelDim] = useState<string | null>(null)
@@ -389,7 +424,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       const slots = Math.max(1, Math.ceil((doc.cycles * doc.domains[0]!.period) / (f.domain.period / 2) - 1e-9))
       return c.slot < slots ? c : { ...c, slot: slots - 1 }
     })
-    setSelMarker((m) => (m && doc.markers.some((x) => x.id === m) ? m : null))
+    if (selMarker && !doc.markers.some((x) => x.id === selMarker)) setSelMarker(null)
+    if (selRegion && !(doc.regions ?? []).some((x) => x.id === selRegion)) setSelRegion(null)
     setSelDim((m) => (m && dimsOf(doc).some((x) => x.id === m) ? m : null))
   }, [doc])
 
@@ -470,13 +506,27 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
 
   /* ── 파형 영역 포인터 ── */
   /* ── 선택·표지 보조 ── */
-  const markerAtX = (x: number) => doc.markers.find((m) => Math.abs(m.t * layout.pxPerNs - x) <= 6)
+  /** what the pointer is on among the markers and regions */
+  const rangeHitAt = (x: number, header: boolean) => hitRange({ markers: doc.markers, regions: doc.regions ?? [], pxPerNs: layout.pxPerNs, x, header, selectedRegion: selRegion })
 
-  /** 도메인의 반주기 격자에 맞춘 시각(ns) */
-  const snapTime = (domainId: string, x: number) => {
+  /** Snapping for a drag: a half-cycle grid (when its lines are far enough apart) and the markers and region edges; Alt turns it off. */
+  const snapOpts = (domainId: string, alt: boolean, skip?: { region?: string; marker?: string; markers?: boolean }): SnapOpts => {
     const band = bandOf(layout, domainId)
-    if (!band) return 0
-    return Math.round(x / band.slotW) * (band.domain.period / 2)
+    return { step: band ? band.domain.period / 2 : 1, pxPerNs: layout.pxPerNs, targets: snapTargetsOf(doc, skip), off: alt }
+  }
+  /** 도메인의 반주기 격자에 맞춘 시각(ns) */
+  const snapTime = (domainId: string, x: number, alt = false) => snapTimeTo(x / layout.pxPerNs, snapOpts(domainId, alt))
+  const rangeApply = (g: { began: boolean }, fn: (d: WaveDoc) => WaveDoc) => {
+    if (!g.began) {
+      g.began = true
+      vBegin()
+    }
+    vApply(fn)
+  }
+  /** the name box over the ruler, at content x */
+  const openRangeEdit = (kind: 'marker' | 'region', id: string, contentX: number) => {
+    const x = Math.max(NAME_W + 74, Math.min(NAME_W + nav.viewW - 74, NAME_W + contentX - nav.leftNow()))
+    setRangeEdit({ kind, id, x, y: 13 })
   }
 
   const gridCell = (domainId: string, x: number, y: number) => {
@@ -492,19 +542,27 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     onSelectArrow(null)
     changeSel(null)
     e.currentTarget.setPointerCapture(e.pointerId)
-    const hit = markerAtX(x)
-    vBegin()
+    const hit = rangeHitAt(x, true)
     if (hit) {
-      setSelMarker(hit.id)
-      markerDrag.current = { id: hit.id, domainId }
+      startRange(hit, domainId, x)
       return
     }
-    // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
-    const id = newId('m')
-    const t = snapTime(domainId, x)
-    vApply((d) => addMarker(d, t, id))
-    setSelMarker(id)
-    markerDrag.current = { id, domainId }
+    // empty ruler: a click makes a marker, a drag makes a region (ids are made out here: StrictMode calls updaters twice)
+    pickRange(null, null)
+    rangeDrag.current = { kind: 'new', domainId, t0: snapTime(domainId, x, e.altKey), x0: x, regionId: newId('g'), markerId: newId('m'), created: false, began: false }
+    setRangeHover(null)
+  }
+
+  function startRange(hit: RangeHit, domainId: string, x: number) {
+    pickRange(hit.kind, hit.id)
+    setRangeHover(hit)
+    if (hit.kind === 'marker') {
+      rangeDrag.current = { kind: 'marker', id: hit.id, domainId, began: false }
+      return
+    }
+    const r = (doc.regions ?? []).find((q) => q.id === hit.id)
+    if (!r) return
+    rangeDrag.current = { kind: 'region', id: r.id, mode: hit.zone, start: { t0: r.t0, t1: r.t1 }, grabT: x / layout.pxPerNs, domainId, x0: x, began: false }
   }
 
   /** 버스 행에서 x 위치의 구간과, 구간 안의 어느 부분(몸통, 왼쪽 끝, 오른쪽 끝)을 눌렀는지 */
@@ -590,6 +648,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (e.button !== 0) return
     if (tool === 'markup') return
+    // zoom-box mode: any drag across the waves is a zoom box (a click does nothing)
+    if (zoomBox) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const p = local(e)
+      altDown.current = { snap: snapOf(e), x: p.x, y: p.y, banding: false, zoom: true }
+      return
+    }
     // Alt+끌기는 확대 상자. 끌지 않고 놓으면 예전처럼 Alt+클릭(Z 칠하기)이다.
     // 구간 위에서 누르면 구간을 끄는 동작이고, 그 안의 Alt 는 놓을 때 끼워 넣기로만 쓴다.
     if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e)) {
@@ -637,8 +702,19 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       }
       return
     }
+    if (tool !== 'painter') {
+      // a marker line, or an edge of the selected region, in the wave area
+      const rh = rangeHitAt(p.x, false)
+      if (rh) {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        onSelectArrow(null)
+        changeSel(null)
+        startRange(rh, head?.domain.id ?? layout.bands[0]?.domain.id ?? '', p.x)
+        return
+      }
+    }
     onSelectArrow(null)
-    setSelMarker(null)
+    pickRange(null, null)
     const it = itemAtY(layout, p.y)
     if (!it || it.kind !== 'row') return
     const cell = cellAt(it.id, it.domain.id, p.x)
@@ -692,7 +768,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function updateReadout(e: ReactPointerEvent<SVGSVGElement>, p: { x: number; y: number }) {
-    const busy = altDown.current || connect || markerDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
+    const busy = altDown.current || connect || rangeDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
     const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y, feeds)
     readoutRef.current?.show(
       e.clientX,
@@ -707,7 +783,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const ad = altDown.current
     if (ad) {
       if (!ad.banding && Math.hypot(p.x - ad.x, p.y - ad.y) > 4) ad.banding = true
-      if (ad.banding) setBand({ x0: ad.x, y0: ad.y, x1: p.x, y1: p.y })
+      if (ad.banding) setBand(ad.zoom ? { x0: ad.x, y0: 0, x1: p.x, y1: layout.height } : { x0: ad.x, y0: ad.y, x1: p.x, y1: p.y })
       return
     }
     if (connect) {
@@ -716,10 +792,36 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       setConnect({ ...connect, x: p.x, y: p.y })
       return
     }
-    if (markerDrag.current) {
-      const md = markerDrag.current
-      const t = snapTime(md.domainId, p.x)
-      vApply((d) => moveMarker(d, md.id, t))
+    lastT.current = p.x / layout.pxPerNs
+    const rd = rangeDrag.current
+    if (rd) {
+      const alt = e.altKey
+      const t = p.x / layout.pxPerNs
+      if (rd.kind === 'marker') {
+        const o = snapOpts(rd.domainId, alt, { marker: rd.id, markers: false })
+        rangeApply(rd, (d) => dragMarker(d, rd.id, t, o))
+      } else if (rd.kind === 'region') {
+        if (!rd.began && Math.abs(p.x - rd.x0) < 3) return
+        const o = snapOpts(rd.domainId, alt, { region: rd.id })
+        rangeApply(rd, (d) => dragRegion(d, rd.id, rd.start, rd.mode, rd.grabT, t, o))
+      } else {
+        if (!rd.created && Math.abs(p.x - rd.x0) < 4) return
+        const b = snapTimeTo(t, snapOpts(rd.domainId, alt))
+        if (!rd.created && Math.abs(b - rd.t0) < 1e-6) return
+        const lo = Math.min(rd.t0, b)
+        const hi = Math.max(rd.t0, b)
+        if (!rd.created) {
+          rd.created = true
+          pickRange('region', rd.regionId)
+          rangeApply(rd, (d) => addRegion(d, lo, hi, rd.regionId))
+        } else rangeApply(rd, (d) => updateRegion(d, rd.regionId, { t0: lo, t1: hi }))
+      }
+      return
+    }
+    if (zoomBox) {
+      if (hoverCell) setHoverCell(null)
+      if (rangeHover) setRangeHover(null)
+      if (rulerHover) setRulerHover(null)
       return
     }
     if (segGesture.current) {
@@ -757,15 +859,22 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     const it = itemAtY(layout, p.y)
-    if (it && it.kind === 'header' && p.x >= -2 && p.x <= layout.width + 4) {
-      const m = markerAtX(p.x)
-      const x = snapTime(it.domain.id, p.x) * layout.pxPerNs
-      if (!rulerHover || rulerHover.x !== x || rulerHover.marker !== (m?.id ?? null)) setRulerHover({ x, marker: m?.id ?? null })
+    const onRuler = !!it && it.kind === 'header' && p.x >= -2 && p.x <= layout.width + 4
+    const rh = tool === 'markup' || tool === 'painter' || (tool === 'link' && !onRuler) ? null : rangeHitAt(p.x, onRuler)
+    if (rh?.kind !== rangeHover?.kind || rh?.id !== rangeHover?.id || rh?.zone !== rangeHover?.zone) setRangeHover(rh)
+    if (onRuler && it) {
+      const x = snapTime(it.domain.id, p.x, e.altKey) * layout.pxPerNs
+      if (!rulerHover || rulerHover.x !== x || rulerHover.marker !== (rh?.id ?? null)) setRulerHover({ x, marker: rh?.id ?? null })
       if (hoverCell) setHoverCell(null)
       setHoverAnchor(null)
       return
     }
     if (rulerHover) setRulerHover(null)
+    if (rh) {
+      if (hoverCell) setHoverCell(null)
+      if (hoverBus) setHoverBus(null)
+      return
+    }
     if (tool === 'link') {
       setHoverAnchor(nearestAnchor(anchors, p.x, p.y, SNAP))
       setHoverRow(it && it.kind !== 'header' ? it.id : null)
@@ -791,13 +900,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       altDown.current = null
       setBand(null)
       if (!ad.banding) {
-        downAt(ad.snap)
+        if (!ad.zoom) downAt(ad.snap)
         return
       }
-      const p = local(e)
-      const lo = Math.min(ad.x, p.x)
-      const hi = Math.max(ad.x, p.x)
-      if (hi - lo >= 8) nav.api.zoomToCycles(lo / zoom, hi / zoom)
+      const r = zoomBoxRange(ad.x, local(e).x, zoom)
+      if (r) nav.api.zoomToCycles(r[0], r[1])
       return
     }
     if (connect) {
@@ -821,9 +928,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       }
       return
     }
-    if (markerDrag.current) {
-      markerDrag.current = null
-      vEnd()
+    if (rangeDrag.current) {
+      const rd = rangeDrag.current
+      rangeDrag.current = null
+      if (rd.kind === 'new' && !rd.created) {
+        // a click on the empty ruler: a marker
+        const id = rd.markerId
+        const at = rd.t0
+        rangeApply(rd, (d) => addMarker(d, at, id))
+        pickRange('marker', id)
+      }
+      if (rd.began) vEnd()
       return
     }
     if (segGesture.current) {
@@ -865,10 +980,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     setHoverCell(null)
     setHoverRow(null)
     setRulerHover(null)
+    setRangeHover(null)
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool === 'markup' || tool === 'painter') return
+    if (tool === 'markup' || tool === 'painter' || zoomBox) return
+    {
+      // a double-click on a marker or region names it
+      const q = local(e)
+      const hot = rangeHitAt(q.x, itemAtY(layout, q.y)?.kind === 'header')
+      if (hot) {
+        const reg = hot.kind === 'region' ? (doc.regions ?? []).find((r) => r.id === hot.id) : undefined
+        const cx = hot.kind === 'marker' ? (doc.markers.find((m) => m.id === hot.id)?.t ?? 0) * layout.pxPerNs : reg ? Math.max(reg.t0 * layout.pxPerNs, nav.leftNow()) / 2 + Math.min(reg.t1 * layout.pxPerNs, nav.leftNow() + nav.viewW) / 2 : q.x
+        pickRange(hot.kind, hot.id)
+        openRangeEdit(hot.kind, hot.id, cx)
+        return
+      }
+    }
     const grp = groupAtY(layout, local(e).y)
     if (grp) {
       vApply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
@@ -930,24 +1058,49 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const gapItems = gapMenuItems({ doc, domainId, rowId: it.kind === 'row' ? it.id : null, b: nearestGapBoundary(p.x / band.slotW, band.slots, grain), apply })
     const cyc = cycleCtx(domainId, cycle, cycles)
     if (it.kind === 'header') {
-      const hit = markerAtX(p.x)
+      const hot = rangeHitAt(p.x, true)
+      const hit = hot?.kind === 'marker' ? hot : null
+      const hr = hot?.kind === 'region' ? (doc.regions ?? []).find((r) => r.id === hot.id) : undefined
       const t = snapTime(domainId, p.x)
-      if (hit) setSelMarker(hit.id)
+      if (hot) pickRange(hot.kind, hot.id)
+      const per = band.domain.period
+      const span = Math.max(per, (nav.viewW / layout.pxPerNs) * 0.1)
+      const newRegion = newId('g')
       showMenu(
         e.clientX,
         e.clientY,
-        'ctx.t.ruler',
+        hr ? 'ctx.t.region' : hit ? 'ctx.t.marker' : 'ctx.t.ruler',
         rulerMenuItems({
           onMarker: !!hit,
+          onRegion: hr ? { color: hr.color } : null,
           markerCount: doc.markers.length,
           canAddMarker: doc.markers.length < MAX_MARKERS,
+          canAddRegion: (doc.regions?.length ?? 0) < MAX_REGIONS,
           cycles: cyc,
           zoom: zoomCtx,
-          extra: gapItems,
+          extra: hr ? [] : gapItems,
           act: {
             addMarker: () => vApply((d) => addMarker(d, t, newId('m'))),
             deleteMarker: () => hit && vApply((d) => deleteMarker(d, hit.id)),
             clearMarkers: () => vApply(clearMarkers),
+            renameMarker: () => hit && openRangeEdit('marker', hit.id, (doc.markers.find((m) => m.id === hit.id)?.t ?? 0) * layout.pxPerNs),
+            addRegion: () => {
+              vApply((d) => addRegion(d, t, snapTimeTo(t + span, snapOpts(domainId, false)), newRegion))
+              setSelRegion(newRegion)
+              setSelMarker(null)
+            },
+            renameRegion: () => hr && openRangeEdit('region', hr.id, ((hr.t0 + hr.t1) / 2) * layout.pxPerNs),
+            setRegionColor: (c) => hr && vApply((d) => updateRegion(d, hr.id, { color: c })),
+            goRegion: () => {
+              if (!hr) return
+              const pad = (hr.t1 - hr.t0) * 0.08
+              nav.api.zoomToCycles(Math.max(0, hr.t0 - pad) / per, (hr.t1 + pad) / per)
+            },
+            deleteRegion: () => {
+              if (!hr) return
+              vApply((d) => deleteRegion(d, hr.id))
+              setSelRegion(null)
+            },
           },
         }),
       )
@@ -1761,6 +1914,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         return true
       }
     }
+    const region = selRegion ? (doc.regions ?? []).find((r) => r.id === selRegion) : undefined
+    if (region) {
+      const head = layout.items.find((i) => i.kind === 'header')
+      if (head) {
+        const mid = Math.max(region.t0 * layout.pxPerNs, nav.leftNow()) / 2 + Math.min(region.t1 * layout.pxPerNs, nav.leftNow() + nav.viewW) / 2
+        onContextMenu(fake(mid, head.y + head.h / 2))
+        return true
+      }
+    }
     const marker = selMarker ? doc.markers.find((m) => m.id === selMarker) : undefined
     if (marker) {
       const head = layout.items.find((i) => i.kind === 'header')
@@ -1809,6 +1971,37 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
     if (tool === 'markup') return
     const k = e.key.toLowerCase()
+    // markers and regions are view actions: they work in view mode too
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !zoomBox) {
+      const picked = selMarker ?? selRegion
+      if (picked && (k === 'delete' || k === 'backspace')) {
+        const mk = selMarker
+        const rg = selRegion
+        vApply((d) => (mk ? deleteMarker(d, mk) : rg ? deleteRegion(d, rg) : d))
+        pickRange(null, null)
+        e.preventDefault()
+        return
+      }
+      if (picked && k === 'f2') {
+        if (selMarker) openRangeEdit('marker', selMarker, (doc.markers.find((m) => m.id === selMarker)?.t ?? 0) * layout.pxPerNs)
+        else {
+          const r = (doc.regions ?? []).find((q) => q.id === selRegion)
+          if (r) openRangeEdit('region', r.id, ((r.t0 + r.t1) / 2) * layout.pxPerNs)
+        }
+        e.preventDefault()
+        return
+      }
+      if (k === 'k' && !e.shiftKey) {
+        const base = doc.domains[0]
+        const t = lastT.current ?? (nav.leftNow() + nav.viewW / 2) / layout.pxPerNs
+        const id = newId('m')
+        const at = snapTimeTo(t, snapOpts(base?.id ?? '', false))
+        vApply((d) => addMarker(d, at, id))
+        pickRange('marker', id)
+        e.preventDefault()
+        return
+      }
+    }
     if (viewMode && !viewModeKeyOk(e, k)) return
     const hasCells = sel !== null || segSel !== null
     const arrow = k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown'
@@ -1861,15 +2054,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       e.preventDefault()
       return
     }
-    if (selMarker && (k === 'delete' || k === 'backspace')) {
-      const id = selMarker
-      vApply((d) => deleteMarker(d, id))
-      e.preventDefault()
-      return
-    }
     if (k === 'escape') {
       changeSel(null)
-      setSelMarker(null)
+      pickRange(null, null)
       setSelDim(null)
       setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
       setBusEdit(null)
@@ -2094,7 +2281,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${isDump ? ' dump-doc' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${isDump ? ' dump-doc' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover && !rulerHover.marker ? ' on-ruler' : ''}${rangeHover ? (rangeHover.kind === 'marker' || rangeHover.zone !== 'move' ? ' rh-resize' : ' rh-grab') : ''}${rangeDrag.current ? (rangeDrag.current.kind === 'region' && rangeDrag.current.mode === 'move' ? ' dragging-grab' : ' dragging-resize') : ''}${zoomBox ? ' zoom-box-on' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >
@@ -2381,7 +2568,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
           <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
-          <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} win={win} />
+          <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="body" />
           <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} />
           <GapsBody layout={shownLayout} pal={SCREEN_PAL} win={win} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
@@ -2398,11 +2585,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           ))}
           {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x - 2.5} y={pasteRect.y - 0.5} width={pasteRect.w + 5} height={pasteRect.h + 1} rx={4} />}
           {cursorLine && tool !== 'markup' && <line className="cell-cursor" x1={cursorLine.x} x2={cursorLine.x} y1={cursorLine.y + 2} y2={cursorLine.y + cursorLine.h - 2} />}
-          <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} />
+          <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} feeds={feeds} />
           <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
-          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} win={win} />
+          <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="head" />
+          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} hoverId={rangeHover?.kind === 'marker' ? rangeHover.id : null} win={win} />
           <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={vApply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
 
           {tool === 'link' &&
@@ -2463,6 +2651,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             onDone={(text) => {
               if (text !== null) apply((d) => setDimText(d, dimEdit.dimId, text))
               setDimEdit(null)
+            }}
+          />
+        )}
+
+        {rangeEdit && (
+          <LabelEditor
+            x={rangeEdit.x}
+            y={rangeEdit.y}
+            wide
+            initial={(rangeEdit.kind === 'marker' ? doc.markers.find((m) => m.id === rangeEdit.id)?.label : (doc.regions ?? []).find((r) => r.id === rangeEdit.id)?.label) ?? ''}
+            placeholder={tr(rangeEdit.kind === 'marker' ? 'marker.namePlaceholder' : 'vcd.region.namePlaceholder')}
+            onDone={(text) => {
+              const ed = rangeEdit
+              if (text !== null) vApply((d) => (ed.kind === 'marker' ? renameMarker(d, ed.id, text) : updateRegion(d, ed.id, { label: text.trim() })))
+              setRangeEdit(null)
             }}
           />
         )}

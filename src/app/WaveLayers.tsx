@@ -8,6 +8,7 @@ import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { rowStyleOf } from '../core/rowstyle'
 import { markerGapText, markerLabel } from '../core/markers'
+import type { RowFeeds } from '../core/feeds'
 import { REGION_COLORS, type Region } from '../core/model'
 import { dimText, dimsOf } from '../core/annotations'
 import { lowerBound, transitionList } from '../core/lod'
@@ -301,7 +302,7 @@ export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
 }
 
 /** 시간 표지: 세로선, 머리줄의 이름표, 이웃한 표지 사이의 간격 */
-export function MarkersBody({ doc, layout, pal, selectedId, win }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null; win?: { x0: number; x1: number } }) {
+export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win?: { x0: number; x1: number } }) {
   if (doc.markers.length === 0) return null
   const all = doc.markers.slice().sort((a, b) => a.t - b.t)
   // with a window (a long dump) the marks are drawn relative to its left edge, so far-out x stays a small number
@@ -314,12 +315,16 @@ export function MarkersBody({ doc, layout, pal, selectedId, win }: { doc: WaveDo
       {sorted.map((m) => {
         const x = xOf(m.t)
         const sel = m.id === selectedId
+        const hot = sel || m.id === hoverId
+        const text = markerLabel(doc, m.id)
+        // a name is wider than the letter: the tag grows with it
+        const w = Math.max(16, Math.round(text.length * 7 + 9))
         return (
           <g key={m.id}>
-            <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={sel ? 1.8 : 1.2} strokeDasharray={sel ? undefined : '5 3'} />
-            <rect x={x - 8} y={5} width={16} height={16} rx={4} fill={pal.marker} />
+            <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={hot ? 1.8 : 1.2} strokeDasharray={hot ? undefined : '5 3'} />
+            <rect x={x - w / 2} y={5} width={w} height={16} rx={4} fill={pal.marker} stroke={sel ? pal.markerInk : 'none'} strokeWidth={sel ? 1.2 : 0} />
             <text x={x} y={16.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
-              {markerLabel(doc, m.id)}
+              {text}
             </text>
           </g>
         )
@@ -398,7 +403,7 @@ export function ArrowsBody({
 }
 
 /** 그룹 머리줄 띠. 접힌 그룹은 안쪽 행의 전이를 눈금으로 모아 보이는 요약 레인이 된다. */
-export function GroupsBody({ layout, pal, win }: { layout: Layout; pal: Pal; win?: { x0: number; x1: number } }) {
+export function GroupsBody({ layout, pal, win, feeds }: { layout: Layout; pal: Pal; win?: { x0: number; x1: number }; feeds?: RowFeeds }) {
   if (layout.groups.length === 0) return null
   // with a window (the editor) only that stretch is drawn; the image export draws all of it
   const X0 = win ? win.x0 : 0
@@ -417,6 +422,21 @@ export function GroupsBody({ layout, pal, win }: { layout: Layout; pal: Pal; win
             const bLo = Math.max(0, Math.floor((win.x0 - off) / band.slotW) - 1)
             const bHi = Math.ceil((win.x1 - off) / band.slotW) + 1
             for (const row of g.domain.rows.slice(g.first, g.last + 1)) {
+              if (row.src && feeds) {
+                // a dump row: its change boundaries come from the feed (a row that is still loading adds none);
+                // the search jumps half a pixel at a time, so a dense stretch costs a few hundred steps
+                const feed = feeds(row, band.slots)
+                if (!feed) continue
+                const ser = feed.ser
+                const hop = Math.max(1, 0.5 / band.slotW)
+                for (let j = ser.tlower(bLo); j < ser.tcount; ) {
+                  const b = ser.tat(j)
+                  if (b > bHi) break
+                  set.add(Math.round((b * band.slotW + off) * 2) / 2)
+                  j = ser.tlower(b + hop)
+                }
+                continue
+              }
               const tl = transitionList(row.values, band.slots, row.breaks)
               for (let i = lowerBound(tl, bLo); i < tl.length && tl[i]! <= bHi; i += 1) set.add(Math.round((tl[i]! * band.slotW + off) * 2) / 2)
             }
@@ -538,7 +558,7 @@ export function DimensionsBody({
 }
 
 /** Regions: named, coloured time ranges. A soft band behind the rows and a solid strip in the ruler, with the name. */
-export function RegionsBody({ regions, layout, pal, selectedId, win }: { regions: readonly Region[]; layout: Layout; pal: Pal; selectedId?: string | null; win: { x0: number; x1: number } }) {
+export function RegionsBody({ regions, layout, pal, selectedId, hoverId, win, part = 'all' }: { part?: 'all' | 'body' | 'head'; regions: readonly Region[]; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win: { x0: number; x1: number } }) {
   if (regions.length === 0) return null
   const px = layout.pxPerNs
   const shown = regions.filter((r) => r.t1 * px >= win.x0 && r.t0 * px <= win.x1)
@@ -550,14 +570,28 @@ export function RegionsBody({ regions, layout, pal, selectedId, win }: { regions
         const b = Math.min(r.t1 * px, win.x1 + 4) - win.x0
         const color = `var(--vcd-hl-${REGION_COLORS.includes(r.color) ? r.color : 'yellow'})`
         const sel = r.id === selectedId
+        const hot = sel || r.id === hoverId
+        const x0 = Math.max(a, 0)
+        const room = Math.min(b, win.x1 - win.x0) - x0 - 10
+        const chars = Math.floor(room / 6.6)
+        const label = r.label.length <= chars ? r.label : chars >= 3 ? `${r.label.slice(0, chars - 1)}…` : ''
+        const head = layout.items.find((i) => i.kind === 'header')?.h ?? 26
+        const onL = r.t0 * px >= win.x0 - 4
+        const onR = r.t1 * px <= win.x1 + 4
         return (
           <g key={r.id}>
-            <rect x={a} y={0} width={Math.max(1, b - a)} height={layout.height} fill={color} fillOpacity={sel ? 0.2 : 0.12} />
-            <rect x={a} y={0} width={Math.max(1, b - a)} height={5} fill={color} />
-            {sel && <path d={`M${a} 0V${layout.height}M${b} 0V${layout.height}`} stroke={color} strokeWidth={1} fill="none" />}
-            {r.label && b - a > 28 && (
-              <text x={Math.max(a, 0) + 5} y={17} fontSize={FS.sm} fontWeight={FW.strong} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
-                {r.label}
+            {part !== 'head' && <rect x={a} y={0} width={Math.max(1, b - a)} height={layout.height} fill={color} fillOpacity={sel ? 0.2 : 0.12} />}
+            {part !== 'head' && sel && <path d={`M${a} 0V${layout.height}M${b} 0V${layout.height}`} stroke={color} strokeWidth={1.2} fill="none" />}
+            {part !== 'body' && <rect x={a} y={0} width={Math.max(1, b - a)} height={11} fill={color} fillOpacity={hot ? 0.95 : 0.8} />}
+            {part !== 'body' && hot && (
+              <g className="region-grips">
+                {onL && <rect x={a - 2.5} y={head / 2 - 7} width={5} height={14} rx={2.5} fill={color} stroke={pal.labelBg} strokeWidth={1.2} />}
+                {onR && <rect x={b - 2.5} y={head / 2 - 7} width={5} height={14} rx={2.5} fill={color} stroke={pal.labelBg} strokeWidth={1.2} />}
+              </g>
+            )}
+            {part !== 'body' && label && (
+              <text x={x0 + 6} y={8.4} fontSize={9.5} fontWeight={FW.strong} fill="#141414">
+                {label}
               </text>
             )}
           </g>

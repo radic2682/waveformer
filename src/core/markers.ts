@@ -31,6 +31,14 @@ export function moveMarker(doc: WaveDoc, id: string, t: number): WaveDoc {
   return { ...doc, markers: doc.markers.map((x) => (x.id === id ? { ...x, t: time } : x)) }
 }
 
+/** An empty name goes back to the letter. */
+export function renameMarker(doc: WaveDoc, id: string, label: string): WaveDoc {
+  const name = label.trim().slice(0, 24)
+  const m = doc.markers.find((x) => x.id === id)
+  if (!m || (m.label ?? '') === name) return doc
+  return { ...doc, markers: doc.markers.map((x) => { if (x.id !== id) return x; const { label: _drop, ...rest } = x; return name ? { ...rest, label: name } : rest }) }
+}
+
 export function deleteMarker(doc: WaveDoc, id: string): WaveDoc {
   const markers = doc.markers.filter((m) => m.id !== id)
   return markers.length === doc.markers.length ? doc : { ...doc, markers }
@@ -41,9 +49,14 @@ export function clearMarkers(doc: WaveDoc): WaveDoc {
 }
 
 /** 만든 순서대로 A, B, C … */
-export function markerLabel(doc: WaveDoc, id: string): string {
+export function markerLetter(doc: WaveDoc, id: string): string {
   const i = doc.markers.findIndex((m) => m.id === id)
   return i < 0 ? '' : String.fromCharCode(65 + (i % 26))
+}
+
+/** The marker's own name when it has one, else its letter. */
+export function markerLabel(doc: WaveDoc, id: string): string {
+  return doc.markers.find((m) => m.id === id)?.label || markerLetter(doc, id)
 }
 
 function trimNumber(n: number): string {

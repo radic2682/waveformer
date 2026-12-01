@@ -37,7 +37,7 @@ const COLOR_NAME: Record<HighlightKey, 'vcd.color.yellow' | 'vcd.color.green' | 
 }
 
 /** 강조 색 한 줄. 없음은 빗금 동그라미 */
-function colorRow(current: HighlightKey | null, pick: (k: HighlightKey | null) => void, withNone: boolean): MenuEntry {
+export function colorRow(current: HighlightKey | null, pick: (k: HighlightKey | null) => void, withNone: boolean): MenuEntry {
   const options: MenuChoice[] = [
     ...(withNone ? [{ key: 'none', label: t('vcd.noHighlight'), swatch: 'transparent', current: current === null, onSelect: () => pick(null) }] : []),
     ...HIGHLIGHT_KEYS.map((k) => ({ key: k, label: t(COLOR_NAME[k]), swatch: `var(--vcd-hl-${k})`, current: current === k, onSelect: () => pick(k) })),

@@ -23,6 +23,10 @@ export interface RegionPanelProps {
   regions: VcdRegion[]
   markers: VcdMarker[]
   selected: string | null
+  /** the marker highlighted in the waves, and the names (letter or own name) of the markers */
+  selectedMarker?: string | null
+  markerNames?: Record<string, string>
+  onSelectMarker?: (id: string | null) => void
   secondsPerTick: number
   onRegions: (r: VcdRegion[]) => void
   onMarkers: (m: VcdMarker[]) => void
@@ -132,9 +136,11 @@ export function RegionPanel(p: RegionPanelProps) {
         {p.markers.map((m, i) => (
           <div
             key={m.id}
-            className="vr-item"
+            className={`vr-item${p.selectedMarker === m.id ? ' sel' : ''}`}
+            onClick={() => p.onSelectMarker?.(m.id)}
             onContextMenu={(e) => {
               e.preventDefault()
+              p.onSelectMarker?.(m.id)
               setMenu({ target: 'ctx.t.marker',
                 x: e.clientX,
                 y: e.clientY,
@@ -142,17 +148,21 @@ export function RegionPanel(p: RegionPanelProps) {
               })
             }}
           >
-            <span className="vr-mk">M{i + 1}</span>
+            <span className="vr-mk" title={p.markerNames?.[m.id]}>{p.markerNames?.[m.id] ?? `M${i + 1}`}</span>
             <div className="vr-main">
               <div className="vr-time strong">{fmt(m.t)}</div>
-              {i > 0 ? <div className="vr-time">{t('vcd.marker.rel', { i, d: fmt(Math.abs(m.t - p.markers[i - 1]!.t)) })}</div> : null}
+              {i > 0 ? <div className="vr-time">{t('vcd.marker.rel', { name: p.markerNames?.[p.markers[i - 1]!.id] ?? `M${i}`, d: fmt(Math.abs(m.t - p.markers[i - 1]!.t)) })}</div> : null}
             </div>
             <button
               type="button"
               className="icon-btn"
               title={t('vcd.marker.goTo')}
               aria-label={t('vcd.marker.goTo')}
-              onClick={() => p.onJump(m.t - 40, m.t + 40)}
+              onClick={(e) => {
+                e.stopPropagation()
+                p.onSelectMarker?.(m.id)
+                p.onJump(m.t - 40, m.t + 40)
+              }}
             >
               <Crosshair size={14} />
             </button>
@@ -161,7 +171,10 @@ export function RegionPanel(p: RegionPanelProps) {
               className="icon-btn danger"
               title={t('vcd.marker.delete')}
               aria-label={t('vcd.marker.delete')}
-              onClick={() => p.onMarkers(p.markers.filter((x) => x.id !== m.id))}
+              onClick={(e) => {
+                e.stopPropagation()
+                p.onMarkers(p.markers.filter((x) => x.id !== m.id))
+              }}
             >
               <Trash size={14} />
             </button>

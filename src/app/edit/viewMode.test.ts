@@ -90,6 +90,11 @@ describe('view mode guards', () => {
     expect(viewOnlyEntries([item('row-delete', { danger: true })], DUMP_MENU_KEYS)).toHaveLength(1)
   })
 
+  it('keeps marker and region actions, deletes included, in view mode', () => {
+    const menu: MenuEntry[] = [item('region-rename'), item('region-go'), { separator: true }, item('region-delete', { danger: true }), item('marker-delete', { danger: true }), item('cycle-delete', { danger: true })]
+    expect(viewOnlyEntries(menu).map((e) => ('key' in e ? e.key : '-'))).toEqual(['region-rename', 'region-go', '-', 'region-delete', 'marker-delete'])
+  })
+
   it('never lists an editing key as safe', () => {
     for (const key of ['paste', 'cut', 'clear', 'delete', 'rename', 'row-delete', 'cycle-insert', 'add-signal', 'to-bus']) expect(isViewSafeKey(key)).toBe(false)
     for (const key of ['color', 'up', 'marker-add', 'chart-step', 'radix-dec', 'mk-delete']) expect(isViewSafeKey(key)).toBe(true)

@@ -78,6 +78,12 @@ export const VIEW_SAFE_MENU_KEYS: ReadonlySet<string> = new Set([
   'marker-add',
   'marker-delete',
   'marker-clear',
+  'marker-rename',
+  'region-add',
+  'region-rename',
+  'region-go',
+  'region-color',
+  'region-delete',
   'chart-step',
   'chart-interp',
   'chart-off',
@@ -86,6 +92,9 @@ export const VIEW_SAFE_MENU_KEYS: ReadonlySet<string> = new Set([
   'region-add',
   'region-delete',
 ])
+
+/** Danger items that are still view actions: markers and regions can always be deleted. */
+const VIEW_DANGER_KEYS: ReadonlySet<string> = new Set(['marker-delete', 'marker-clear', 'region-delete'])
 
 /** On a dump, taking a signal out of the view is a view action too. */
 export const DUMP_MENU_KEYS: ReadonlySet<string> = new Set(['delete', 'row-delete'])
@@ -97,7 +106,8 @@ export function isViewSafeKey(key: string): boolean {
 
 /** A menu without its editing items. Hints and inline choices go too, since they belong to editing. */
 export function viewOnlyEntries(entries: readonly MenuEntry[], allow: ReadonlySet<string> = new Set()): MenuEntry[] {
-  return tidyMenu(entries.filter((e) => !isItem(e) || allow.has(e.key) || (isViewSafeKey(e.key) && !e.danger)).filter((e) => isItem(e) || 'separator' in e))
+  const keep = (e: MenuEntry) => isItem(e) || 'separator' in e || ('options' in e && e.key === 'region-color')
+  return tidyMenu(entries.filter((e) => !isItem(e) || allow.has(e.key) || (isViewSafeKey(e.key) && (!e.danger || VIEW_DANGER_KEYS.has(e.key)))).filter(keep))
 }
 
 /** True when a menu has at least one item the person can pick. */

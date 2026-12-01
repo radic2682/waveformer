@@ -60,7 +60,8 @@ import {
   Keyboard,
 } from '@phosphor-icons/react'
 import { t } from '../../i18n'
-import type { RowPreset } from '../../core/model'
+import type { RegionColor, RowPreset } from '../../core/model'
+import { colorRow } from '../../vcd/menus'
 import { type MenuChoice, type MenuEntry, type MenuGroup, joinMenu, tidyMenu } from '../menu/model'
 
 export { joinMenu, tidyMenu }
@@ -230,6 +231,9 @@ export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
 export interface RulerMenuCtx {
   /** 누른 자리에 이미 있는 표지가 있으면 그 표지 */
   onMarker: boolean
+  /** the region under the pointer, with its colour */
+  onRegion?: { color: RegionColor } | null
+  canAddRegion?: boolean
   markerCount: number
   canAddMarker: boolean
   cycles: CycleMenuCtx
@@ -239,6 +243,12 @@ export interface RulerMenuCtx {
     addMarker: () => void
     deleteMarker: () => void
     clearMarkers: () => void
+    renameMarker?: () => void
+    addRegion?: () => void
+    renameRegion?: () => void
+    setRegionColor?: (c: RegionColor) => void
+    goRegion?: () => void
+    deleteRegion?: () => void
   }
 }
 
@@ -251,15 +261,22 @@ export function markerMenuItems(c: { markerCount: number; onDelete: () => void; 
 }
 
 export function rulerMenuItems(c: RulerMenuCtx): MenuEntry[] {
+  const reg = c.onRegion
   const danger: MenuGroup = [
+    reg && c.act.deleteRegion && { key: 'region-delete', icon: Trash, label: t('cm.deleteRegion'), shortcut: 'Del', danger: true, onSelect: c.act.deleteRegion },
     c.onMarker && { key: 'marker-delete', icon: Trash, label: t('marker.delete'), shortcut: 'Del', danger: true, onSelect: c.act.deleteMarker },
-    c.markerCount > (c.onMarker ? 1 : 0) && { key: 'marker-clear', icon: Trash, label: t('marker.clearAll'), danger: true, onSelect: c.act.clearMarkers },
-    cycleDeleteItem(c.cycles),
+    !reg && c.markerCount > (c.onMarker ? 1 : 0) && { key: 'marker-clear', icon: Trash, label: t('marker.clearAll'), danger: true, onSelect: c.act.clearMarkers },
+    !reg && cycleDeleteItem(c.cycles),
   ]
   return joinMenu(
     [
-      !c.onMarker && { key: 'marker-add', icon: BookmarkSimple, label: t('marker.add'), disabled: !c.canAddMarker, onSelect: c.act.addMarker },
-      cycleInsertItem(c.cycles),
+      c.onMarker && c.act.renameMarker && { key: 'marker-rename', icon: PencilSimple, label: t('cm.rename'), onSelect: c.act.renameMarker },
+      reg && c.act.renameRegion && { key: 'region-rename', icon: PencilSimple, label: t('cm.rename'), onSelect: c.act.renameRegion },
+      reg && c.act.goRegion && { key: 'region-go', icon: ArrowBendDownRight, label: t('ctx.moveRegion'), onSelect: c.act.goRegion },
+      reg && c.act.setRegionColor && { ...colorRow(reg.color, (k) => k && c.act.setRegionColor!(k), false), key: 'region-color' },
+      !c.onMarker && !reg && { key: 'marker-add', icon: BookmarkSimple, label: t('marker.add'), disabled: !c.canAddMarker, onSelect: c.act.addMarker },
+      !c.onMarker && !reg && c.act.addRegion && { key: 'region-add', icon: FrameCorners, label: t('region.add'), disabled: !c.canAddRegion, onSelect: c.act.addRegion },
+      !reg && cycleInsertItem(c.cycles),
       ...(c.extra ?? []),
     ],
     zoomMenuItems(c.zoom),

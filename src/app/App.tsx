@@ -75,6 +75,8 @@ import { ContextMenu } from './menu/ContextMenu'
 import { menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
 import { DumpStatus } from './DumpStatus'
+import { ZoomBoxIcon } from './ZoomBoxIcon'
+import { dumpSpanText, shownSignals, statusChipIds } from './shell/statusItems'
 import { RegionPane } from './RegionPane'
 import { useDumpActions, dumpPathsShown, visibleTicks } from './useDumpActions'
 import { createDumpControl } from '../vcd/dumpControl'
@@ -177,7 +179,20 @@ export function App() {
   // VCD 탭이 읽을 파일. 탭 아이디로 찾는다. 없으면 그 탭은 파일을 다시 고르게 한다.
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [regionPane, setRegionPane] = useState(false)
-  const [selRegion, setSelRegion] = useState<string | null>(null)
+  const [selRegion, setSelRegionState] = useState<string | null>(null)
+  const [selMarker, setSelMarkerState] = useState<string | null>(null)
+  // a region and a marker are never selected together
+  const setSelRegion = useCallback((id: string | null) => {
+    setSelRegionState(id)
+    if (id) setSelMarkerState(null)
+  }, [])
+  const setSelMarker = useCallback((id: string | null) => {
+    setSelMarkerState(id)
+    if (id) setSelRegionState(null)
+  }, [])
+  const [zoomBox, setZoomBox] = useState(false)
+  const zoomBoxRef = useRef(false)
+  zoomBoxRef.current = zoomBox
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -939,8 +954,14 @@ export function App() {
     commitTabs({ type: 'update', id: tab.id, patch: { viewMode: next } })
     flash(next ? t('tb.viewModeOn') : t('tb.viewModeOff'))
   }, [commitTabs, flash])
+  const toggleZoomBox = useCallback(() => {
+    const next = !zoomBoxRef.current
+    setZoomBox(next)
+    if (next) flash(t('zb.on'))
+  }, [flash, t])
   const actions = {
     toggleViewMode,
+    toggleZoomBox,
     newDoc,
     openDoc,
     saveDoc,
@@ -1001,13 +1022,17 @@ export function App() {
       else if (k === 'l') locked || setTool('link')
       else if (k === 'p') locked || setTool('painter', { sticky: tool === 'painter' })
       else if (k === 'm') setTool('markup')
+      else if (k === 'r') a.toggleZoomBox()
       else if (k === 'g') locked || setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow && !locked) {
         const id = selectedArrow
         history.apply((d) => deleteArrow(d, id))
         setSelectedArrow(null)
-      } else if (k === 'escape') setSelectedArrow(null)
+      } else if (k === 'escape') {
+        setSelectedArrow(null)
+        setZoomBox(false)
+      }
       else return
       // 도구 키를 눌러도 보기 모드에서는 아무 일도 없으므로 키는 그대로 다른 곳으로 간다
       if (locked && 'blpfg'.includes(k) && k.length === 1) return
@@ -1278,6 +1303,9 @@ export function App() {
               <button type="button" className="tb-btn" title={t('tb.fitTip')} aria-label={t('tb.fit')} onClick={fitZoom}>
                 <ArrowsHorizontal size={17} />
               </button>
+              <button type="button" className={`tb-btn${zoomBox ? ' on' : ''}`} title={t('tb.zoomBoxTip')} aria-label={t('tb.zoomBox')} aria-pressed={zoomBox} onClick={toggleZoomBox}>
+                <ZoomBoxIcon />
+              </button>
               <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
                 <PictureInPicture size={17} />
               </button>
@@ -1411,11 +1439,16 @@ export function App() {
           viewEnd={history.end}
           onPickSignals={setPicker}
           selectedRegion={selRegion}
+          onSelectRegion={setSelRegion}
+          selectedMarker={selMarker}
+          onSelectMarker={setSelMarker}
+          zoomBox={zoomBox}
+          onZoomBoxChange={setZoomBox}
         />
         )}
         {isVcd && regionPane && (
           <aside className="src-pane vcd-rpane">
-            <RegionPane doc={doc} apply={history.apply} selected={selRegion} onSelect={setSelRegion} />
+            <RegionPane doc={doc} apply={history.apply} selected={selRegion} onSelect={setSelRegion} selectedMarker={selMarker} onSelectMarker={setSelMarker} />
           </aside>
         )}
         {sourceOpen && !viewMode && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
@@ -1447,6 +1480,9 @@ export function App() {
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}
         extra={activeDump ? <DumpStatus source={activeDump} /> : null}
+        chips={statusChipIds(doc)}
+        span={dumpSpanText(doc)}
+        shown={shownSignals(doc)}
       />
         </>
       )}
