@@ -42,11 +42,21 @@ export function fitZoom(cycles: number, availW: number): number {
  * for short ones, as before); zooming in stops at 240 px per cycle, or earlier when the content would
  * become wider than the browser can scroll.
  */
-export function zoomBounds(cycles: number, availW: number): ZoomBounds {
+export function zoomBounds(cycles: number, availW: number, virtual = false): ZoomBounds {
   const fit = fitZoom(cycles, availW)
-  const min = clamp(Math.min(ZOOM_SHORT_MIN, fit), ZOOM_FLOOR, ZOOM_CEIL)
-  const max = Math.max(min, Math.min(ZOOM_CEIL, MAX_CONTENT_PX / Math.max(1, cycles)))
+  const min = clamp(Math.min(ZOOM_SHORT_MIN, fit), Math.min(ZOOM_FLOOR, fit), ZOOM_CEIL)
+  // a virtual view (a dump) is not limited by what the browser can scroll: the scroll bar is only a proxy
+  const max = Math.max(min, virtual ? ZOOM_CEIL : Math.min(ZOOM_CEIL, MAX_CONTENT_PX / Math.max(1, cycles)))
   return { min, max }
+}
+
+/**
+ * Scroll bar proxy. The browser cannot scroll beyond MAX_CONTENT_PX, so a view with a wider content keeps its real
+ * position (the `left` of a View, any size) in the app and lets the scroll element stand for it at a smaller scale.
+ * The factor is 1 for every diagram.
+ */
+export function proxyScale(contentW: number, viewW: number): number {
+  return contentW > MAX_CONTENT_PX ? Math.max(0, MAX_CONTENT_PX - viewW) / Math.max(1, contentW - viewW) : 1
 }
 
 export function clampZoom(zoom: number, b: ZoomBounds): number {

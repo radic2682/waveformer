@@ -194,6 +194,33 @@ export interface WaveDoc {
   markup?: MarkupItem[]
   /** 버스 값 이름표. 없으면 없다. */
   valueMaps?: ValueMap[]
+  /** 덤프(VCD) 문서: 행의 값이 덤프 파일에서 온다. 없으면 보통 다이어그램. */
+  dump?: DumpInfo
+  /** 구간(영역). 시각은 문서 시작에서부터의 ns. 없으면 없다. */
+  regions?: Region[]
+}
+
+/**
+ * 덤프 문서가 가리키는 파일과 시간 범위. 문서의 한 칸(반주기)은 덤프의 한 틱이다. start 는 0번 칸의 틱.
+ * tick 은 틱 하나의 길이(초).
+ */
+export interface DumpInfo {
+  name: string
+  start: number
+  end: number
+  tick: number
+}
+
+export const REGION_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'violet'] as const
+export type RegionColor = (typeof REGION_COLORS)[number]
+
+/** 시간 구간 표시(영역): 이름과 색이 있고 눈금자 띠와 파형 위에 칠해진다. */
+export interface Region {
+  id: string
+  t0: number
+  t1: number
+  color: RegionColor
+  label: string
 }
 
 export type MarkupKind = 'pen' | 'highlighter' | 'rect' | 'round' | 'ellipse' | 'line' | 'arrow' | 'text' | 'span'
@@ -891,6 +918,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         ...(kind === 'bus' && typeof r.valueMap === 'string' ? { valueMap: r.valueMap } : {}),
         ...(kind === 'bus' && r.colorByValue === true ? { colorByValue: true } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
+        ...(r.src && typeof (r.src as Record<string, unknown>).path === 'string' ? { src: { path: (r.src as { path: string }).path } } : {}),
         ...(kind !== 'bit' && coerceStyle(r.style) ? { style: coerceStyle(r.style)! } : {}),
       })
     }
@@ -946,7 +974,12 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     }
   }
   const cycles = typeof o.cycles === 'number' ? o.cycles : 24
-  const out: WaveDoc = { version: DOC_VERSION, cycles: Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
+  const dump = coerceDump(o.dump)
+  // a dump document is as long as its file (not limited to MAX_CYCLES, it has no value arrays)
+  const out: WaveDoc = { version: DOC_VERSION, cycles: dump ? Math.max(MIN_CYCLES, Math.round(cycles)) : Math.max(MIN_CYCLES, Math.min(MAX_CYCLES, Math.round(cycles))), domains, arrows, markers }
+  if (dump) out.dump = dump
+  const regions = coerceRegions(o.regions)
+  if (regions.length) out.regions = regions
   // 끊김 표시는 도메인 칸 수 안의 경계에만 둘 수 있다
   out.domains = out.domains.map((d) => {
     if (!d.gaps) return d
@@ -983,6 +1016,34 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
       })
     }
     if (dims.length) out.dims = dims
+  }
+  return out
+}
+
+function coerceDump(raw: unknown): DumpInfo | null {
+  const o = raw as Record<string, unknown> | null
+  if (!o || typeof o !== 'object') return null
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const start = num(o.start)
+  const end = num(o.end)
+  const tick = num(o.tick)
+  if (start === null || end === null || tick === null || !(tick > 0) || end < start) return null
+  return { name: typeof o.name === 'string' ? o.name : '', start, end, tick }
+}
+
+function coerceRegions(raw: unknown): Region[] {
+  if (!Array.isArray(raw)) return []
+  const out: Region[] = []
+  for (const r of raw) {
+    const o = r as Record<string, unknown> | null
+    if (!o || typeof o.t0 !== 'number' || typeof o.t1 !== 'number' || !Number.isFinite(o.t0) || !Number.isFinite(o.t1)) continue
+    out.push({
+      id: typeof o.id === 'string' ? o.id : newId('g'),
+      t0: Math.min(o.t0, o.t1),
+      t1: Math.max(o.t0, o.t1),
+      color: (REGION_COLORS as readonly unknown[]).includes(o.color) ? (o.color as RegionColor) : 'yellow',
+      label: typeof o.label === 'string' ? o.label : '',
+    })
   }
   return out
 }

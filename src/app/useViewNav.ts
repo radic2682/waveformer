@@ -29,6 +29,7 @@ import {
   panBy,
   recordView,
   viewForRange,
+  proxyScale,
   windowFor,
   zoomAt,
   zoomBounds,
@@ -51,6 +52,8 @@ interface Opts {
   /** the App's zoom */
   zoom: number
   onZoom: (zoom: number) => void
+  /** a dump: the content can be wider than the browser can scroll (the scroll element is a proxy) */
+  virtual?: boolean
   /** selected range in base cycles, or null */
   getSelectionCycles: () => [number, number] | null
 }
@@ -66,15 +69,19 @@ export function useViewNav(o: Opts) {
   const [size, setSize] = useState({ w: 0, h: 0 })
   const viewW = Math.max(120, (size.w || (typeof window === 'undefined' ? 1200 : window.innerWidth)) - nameW)
   const viewH = Math.max(120, size.h || (typeof window === 'undefined' ? 700 : window.innerHeight))
-  const bounds = useMemo(() => zoomBounds(cycles, viewW - pad), [cycles, viewW, pad])
+  const virtual = o.virtual === true
+  const bounds = useMemo(() => zoomBounds(cycles, viewW - pad, virtual), [cycles, viewW, pad, virtual])
   const boundsRef = useRef(bounds)
   boundsRef.current = bounds
   const viewWRef = useRef(viewW)
   viewWRef.current = viewW
 
-  const [zoom, setZoomState] = useState(() => clampZoom(zoomProp, zoomBounds(cycles, Math.max(300, viewW - pad))))
+  const [zoom, setZoomState] = useState(() => clampZoom(zoomProp, zoomBounds(cycles, Math.max(300, viewW - pad), virtual)))
   const zoomRef = useRef(zoom)
   const pendingLeft = useRef<number | null>(null)
+  /** the real left when the scroll element is only a proxy (see proxyScale); the element position is leftV x scale */
+  const leftV = useRef(0)
+  const lastPhys = useRef(0)
   const raf = useRef(0)
   const animTarget = useRef<View | null>(null)
   const reported = useRef(zoomProp)
@@ -95,18 +102,32 @@ export function useViewNav(o: Opts) {
   }, [scrollRef])
 
   /* ── reading and writing the view ── */
-  const getView = useCallback((): View => {
+  /** scroll element scale for the current zoom: 1 for a diagram, below 1 when the content is too wide to scroll */
+  const proxyK = useCallback(() => proxyScale(contentWidth(optsRef.current.cycles, zoomRef.current, optsRef.current.pad), viewWRef.current), [])
+  const readLeft = useCallback((): number => {
     const el = scrollRef.current
-    return { zoom: zoomRef.current, left: pendingLeft.current ?? el?.scrollLeft ?? 0 }
-  }, [scrollRef])
+    if (pendingLeft.current !== null) return pendingLeft.current
+    return proxyK() === 1 ? (el?.scrollLeft ?? 0) : leftV.current
+  }, [scrollRef, proxyK])
+  const writeLeft = useCallback(
+    (left: number) => {
+      const el = scrollRef.current
+      const k = proxyK()
+      leftV.current = left
+      if (!el) return
+      lastPhys.current = left * k
+      el.scrollLeft = lastPhys.current
+    },
+    [scrollRef, proxyK],
+  )
+  const getView = useCallback((): View => ({ zoom: zoomRef.current, left: readLeft() }), [readLeft])
 
   const syncStore = useCallback(() => {
-    const el = scrollRef.current
     const c = optsRef.current
     const z = zoomRef.current
     const snap: ViewSnap = {
       zoom: z,
-      left: pendingLeft.current ?? el?.scrollLeft ?? 0,
+      left: readLeft(),
       viewW: viewWRef.current,
       cycles: c.cycles,
       contentW: contentWidth(c.cycles, z, c.pad),
@@ -114,7 +135,7 @@ export function useViewNav(o: Opts) {
       bounds: boundsRef.current,
     }
     store.set(snap)
-  }, [scrollRef, store])
+  }, [readLeft, store])
 
   /** Show a view now. A changed zoom re-renders and then scrolls (the content width changes first). */
   const applyView = useCallback(
@@ -127,22 +148,21 @@ export function useViewNav(o: Opts) {
         setZoomState(v.zoom)
       } else {
         pendingLeft.current = null
-        el.scrollLeft = v.left
+        writeLeft(v.left)
         syncStore()
       }
     },
-    [scrollRef, syncStore],
+    [scrollRef, syncStore, writeLeft],
   )
 
   useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (el && pendingLeft.current !== null) {
+    if (pendingLeft.current !== null) {
       const left = pendingLeft.current
       pendingLeft.current = null
-      el.scrollLeft = left
+      writeLeft(left)
     }
     syncStore()
-  }, [zoom, cycles, periodNs, viewW, scrollRef, syncStore])
+  }, [zoom, cycles, periodNs, viewW, writeLeft, syncStore])
 
   const finish = useCallback(
     (v: View) => {
@@ -314,7 +334,10 @@ export function useViewNav(o: Opts) {
     let frame = 0
     const onScroll = () => {
       if (pendingLeft.current !== null) return
-      const left = el.scrollLeft
+      const k = proxyK()
+      // a scroll the app did itself keeps its exact left; one from the user (thumb, wheel) is read back through the proxy
+      if (k !== 1 && Math.abs(el.scrollLeft - lastPhys.current) > 1.5) leftV.current = el.scrollLeft / k
+      const left = k === 1 ? el.scrollLeft : leftV.current
       viewG.current?.setAttribute('transform', `translate(${-left} 0)`)
       const c = optsRef.current
       const w = winRef.current
@@ -332,12 +355,12 @@ export function useViewNav(o: Opts) {
       el.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
     }
-  }, [scrollRef, syncStore])
+  }, [scrollRef, syncStore, proxyK])
 
   /** The render window for the current view; the same object until the screen nears its edge. */
   const getWindow = (totalH: number): DrawWin => {
     const el = scrollRef.current
-    const left = pendingLeft.current ?? el?.scrollLeft ?? 0
+    const left = readLeft()
     const top = el?.scrollTop ?? 0
     const h = el?.clientHeight || viewH
     const contentW = contentWidth(cycles, zoom, pad)
@@ -352,7 +375,7 @@ export function useViewNav(o: Opts) {
   }
 
   /** The scroll position the drawing should be placed at in this render. */
-  const leftNow = () => pendingLeft.current ?? scrollRef.current?.scrollLeft ?? 0
+  const leftNow = () => readLeft()
 
   /* ── wheel zoom, space and middle-button pan ── */
   const wheelZoom = useCallback(
@@ -378,11 +401,11 @@ export function useViewNav(o: Opts) {
       stop()
       const sx = e.clientX
       const sy = e.clientY
-      const l0 = el.scrollLeft
+      const l0 = readLeft()
       const t0 = el.scrollTop
       el.classList.add('panning')
       const move = (ev: PointerEvent) => {
-        el.scrollLeft = l0 - (ev.clientX - sx)
+        writeLeft(clampLeft(l0 - (ev.clientX - sx), contentWidth(optsRef.current.cycles, zoomRef.current, optsRef.current.pad), viewWRef.current))
         el.scrollTop = t0 - (ev.clientY - sy)
       }
       const up = () => {
@@ -396,7 +419,7 @@ export function useViewNav(o: Opts) {
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
     },
-    [scrollRef, stop, syncStore],
+    [scrollRef, stop, syncStore, readLeft, writeLeft],
   )
 
   /** Space held: the cursor becomes a hand and a drag pans. Returns a ref the pointer handler can read. */
