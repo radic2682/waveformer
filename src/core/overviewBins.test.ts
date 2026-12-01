@@ -67,6 +67,22 @@ describe('overview bins', () => {
     expect(agg.events[18]).toBe(1)
   })
 
+  it('keeps a clock from turning the whole heat full', () => {
+    const clock: Value[] = Array.from({ length: 20000 }, (_, i) => (i % 2 ? '1' : '0'))
+    const quiet = zeros(20000)
+    quiet[5000] = '1'
+    quiet[5001] = '0'
+    const c = computeRowBins(ser(clock), 20000, 40)
+    expect(c.dense).toBe(true)
+    const agg = aggregateBins([c, computeRowBins(ser(quiet), 20000, 40)], 40)
+    expect(agg.heat[10]).toBeGreaterThan(0.9)
+    expect(agg.heat[30]).toBe(0)
+    // the hover still counts the clock
+    expect(agg.total[30]).toBeGreaterThan(400)
+    // with only a clock the heat falls back to it
+    expect(aggregateBins([c], 40).heat[3]).toBeGreaterThan(0.9)
+  })
+
   it('keeps a row result until its data, size or bin count changes', () => {
     const v = zeros(1000)
     const a = rowBinsFor(v, v, 1000, 100, true)

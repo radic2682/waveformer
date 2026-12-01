@@ -4,8 +4,7 @@ import { ArrowsHorizontal, Eye, PaintBrush, Shapes, Waveform } from '@phosphor-i
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
 import { SignalPicker } from '../vcd/SignalPicker'
-import { Floating } from './Floating'
-import { addDumpRows, dumpRowFor } from '../vcd/dumpDoc'
+import { addDumpRows, dumpPaths, dumpRowFor, removeDumpRows } from '../vcd/dumpDoc'
 import { sourceFromPath } from '../vcd/files'
 import {
   ArrowClockwise,
@@ -76,7 +75,7 @@ import { menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
 import { DumpStatus } from './DumpStatus'
 import { RegionPane } from './RegionPane'
-import { useDumpActions, dumpPathsShown, visibleTicks } from './useDumpActions'
+import { useDumpActions, visibleTicks } from './useDumpActions'
 import { createDumpControl } from '../vcd/dumpControl'
 import { registerVcdControl, unregisterVcdControl } from '../vcd/control'
 import { buildPng, buildSvg } from './exportImage'
@@ -175,7 +174,7 @@ export function App() {
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
   // VCD 탭이 읽을 파일. 탭 아이디로 찾는다. 없으면 그 탭은 파일을 다시 고르게 한다.
-  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
+  const [picker, setPicker] = useState(false)
   const [regionPane, setRegionPane] = useState(false)
   const [selRegion, setSelRegion] = useState<string | null>(null)
   const [hover, setHover] = useState<HoverKind>(null)
@@ -255,6 +254,7 @@ export function App() {
     commitTabs,
   })
   const activeDump = dumpTabs.sourceOf(tabsState.activeId)
+  const shownDumpPaths = useMemo(() => dumpPaths(doc), [doc])
 
   /** 지금 탭의 살아 있는 상태를 탭 목록에 적어 둔다 */
   const stashActive = useCallback(() => {
@@ -1409,7 +1409,7 @@ export function App() {
           viewApply={history.apply}
           viewBegin={history.begin}
           viewEnd={history.end}
-          onPickSignals={setPicker}
+          onPickSignals={() => setPicker(true)}
           selectedRegion={selRegion}
         />
         )}
@@ -1452,17 +1452,14 @@ export function App() {
       )}
 
       {picker && activeDump?.header && (
-        <Floating x={picker.x} y={picker.y} onClose={() => setPicker(null)} className="vcd-picker">
-          <div className="vcd-picker-title">{t('vcd.picker.title')}</div>
-          <div className="vcd-picker-body">
-            <SignalPicker
-              header={activeDump.header}
-              counts={activeDump.index?.counts ?? null}
-              shownVars={new Set(dumpPathsShown(doc, activeDump))}
-              onAdd={(vars) => history.apply((d) => addDumpRows(d, vars.map((i) => dumpRowFor(activeDump.header!, activeDump.header!.vars[i]!)).filter(Boolean)))}
-            />
-          </div>
-        </Floating>
+        <SignalPicker
+          header={activeDump.header}
+          counts={activeDump.index?.counts ?? null}
+          shownPaths={shownDumpPaths}
+          onAdd={(vars) => history.apply((d) => addDumpRows(d, vars.map((i) => dumpRowFor(activeDump.header!, activeDump.header!.vars[i]!)).filter(Boolean)))}
+          onRemove={(paths) => history.apply((d) => removeDumpRows(d, paths))}
+          onClose={() => setPicker(false)}
+        />
       )}
 
       {newMenu && (

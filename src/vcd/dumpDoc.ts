@@ -5,6 +5,7 @@
  * Pure functions, tested without a file.
  */
 import { type DumpInfo, type Domain, type Radix, type SignalRow, type WaveDoc, DOC_VERSION, newId } from '../core/model'
+import { repairGroups } from '../core/groups'
 import type { VcdHeader, VcdVar } from './types'
 import { varPath } from './session'
 
@@ -73,6 +74,15 @@ export function addDumpRows(doc: WaveDoc, rows: SignalRow[]): WaveDoc {
   const fresh = rows.filter((r) => r.src && !have.has(r.src.path))
   if (fresh.length === 0) return doc
   return { ...doc, domains: [{ ...d, rows: [...d.rows, ...fresh] }, ...doc.domains.slice(1)] }
+}
+
+/** Rows of the signals with these paths leave the view (the file is untouched); arrows and groups follow. */
+export function removeDumpRows(doc: WaveDoc, paths: Iterable<string>): WaveDoc {
+  const gone = new Set(paths)
+  const hit = (r: SignalRow) => r.src !== undefined && gone.has(r.src.path)
+  if (!doc.domains.some((d) => d.rows.some(hit))) return doc
+  // groups that became empty are repaired; arrows are left alone (a dump has none), so this stays a view-only change
+  return { ...doc, domains: doc.domains.map((d) => (d.rows.some(hit) ? repairGroups({ ...d, rows: d.rows.filter((r) => !hit(r)) }) : d)) }
 }
 
 export function dumpPaths(doc: Pick<WaveDoc, 'domains'>): string[] {

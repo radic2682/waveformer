@@ -1,7 +1,7 @@
 /* 오른쪽 클릭 메뉴. 규칙은 docs/design/context-menus.md */
 .app-context-menu {
   position: fixed;
-  z-index: 120;
+  z-index: 320;
   display: grid;
   gap: 1px;
   width: max-content;

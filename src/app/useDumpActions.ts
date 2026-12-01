@@ -19,13 +19,6 @@ import { t } from '../i18n'
 import { getViewControl } from './viewControl'
 import type { History } from './useHistory'
 
-/** The shown signals of a dump document as variable numbers of the file (for the signal list). */
-export function dumpPathsShown(doc: WaveDoc, ds: DumpSource): number[] {
-  const out: number[] = []
-  for (const d of doc.domains) for (const r of d.rows) if (r.src) out.push(ds.varOfPath(r.src.path)?.index ?? -1)
-  return out.filter((i) => i >= 0)
-}
-
 /** The ticks that are on screen now. */
 export function visibleTicks(doc: WaveDoc): { t0: number; t1: number } | null {
   const info = dumpOf(doc)

@@ -20,7 +20,13 @@ export interface RowBins {
   xz: Uint8Array
   /** at the first part of an isolated short event: how many parts it covers (1 or 2), else 0 */
   ev: Uint8Array
+  /** busy in most of the parts (a clock, a counter): it would drown everything else in the aggregate heat */
+  dense: boolean
 }
+
+/** A part with this many changes of one row is busy; a row that is busy in at least DENSE_SHARE of its parts is dense. */
+const DENSE_COUNT = 8
+const DENSE_SHARE = 0.75
 
 /** A short event is a run of at most this many busy parts with this many changes, between quiet parts. */
 const EVENT_MAX_RUN = 2
@@ -34,7 +40,7 @@ export function computeRowBins(ser: RowSeries, slots: number, bins: number): Row
   const level = new Uint8Array(bins)
   const xz = new Uint8Array(bins)
   const ev = new Uint8Array(bins)
-  const out: RowBins = { bins, slots, counts, level, xz, ev }
+  const out: RowBins = { bins, slots, counts, level, xz, ev, dense: false }
   if (slots <= 0 || bins <= 0) return out
   const per = slots / bins
   const hasXz = ser.xs(0, slots) + ser.zs(0, slots) > 0
@@ -57,6 +63,9 @@ export function computeRowBins(ser: RowSeries, slots: number, bins: number): Row
     }
   }
   // isolated short events: a quiet part, one or two busy parts with only a few changes, a quiet part
+  let many = 0
+  for (let k = 0; k < bins; k += 1) if (counts[k]! >= DENSE_COUNT) many += 1
+  out.dense = many >= bins * DENSE_SHARE
   let i = 0
   while (i < bins) {
     if (counts[i] === 0) {
@@ -107,6 +116,7 @@ export interface AggBins {
 
 export function aggregateBins(rows: readonly (RowBins | null)[], bins: number): AggBins {
   const total = new Uint32Array(bins)
+  const sparse = new Uint32Array(bins)
   const xRows = new Uint16Array(bins)
   const zRows = new Uint16Array(bins)
   const events = new Uint16Array(bins)
@@ -115,6 +125,7 @@ export function aggregateBins(rows: readonly (RowBins | null)[], bins: number): 
     if (!r || r.bins !== bins) continue
     for (let i = 0; i < bins; i += 1) {
       total[i]! += r.counts[i]!
+      if (!r.dense) sparse[i]! += r.counts[i]!
       const z = r.xz[i]!
       if (z !== 0) {
         if (z & 1) xRows[i]! += 1
@@ -129,10 +140,15 @@ export function aggregateBins(rows: readonly (RowBins | null)[], bins: number): 
   }
   let max = 0
   for (let i = 0; i < bins; i += 1) if (total[i]! > max) max = total[i]!
+  // the heat leaves out dense rows (a clock would turn every part to full); with only dense rows it falls back to all
+  let sMax = 0
+  for (let i = 0; i < bins; i += 1) if (sparse[i]! > sMax) sMax = sparse[i]!
+  const src = sMax > 0 ? sparse : total
+  const hMax = sMax > 0 ? sMax : max
   const heat = new Float32Array(bins)
-  if (max > 0) {
-    const d = Math.log1p(max)
-    for (let i = 0; i < bins; i += 1) heat[i] = total[i]! > 0 ? Math.log1p(total[i]!) / d : 0
+  if (hMax > 0) {
+    const d = Math.log1p(hMax)
+    for (let i = 0; i < bins; i += 1) heat[i] = src[i]! > 0 ? Math.log1p(src[i]!) / d : 0
   }
   return { bins, total, heat, xRows, zRows, events, eventW, max }
 }
