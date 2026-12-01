@@ -847,6 +847,8 @@ export function App() {
       setFile({ path: null, name })
       setSaved(createDocWithDefaults())
       setZoom(z)
+      // the new diagram starts at its first cycle, not where the dump was scrolled to
+      window.setTimeout(() => getViewControl()?.setLeft(0), 60)
     },
   })
   saveViewSessionRef.current = dumpActions.saveViewSession

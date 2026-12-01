@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { activityBins, bitPrefix, bitSummary, busSummary, classifyBit, clockPathRange, hasTransitionAt, lowerBound, transitionList, transitionsInside } from './lod'
+import { activityBins, bitPrefix, bitSummary, busSummary, classifySeries, clockPathRange, lowerBound, transitionList } from './lod'
+import { changesInside, docSeries, hasChangeAt } from './rowseries'
 
 const zeros = (n: number) => new Array<string>(n).fill('0')
 
@@ -7,10 +8,10 @@ describe('indexes', () => {
   it('lists value changes', () => {
     const v = ['0', '0', '1', '1', '0']
     expect(Array.from(transitionList(v, 5))).toEqual([2, 4])
-    expect(hasTransitionAt(transitionList(v, 5), 2)).toBe(true)
-    expect(hasTransitionAt(transitionList(v, 5), 3)).toBe(false)
-    expect(transitionsInside(transitionList(v, 5), 0, 5)).toBe(2)
-    expect(transitionsInside(transitionList(v, 5), 2, 5)).toBe(1) // the change at 2 is the cell border, not inside
+    expect(hasChangeAt(docSeries(v, 5, true), 2)).toBe(true)
+    expect(hasChangeAt(docSeries(v, 5, true), 3)).toBe(false)
+    expect(changesInside(docSeries(v, 5, true), 0, 5)).toBe(2)
+    expect(changesInside(docSeries(v, 5, true), 2, 5)).toBe(1) // the change at 2 is the cell border, not inside
   })
 
   it('treats a short array as continuing its last value', () => {
@@ -68,12 +69,12 @@ describe('bit summary', () => {
 
   it('classifies cells', () => {
     const v = ['1', '1', '0', '0', 'x', 'z']
-    const p = bitPrefix(v, 6)
-    expect(classifyBit(p, 0, 2)).toBe('H')
-    expect(classifyBit(p, 2, 4)).toBe('L')
-    expect(classifyBit(p, 1, 3)).toBe('M')
-    expect(classifyBit(p, 4, 5)).toBe('X')
-    expect(classifyBit(p, 5, 6)).toBe('Z')
+    const ser = docSeries(v, 6, true)
+    expect(classifySeries(ser, 0, 2)).toBe('H')
+    expect(classifySeries(ser, 2, 4)).toBe('L')
+    expect(classifySeries(ser, 1, 3)).toBe('M')
+    expect(classifySeries(ser, 4, 5)).toBe('X')
+    expect(classifySeries(ser, 5, 6)).toBe('Z')
   })
 
   it('output size follows the number of cells, not the number of slots', () => {

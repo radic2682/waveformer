@@ -15,10 +15,6 @@ export function dumpOf(doc: Pick<WaveDoc, 'dump'>): DumpInfo | null {
   return doc.dump ?? null
 }
 
-export function isDumpDoc(doc: Pick<WaveDoc, 'dump'>): boolean {
-  return doc.dump !== undefined
-}
-
 /** Cycles that cover ticks start..end (a cycle is two ticks). */
 export function cyclesFor(start: number, end: number): number {
   return Math.max(1, Math.ceil((Math.max(end, start) - start + 1) / 2))

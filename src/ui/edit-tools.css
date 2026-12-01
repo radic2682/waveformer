@@ -285,14 +285,13 @@
 .tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 
 /* ── 보기 모드: 고치는 자리는 숨기거나 눌리지 않게 한다 ─────────────── */
-.wave-scroll.view-mode .add-chips,
+/* View actions (row order, colour, collapse) stay usable; a dump also keeps its signal chip and row remove button. */
 .wave-scroll.view-mode .add-domain,
 .wave-scroll.view-mode .ins-zone,
-.wave-scroll.view-mode .nm-del,
 .wave-scroll.view-mode .nm-ungroup,
-.wave-scroll.view-mode .nm-chev { display: none; }
+.wave-scroll.view-mode:not(.dump-doc) .add-chips,
+.wave-scroll.view-mode:not(.dump-doc) .nm-del { display: none; }
 .wave-scroll.view-mode .nm-kind,
-.wave-scroll.view-mode .nm-color,
 .wave-scroll.view-mode .nm-name,
 .wave-scroll.view-mode .nm-gname,
 .wave-scroll.view-mode .nm-domain,
@@ -306,4 +305,3 @@
 .seg button:disabled { opacity: .4; }
 .seg button:disabled:hover { background: none; color: inherit; }
 .tb-zoom:disabled { opacity: .4; }
-.wave-scroll.view-mode .nm-handle { visibility: hidden; }

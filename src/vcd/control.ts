@@ -75,11 +75,9 @@ export interface VcdControl {
 }
 
 let current: VcdControl | null = null
-const listeners = new Set<() => void>()
 
 export function registerVcdControl(c: VcdControl | null): void {
   current = c
-  for (const l of [...listeners]) l()
 }
 
 /** Drop the handle only if it is still this one (a tab that was hidden must not clear the active tab's handle). */
@@ -89,9 +87,4 @@ export function unregisterVcdControl(c: VcdControl): void {
 
 export function getVcdControl(): VcdControl | null {
   return current
-}
-
-export function onVcdControl(l: () => void): () => void {
-  listeners.add(l)
-  return () => listeners.delete(l)
 }

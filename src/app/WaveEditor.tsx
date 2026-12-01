@@ -2094,7 +2094,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
+      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${isDump ? ' dump-doc' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover ? (rulerHover.marker ? ' on-marker' : ' on-ruler') : ''}${markerDrag.current ? ' dragging-marker' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >

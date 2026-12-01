@@ -8,7 +8,6 @@
 .hl-orange { background: var(--vcd-hl-orange); }
 .hl-violet { background: var(--vcd-hl-violet); }
 
-.vcd-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
 .vcd-relink {
   position: absolute;
   inset: 0;
@@ -25,29 +24,9 @@
 .tb-btn.on { background: var(--chrome-hover); color: var(--ink); }
 .tb-text:disabled { opacity: .4; cursor: default; }
 .tb-text:disabled:hover { background: none; color: var(--text-muted); }
-.vcd-bar { position: fixed; left: 0; right: 0; bottom: 30px; height: 2px; z-index: 6; background: var(--hairline); pointer-events: none; }
-.vcd-bar > div { height: 100%; background: var(--accent); transition: width .12s linear; }
 .vcd-stop { width: 16px; height: 16px; margin-left: 2px; }
 .status-chip.view-pill { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
 .status-chip.view-pill svg { flex: 0 0 auto; }
-.vcd-error {
-  position: fixed;
-  left: 50%;
-  bottom: 52px;
-  z-index: 210;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: min(560px, 90vw);
-  padding: 8px 10px 8px 14px;
-  border: 1px solid var(--danger);
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--text-strong);
-  font-size: 12.5px;
-  transform: translateX(-50%);
-  box-shadow: 0 6px 18px var(--shadow-floating);
-}
 
 /* 신호 고르는 팝오버(이름 열의 "+ 신호") */
 .floating.vcd-picker { display: flex; flex-direction: column; width: 340px; padding: 0; overflow: hidden; }
@@ -55,53 +34,8 @@
 .vcd-picker-body { height: min(440px, calc(100vh - 140px)); min-height: 0; }
 
 /* 구간·표지 오른쪽 창: 편집 화면의 소스 창과 같은 자리 */
-.editor.has-rpane > .vw { right: var(--src-w, 272px); }
 .vcd-rpane { overflow: auto; width: var(--src-w, 272px); }
 .vcd-rpane .vr { padding-top: 12px; }
-
-/* 파형 보기: 편집 화면의 wave-scroll 자리에 놓인다 */
-.editor > .vw { position: absolute; inset: 0; }
-.editor.has-overview > .vw { bottom: var(--ov-h); }
-.vw { display: flex; min-width: 0; outline: none; user-select: none; background: var(--paper); }
-.vw-namecol { position: relative; z-index: 3; align-self: stretch; }
-.vw-names-body { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; }
-.vw-names-body .add-chips { z-index: 1; }
-.vw-row { cursor: default; }
-.nm-row .nm-val {
-  order: 2;
-  flex: 0 1 auto;
-  max-width: 72px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--accent);
-  font: var(--fs-sm) var(--font-mono);
-}
-.nm-row .nm-val.bad { color: var(--vcd-x); }
-.vw-chip-kind { cursor: default; pointer-events: none; }
-.vw-ins { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; z-index: 2; }
-
-.vw-plot { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.vw-ruler { display: block; flex: 0 0 auto; cursor: crosshair; }
-.vw-canvas-wrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; }
-.vw-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
-.vw-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-  font-size: var(--fs-md);
-  pointer-events: none;
-}
-.vw-body { display: flex; flex: 1 1 auto; min-height: 0; }
-.vw-body .vw-canvas-wrap { flex: 1 1 auto; min-width: 0; }
-/* 세로 스크롤 막대는 편집 화면의 것과 같은 12px 막대 */
-.vw-scroll { position: relative; flex: 0 0 12px; width: 12px; background: var(--paper); }
-.vw-thumb { position: absolute; left: 3px; top: 0; width: 6px; border-radius: 999px; background: var(--divider-strong); cursor: default; }
-.vw-thumb:hover { background: var(--text-dim); }
-.vw-readout { display: flex; gap: 4px 14px; flex-wrap: wrap; max-width: calc(100% - 44px); justify-content: flex-end; }
 
 /* 신호 고르는 목록 */
 .vp { display: flex; flex-direction: column; height: 100%; }
@@ -188,34 +122,8 @@
 .icon-btn:not(.danger):hover { color: var(--accent); }
 .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* 가져오기 대화상자 */
-.vi { display: grid; gap: 10px; font-size: 12.5px; }
-.vi-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; }
-.vi-row > label { color: var(--text-muted); }
-.vi select {
-  min-width: 190px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--divider-strong);
-  border-radius: var(--radius-control);
-  background: var(--paper);
-  color: var(--text-strong);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.vi select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.vi-hint { margin-top: -8px; color: var(--text-dim); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
-.vi-sig-title { margin-top: 4px; color: var(--text-muted); font-size: 11.5px; font-weight: 650; }
-.vi-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; max-height: 150px; overflow: auto; padding: 6px 8px; border: 1px solid var(--divider); border-radius: 8px; }
-.vi-sig { display: flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; }
-.vi-sig input { cursor: pointer; }
-.vi-sig.off { opacity: .45; cursor: default; }
-.vi-sig span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vi-msg { color: var(--text-muted); font-size: 12px; }
-.vi-msg.bad { color: var(--danger); }
 .dialog-foot .btn.primary:disabled { opacity: .45; cursor: default; filter: none; }
 
-
-/* 이름은 편집 화면의 InlineText 와 같은 안쪽 여백을 가진다(글자 위치가 같게) */
-.vw-namecol .nm-domain, .vw-row .nm-name { padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vw-namecol .nm-period { flex: 0 0 auto; }
+/* The span of the file next to its name in the header row of a dump, and the error chip of the status bar */
+.nm-head .nm-span { margin-left: 8px; color: var(--text-dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.vcd-error-chip { color: var(--danger-text); }

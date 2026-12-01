@@ -1,5 +1,5 @@
 /**
- * 시간 창 찾기와 확대 수준(LOD) 묶기. 화면 그리기와 무관한 순수 함수라 테스트로 고정한다.
+ * 시간 창 찾기와 값 글자. 화면 그리기와 무관한 순수 함수라 테스트로 고정한다.
  * 모든 시각 배열은 오름차순이고 앞 `n` 개만 쓴다.
  */
 import type { TrackData } from './types'
@@ -110,14 +110,6 @@ export function formatReal(v: number): string {
   const a = Math.abs(v)
   if (a >= 1e6 || a < 1e-3) return v.toExponential(3).replace(/\.?0+e/, 'e')
   return String(Number(v.toPrecision(6)))
-}
-
-/** 트랙 i 번째 값의 글자. bit 는 0 1 x z. */
-export function valueText(t: TrackData, i: number, radix: VecRadix): string {
-  if (i < 0) return ''
-  if (t.kind === 'bit') return '01xz'[t.vals![i]!] ?? 'x'
-  if (t.kind === 'real') return formatReal(t.reals![i]!)
-  return formatVector(t, i, radix)
 }
 
 export { type UnitChoice, formatTime, niceStep, unitFor } from '../core/timefmt'

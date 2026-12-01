@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, formatVector, indexAt, lowerBound, niceStep, upperBound, valueText } from './query'
+import { formatTime, formatVector, indexAt, lowerBound, niceStep, upperBound } from './query'
 import type { TrackData } from './types'
 
 const f64 = (a: number[]) => Float64Array.from(a)
@@ -50,12 +50,6 @@ describe('formatting', () => {
     const t = vec(40, [0xffffffff, 0x80])
     expect(formatVector(t, 0, 'dec')).toBe(String(0x80n * 2n ** 32n + 0xffffffffn))
     expect(formatVector(t, 0, 'hex')).toBe('80ffffffff')
-  })
-  it('valueText on bits and reals', () => {
-    const bit: TrackData = { kind: 'bit', width: 1, n: 2, times: f64([0, 1]), vals: Uint8Array.from([1, 3]), nw: 1, min: 0, max: 0 }
-    expect(valueText(bit, 0, 'hex')).toBe('1')
-    expect(valueText(bit, 1, 'hex')).toBe('z')
-    expect(valueText(bit, -1, 'hex')).toBe('')
   })
   it('time units', () => {
     expect(formatTime(1500, 1e-12)).toBe('1.5 ns')

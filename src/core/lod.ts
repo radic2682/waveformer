@@ -14,25 +14,11 @@ export { type BitPrefix, bitPrefix, lowerBound, transitionList }
 
 const f = (n: number) => Math.round(n * 100) / 100
 
-/** Number of value changes at boundaries strictly inside (s, e): between slots of one cell. */
-export function transitionsInside(trans: Int32Array, s: number, e: number): number {
-  return Math.max(0, lowerBound(trans, e) - lowerBound(trans, s + 1))
-}
-
-export function hasTransitionAt(trans: Int32Array, b: number): boolean {
-  const i = lowerBound(trans, b)
-  return i < trans.length && trans[i] === b
-}
-
 /* ── bit rows ──────────────────────────────────────────────────────── */
 
 export type BitCell = 'H' | 'L' | 'X' | 'Z' | 'M'
 
 /** What a bit row looks like over slots [s, e): one level, or mixed (a dense band). */
-export function classifyBit(p: BitPrefix, s: number, e: number): BitCell {
-  return classifyCounts(e - s, p.ones[e]! - p.ones[s]!, p.xs[e]! - p.xs[s]!, p.zs[e]! - p.zs[s]!)
-}
-
 function classifyCounts(len: number, ones: number, xs: number, zs: number): BitCell {
   if (ones === len) return 'H'
   if (xs === len) return 'X'
