@@ -72,7 +72,7 @@ export function RegionPanel(p: RegionPanelProps) {
           >
             <button
               type="button"
-              className={`vw-swatch hl-${r.color}`}
+              className={`swatch hl-${r.color}`}
               title={t('vcd.region.color')}
               aria-label={t('vcd.region.color')}
               onClick={(e) => {
