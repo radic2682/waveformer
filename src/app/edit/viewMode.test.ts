@@ -54,6 +54,14 @@ describe('view mode guards', () => {
       expect(run(doc, (d) => setBusRadix(d, id, 'hex'), true).domains[0]!.rows[0]!.radix).toBe('hex')
     })
 
+    it('lets markup through in view mode (strokes, shapes and text are view state)', () => {
+      const doc = base()
+      const item = { id: 'k', kind: 'rect' as const, points: [[0, 0], [10, 1]] as [number, number][], color: '#cf4a3c', width: 2, dash: 'solid' as const, fill: 'none' as const, opacity: 1, size: 12, head: 'none' as const }
+      const marked = run(doc, (d) => ({ ...d, markup: [...(d.markup ?? []), item] }), true)
+      expect(marked.markup).toHaveLength(1)
+      expect(run(marked, (d) => ({ ...d, markup: [] }), true).markup).toEqual([])
+    })
+
     it('blocks a value edit in view mode, and lets it through otherwise', () => {
       const doc = base()
       const row = doc.domains[0]!.rows[0]!

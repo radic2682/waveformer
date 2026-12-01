@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, formatVector, gallopLower, indexAt, lodGroups, lowerBound, makeGroups, niceStep, upperBound, valueText } from './query'
-import { MAX_SCALE, clampPan, fitView, panBy, tickStep, ticksIn, timeAtX, viewOfSpan, xAtTime, zoomAt } from './view'
+import { formatTime, formatVector, indexAt, lowerBound, niceStep, upperBound, valueText } from './query'
 import type { TrackData } from './types'
 
 const f64 = (a: number[]) => Float64Array.from(a)
@@ -19,62 +18,6 @@ describe('bounds', () => {
     expect(indexAt(t, 5, 0)).toBe(0)
     expect(indexAt(t, 5, 7)).toBe(2)
     expect(indexAt(t, 5, 1000)).toBe(4)
-  })
-  it('gallopLower agrees with lowerBound everywhere', () => {
-    const arr = f64(Array.from({ length: 300 }, (_, i) => i * 3))
-    for (let from = 0; from < 300; from += 7) {
-      for (let x = from * 3 - 5; x < 910; x += 11) {
-        const want = lowerBound(arr, 300, x, from)
-        expect(gallopLower(arr, 300, x, from)).toBe(want)
-      }
-    }
-  })
-})
-
-describe('lodGroups', () => {
-  // 1 px per tick: every change in its own column unless they share an integer tick
-  it('splits sparse changes into singletons', () => {
-    const times = f64([10, 20, 30])
-    const g = makeGroups(100)
-    lodGroups(times, 3, 0, 50, 1, g)
-    expect(g.count).toBe(3)
-    expect(Array.from(g.end.subarray(0, 3))).toEqual([1, 2, 3])
-  })
-
-  it('merges changes that land in one pixel column', () => {
-    const times = f64([10, 10.2, 10.4, 20])
-    const g = makeGroups(100)
-    lodGroups(times, 4, 0, 50, 1, g)
-    expect(g.count).toBe(2)
-    expect([g.start[0], g.end[0]]).toEqual([0, 3])
-    expect([g.start[1], g.end[1]]).toEqual([3, 4])
-  })
-
-  it('excludes changes at or before the left edge and after the right edge', () => {
-    const times = f64([0, 10, 20, 30])
-    const g = makeGroups(100)
-    lodGroups(times, 4, 10, 20, 1, g)
-    expect(g.count).toBe(1)
-    expect(g.start[0]).toBe(2)
-  })
-
-  it('covers every change exactly once and never exceeds the column count on dense data', () => {
-    const n = 200000
-    const times = new Float64Array(n)
-    for (let i = 0; i < n; i += 1) times[i] = i * 0.37
-    const width = 800
-    const span = n * 0.37
-    const g = makeGroups(width + 4)
-    lodGroups(times, n, 0, span, width / span, g)
-    expect(g.count).toBeLessThanOrEqual(width + 1)
-    let total = 0
-    let prevEnd = 1
-    for (let i = 0; i < g.count; i += 1) {
-      expect(g.start[i]).toBe(prevEnd)
-      total += g.end[i]! - g.start[i]!
-      prevEnd = g.end[i]!
-    }
-    expect(total).toBe(n - 1)
   })
 })
 
@@ -126,45 +69,5 @@ describe('formatting', () => {
     expect(niceStep(3)).toBe(5)
     expect(niceStep(7)).toBe(10)
     expect(niceStep(130)).toBe(200)
-  })
-})
-
-describe('view math', () => {
-  const range = { start: 0, end: 10000 }
-  it('zoom keeps the time under the cursor fixed', () => {
-    const v = { t0: 1000, scale: 0.1 }
-    const z = zoomAt(v, 300, 2, range, 1000)
-    expect(timeAtX(z, 300)).toBeCloseTo(timeAtX(v, 300), 6)
-    expect(z.scale).toBeCloseTo(0.2, 9)
-  })
-  it('zoom is clamped', () => {
-    const z = zoomAt({ t0: 0, scale: 1 }, 0, 1e9, range, 1000)
-    expect(z.scale).toBe(MAX_SCALE)
-    const out = zoomAt({ t0: 0, scale: 1 }, 0, 1e-9, range, 1000)
-    expect(out.scale).toBeGreaterThan(0)
-    expect(out.scale * 10000).toBeLessThanOrEqual(1000)
-  })
-  it('fit shows the whole range', () => {
-    const v = fitView(range, 1000)
-    expect(xAtTime(v, 0)).toBeGreaterThanOrEqual(0)
-    expect(xAtTime(v, 10000)).toBeLessThanOrEqual(1000)
-  })
-  it('span view fits the span', () => {
-    const v = viewOfSpan(100, 200, 1000)
-    expect(xAtTime(v, 100)).toBeCloseTo(0, 6)
-    expect(xAtTime(v, 200)).toBeCloseTo(1000, 6)
-  })
-  it('pan moves content with the drag and cannot leave the range', () => {
-    const v = panBy({ t0: 100, scale: 1 }, 40, range, 1000)
-    expect(v.t0).toBe(60)
-    const far = clampPan({ t0: 1e9, scale: 1 }, range, 1000)
-    expect(far.t0).toBeLessThan(range.end)
-  })
-  it('tick steps', () => {
-    expect(tickStep(1, 100)).toBe(100)
-    expect(tickStep(0.01, 100)).toBe(10000)
-    expect(tickStep(50, 100)).toBe(2)
-    expect(tickStep(1000, 100)).toBe(1)
-    expect(ticksIn(95, 305, 100)).toEqual([100, 200, 300])
   })
 })

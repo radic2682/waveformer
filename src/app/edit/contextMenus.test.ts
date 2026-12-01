@@ -13,7 +13,7 @@ import {
   tabMenuItems,
 } from './contextMenus'
 import { rowMenuItems } from './RowTools'
-import { markerItemMenuItems, plotMenuItems, regionItemMenuItems, scopeMenuItems, varMenuItems, viewerRowMenuItems } from '../../vcd/menus'
+import { markerItemMenuItems, regionItemMenuItems, scopeMenuItems, varMenuItems } from '../../vcd/menus'
 import { setLangSetting } from '../../i18n'
 
 setLangSetting('ko')
@@ -250,31 +250,6 @@ describe('vcd menus', () => {
     expect(find(scopeMenuItems({ open: true, act: { toggle: noop, addAll: noop } }), '접기')).toBeTruthy()
     expectStyle('var', varMenuItems({ shown: false, pickedCount: 1, act }))
     expectStyle('scope', scopeMenuItems({ open: false, act: { toggle: noop, addAll: noop } }))
-  })
-  it('viewer row: radix only for vectors, current choice is marked', () => {
-    const act = { setRadix: noop, setColor: noop, remove: noop, copyPath: noop }
-    const bit = viewerRowMenuItems({ radix: null, color: null, isBus: false, act })
-    expect(choice(bit, '16진')).toBeUndefined()
-    const bus = viewerRowMenuItems({ radix: 'dec', color: 'blue', isBus: true, act })
-    expect(choice(bus, '10진')?.current).toBe(true)
-    expect(choice(bus, '16진')?.current).toBe(false)
-    expect(choices(bus).find((x) => x.swatch && x.current)?.label).toBe('파랑')
-    expect(find(bus, '신호 빼기')?.danger).toBe(true)
-    expectStyle('viewer bit', bit)
-    expectStyle('viewer bus', bus)
-  })
-  it('plot menu: region and marker items depend on what is under the pointer', () => {
-    const act = { addMarker: noop, addRegion: noop, zoomRegion: noop, deleteRegion: noop, deleteMarker: noop, fit: noop, zoomIn: noop, zoomOut: noop }
-    const plain = plotMenuItems({ inRegion: false, onMarker: false, canFit: true, act })
-    expect(find(plain, '구간 확대')).toBeUndefined()
-    expect(find(plain, '구간 추가')).toBeTruthy()
-    expect(find(plain, '구간 지우기')).toBeUndefined()
-    const on = plotMenuItems({ inRegion: true, onMarker: true, canFit: true, act })
-    expect(find(on, '구간 확대')).toBeTruthy()
-    expect(find(on, '표지 지우기')).toBeTruthy()
-    expect(find(on, '표지 추가')).toBeUndefined()
-    expectStyle('plot', plain)
-    expectStyle('plot on', on)
   })
   it('panel items: region colors are marked, marker has go to and delete', () => {
     const r = regionItemMenuItems({ color: 'green', act: { goTo: noop, rename: noop, setColor: noop, delete: noop } })

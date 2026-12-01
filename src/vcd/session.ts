@@ -3,7 +3,7 @@
  * 순수 함수만 둔다. 파일 읽고 쓰기는 files.ts 가 맡는다.
  */
 import type { VcdHeader, VcdVar } from './types'
-import type { VecRadix } from './query'
+type VecRadix = 'hex' | 'dec' | 'bin'
 import { type AnalogSpec, type ValueMap, coerceAnalog, coerceValueMaps } from '../core/model'
 
 export const SESSION_VERSION = 1
@@ -28,22 +28,6 @@ export interface VcdMarker {
   t: number
 }
 
-/** 보이는 신호 한 줄 */
-export interface ShownRow {
-  id: string
-  varIndex: number
-  /** 행 배경 강조색 */
-  color: HighlightKey | null
-  /** 이 행만 따로 정한 진법. 없으면 전체 진법 */
-  radix: VecRadix | null
-  /** 벡터 행을 숫자 그래프로 그린다. 없으면 보통 칸. */
-  analog?: AnalogSpec | null
-  /** 값마다 색을 달리 칠한다 */
-  colorByValue?: boolean
-  /** 값 이름표(ViewerSession.valueMaps 의 id) */
-  mapId?: string | null
-}
-
 export interface ViewerSession {
   version: number
   file: { name: string; size: number; path: string | null }
@@ -63,45 +47,6 @@ export function varPath(header: Pick<VcdHeader, 'scopes'>, v: Pick<VcdVar, 'scop
   parts.reverse()
   parts.push(v.name + (v.range ? ` ${v.range}` : ''))
   return parts.join('.')
-}
-
-export interface SessionInput {
-  header: VcdHeader
-  file: { name: string; size: number; path: string | null }
-  radix: VecRadix
-  rows: ShownRow[]
-  valueMaps?: ValueMap[]
-  regions: VcdRegion[]
-  markers: VcdMarker[]
-  view: { t0: number; t1: number } | null
-}
-
-export function serializeSession(input: SessionInput): string {
-  const s: ViewerSession = {
-    version: SESSION_VERSION,
-    file: { name: input.file.name, size: input.file.size, path: input.file.path },
-    radix: input.radix,
-    rows: input.rows
-      .map((r) => {
-        const v = input.header.vars[r.varIndex]
-        return v
-          ? {
-              path: varPath(input.header, v),
-              color: r.color,
-              radix: r.radix,
-              ...(r.analog ? { analog: r.analog } : {}),
-              ...(r.colorByValue ? { colorByValue: true } : {}),
-              ...(r.mapId ? { map: r.mapId } : {}),
-            }
-          : null
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null),
-    ...(input.valueMaps?.length ? { valueMaps: input.valueMaps } : {}),
-    regions: input.regions.map(({ t0, t1, color, label }) => ({ t0, t1, color, label })),
-    markers: input.markers.map((m) => m.t),
-    view: input.view,
-  }
-  return JSON.stringify(s, null, 2)
 }
 
 const isRadix = (v: unknown): v is VecRadix => v === 'hex' || v === 'dec' || v === 'bin'
@@ -160,23 +105,6 @@ export function deserializeSession(text: string): ViewerSession | null {
   const known = new Set(valueMaps.map((m) => m.id))
   for (const r of rows) if (r.map && !known.has(r.map)) delete r.map
   return { version: SESSION_VERSION, file, radix: isRadix(o.radix) ? o.radix : 'hex', rows, ...(valueMaps.length ? { valueMaps } : {}), regions, markers, view }
-}
-
-/** 세션의 경로들을 헤더의 변수 번호로 되돌린다. 못 찾은 경로는 건너뛴다. */
-export function resolveRows(header: VcdHeader, rows: ViewerSession['rows'], newId: () => string): { rows: ShownRow[]; missing: number } {
-  const byPath = new Map<string, number>()
-  for (const v of header.vars) {
-    const p = varPath(header, v)
-    if (!byPath.has(p)) byPath.set(p, v.index)
-  }
-  const out: ShownRow[] = []
-  let missing = 0
-  for (const r of rows) {
-    const idx = byPath.get(r.path)
-    if (idx === undefined) missing += 1
-    else out.push({ id: newId(), varIndex: idx, color: r.color, radix: r.radix, analog: r.analog ?? null, colorByValue: r.colorByValue === true, mapId: r.map ?? null })
-  }
-  return { rows: out, missing }
 }
 
 /** 파일 이름에서 세션 파일 이름 */

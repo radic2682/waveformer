@@ -28,56 +28,9 @@ export function lowerBound(times: Float64Array, n: number, t: number, from = 0):
   return lo
 }
 
-/** `from` 부터 앞으로 건너뛰며 times[i] >= t 인 첫 번호를 찾는다. 가까운 답일수록 싸다. */
-export function gallopLower(times: Float64Array, n: number, t: number, from: number): number {
-  let lo = from
-  let step = 1
-  let hi = from
-  while (hi < n && times[hi]! < t) {
-    lo = hi + 1
-    hi += step
-    step *= 2
-  }
-  return lowerBound(times, Math.min(hi + 1, n), t, lo)
-}
-
 /** t 이하인 마지막 변화 번호. 첫 변화보다 이르면 -1 */
 export function indexAt(times: Float64Array, n: number, t: number): number {
   return upperBound(times, n, t) - 1
-}
-
-export interface Groups {
-  /** 그룹 g 는 변화 [start[g], end[g]) */
-  start: Int32Array
-  end: Int32Array
-  count: number
-}
-
-export function makeGroups(capacity: number): Groups {
-  return { start: new Int32Array(capacity), end: new Int32Array(capacity), count: 0 }
-}
-
-/**
- * 시간 창 (tL, tR] 안의 변화를 화면 픽셀 한 칸(열)에 하나씩 묶는다.
- * scale 은 틱당 픽셀. 한 열에 변화가 둘 이상이면 호출한 쪽이 "바쁜 칸"으로 칠한다.
- * 변화가 아주 많아도 비용은 열 수 × log(n) 이라 확대 수준과 상관없이 한 프레임 안에 끝난다.
- */
-export function lodGroups(times: Float64Array, n: number, tL: number, tR: number, scale: number, out: Groups): void {
-  out.count = 0
-  const cap = out.start.length
-  let j = upperBound(times, n, tL)
-  let g = 0
-  while (j < n && times[j]! <= tR && g < cap) {
-    const col = Math.floor((times[j]! - tL) * scale)
-    const colEnd = tL + (col + 1) / scale
-    let k = j + 1
-    if (k < n && times[k]! < colEnd) k = gallopLower(times, n, colEnd, k)
-    out.start[g] = j
-    out.end[g] = k
-    g += 1
-    j = k
-  }
-  out.count = g
 }
 
 /* ── 값 글자 ───────────────────────────────────────────────────────── */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseVcdBytes } from './parser'
 import { clockEdges, slotStarts, vcdToDoc } from './toDoc'
 import { MAX_CYCLES } from '../core/model'
-import { deserializeSession, resolveRows, serializeSession, sessionFileName, varPath } from './session'
+import { deserializeSession, sessionFileName, varPath } from './session'
 
 const enc = new TextEncoder()
 
@@ -127,31 +127,6 @@ describe('vcdToDoc', () => {
 
 describe('session', () => {
   const { h } = setup()
-  it('round-trips', () => {
-    const text = serializeSession({
-      header: h,
-      file: { name: 'a.vcd', size: 123, path: null },
-      radix: 'dec',
-      rows: [
-        { id: 'a', varIndex: 2, color: 'blue', radix: 'bin' },
-        { id: 'b', varIndex: 0, color: null, radix: null },
-      ],
-      regions: [{ id: 'r1', t0: 5, t1: 25, color: 'green', label: 'burst' }],
-      markers: [{ id: 'm1', t: 12 }],
-      view: { t0: 0, t1: 30 },
-    })
-    const s = deserializeSession(text)!
-    expect(s.radix).toBe('dec')
-    expect(s.rows.map((r) => r.path)).toEqual(['top.data_bus [7:0]', 'top.clk'])
-    expect(s.regions).toEqual([{ t0: 5, t1: 25, color: 'green', label: 'burst' }])
-    expect(s.markers).toEqual([12])
-    let n = 0
-    const resolved = resolveRows(h, s.rows, () => `row${(n += 1)}`)
-    expect(resolved.rows.map((r) => r.varIndex)).toEqual([2, 0])
-    expect(resolved.rows[0]!.color).toBe('blue')
-    expect(resolved.missing).toBe(0)
-  })
-
   it('rejects garbage and fills defaults', () => {
     expect(deserializeSession('nope')).toBeNull()
     expect(deserializeSession('{"version": 99}')).toBeNull()
@@ -160,11 +135,6 @@ describe('session', () => {
     expect(s.regions[0]).toMatchObject({ t0: 2, t1: 9, color: 'yellow' })
     expect(s.view).toBeNull()
     expect(s.radix).toBe('hex')
-  })
-
-  it('counts rows that no longer exist', () => {
-    const r = resolveRows(h, [{ path: 'top.gone', color: null, radix: null }], () => 'x')
-    expect(r.missing).toBe(1)
   })
 
   it('names and paths', () => {

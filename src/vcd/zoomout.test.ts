@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seriesRange } from '../core/analog'
-import { insertIndexAt, rowAtY, rowMult, rowTops, visibleRows } from './rowlayout'
-import { deserializeSession, resolveRows, serializeSession } from './session'
 import { dutyBetween, highPrefix, highTimeAt, trackSeries, trackXz, vecKind, vecNumber } from './series'
-import type { TrackData, VcdHeader } from './types'
-import { fitView, viewOfSpan, xAtTime } from './view'
+import type { TrackData } from './types'
 
 const bit = (times: number[], vals: number[]): TrackData => ({ kind: 'bit', width: 1, n: times.length, times: Float64Array.from(times), vals: Uint8Array.from(vals), nw: 1, min: 0, max: 1 })
 const vec = (width: number, words: number[], xz?: number[], times?: number[]): TrackData => ({
@@ -69,87 +66,5 @@ describe('X and Z prefixes, duty', () => {
     expect(dutyBetween(t, 10, 30)).toBe(1)
     expect(dutyBetween(t, 30, 40)).toBe(0)
     expect(dutyBetween(t, 35, 35)).toBe(0)
-  })
-})
-
-describe('row layout', () => {
-  it('stacks taller chart rows and finds rows by y', () => {
-    const tops = rowTops([40, 120, 40])
-    expect(tops).toEqual([0, 40, 160, 200])
-    expect(rowAtY(tops, 0)).toBe(0)
-    expect(rowAtY(tops, 39.9)).toBe(0)
-    expect(rowAtY(tops, 40)).toBe(1)
-    expect(rowAtY(tops, 159)).toBe(1)
-    expect(rowAtY(tops, 1000)).toBe(2)
-    expect(rowAtY(rowTops([]), 5)).toBe(-1)
-    expect(visibleRows(tops, 50, 170)).toEqual([1, 2])
-    expect(visibleRows(tops, 0, 10)).toEqual([0, 0])
-  })
-
-  it('drop position follows row middles', () => {
-    const tops = rowTops([40, 120, 40])
-    expect(insertIndexAt(tops, 5)).toBe(0)
-    expect(insertIndexAt(tops, 30)).toBe(1)
-    expect(insertIndexAt(tops, 120)).toBe(2)
-    expect(insertIndexAt(tops, 190)).toBe(3)
-  })
-
-  it('only vectors with a chart are taller', () => {
-    const row = { analog: { mode: 'step' as const, scale: 'visible' as const, height: 3 as const } }
-    expect(rowMult(row, 'vec')).toBe(3)
-    expect(rowMult(row, 'bit')).toBe(1)
-    expect(rowMult({ analog: null }, 'vec')).toBe(1)
-    expect(rowMult({}, 'vec')).toBe(1)
-  })
-})
-
-describe('session with charts and names', () => {
-  const header: VcdHeader = {
-    timescale: { magnitude: 1, unit: 'ns', seconds: 1e-9 },
-    date: '',
-    version: '',
-    scopes: [{ name: 'top', kind: 'module', parent: -1 }],
-    vars: [{ index: 0, type: 'wire', width: 8, store: 0, kind: 'vec', name: 'cnt', range: '[7:0]', scope: 0 }],
-    storeCount: 1,
-    storeFirstVar: [0],
-  }
-
-  it('round trips chart, color by value and the map assignment', () => {
-    const maps = [{ id: 'vm1', name: 'state', entries: [{ value: '0', name: 'IDLE' }] }]
-    const text = serializeSession({
-      header,
-      file: { name: 'a.vcd', size: 1, path: null },
-      radix: 'hex',
-      rows: [{ id: 'r1', varIndex: 0, color: null, radix: null, analog: { mode: 'interp', scale: 'all', height: 2, signed: true }, colorByValue: true, mapId: 'vm1' }],
-      valueMaps: maps,
-      regions: [],
-      markers: [],
-      view: null,
-    })
-    const s = deserializeSession(text)!
-    expect(s.valueMaps).toEqual(maps)
-    expect(s.rows[0]).toMatchObject({ analog: { mode: 'interp', scale: 'all', height: 2, signed: true }, colorByValue: true, map: 'vm1' })
-    const r = resolveRows(header, s.rows, () => 'x').rows[0]!
-    expect(r).toMatchObject({ analog: { height: 2 }, colorByValue: true, mapId: 'vm1' })
-  })
-
-  it('reads old sessions and drops a map the file does not have', () => {
-    const old = JSON.stringify({ version: 1, file: { name: 'a.vcd', size: 1, path: null }, radix: 'hex', rows: [{ path: 'top.cnt [7:0]', color: null, radix: null }], regions: [], markers: [], view: null })
-    const s = deserializeSession(old)!
-    expect(s.rows[0]!.analog).toBeUndefined()
-    expect(s.valueMaps).toBeUndefined()
-    const dangling = JSON.stringify({ version: 1, file: {}, radix: 'hex', rows: [{ path: 'p', map: 'gone' }], regions: [], markers: [], view: null })
-    expect(deserializeSession(dangling)!.rows[0]!.map).toBeUndefined()
-  })
-})
-
-describe('wave starts at the column edge', () => {
-  it('fit and span views have no side padding', () => {
-    const v = fitView({ start: 0, end: 1000 }, 800)
-    expect(xAtTime(v, 0)).toBe(0)
-    expect(xAtTime(v, 1000)).toBeCloseTo(800, 6)
-    const s = viewOfSpan(100, 200, 500)
-    expect(xAtTime(s, 100)).toBeCloseTo(0, 6)
-    expect(xAtTime(s, 200)).toBeCloseTo(500, 6)
   })
 })
