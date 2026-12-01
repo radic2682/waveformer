@@ -33,6 +33,8 @@ export interface DensityLayers {
   zband: string
   /** periodic stretches, drawn as a thin hatched band with the frequency */
   clocks: ClockBand[]
+  /** marks for isolated pulses and glitches narrower than a few pixels: filled bars at their true x */
+  ticks: string
 }
 
 /** Half period (slots) when the transitions trans[from..to) are evenly spaced (about 50% duty), else 0. */
@@ -62,6 +64,56 @@ export function dutyOf(src: RowSource, n: number, s: number, e: number): number 
   const len = e - s
   const known = len - ser.xs(s, e) - ser.zs(s, e)
   return known > 0 ? ser.ones(s, e) / known : 0.5
+}
+
+/** A pulse or glitch narrower than this many pixels would be a hairline, so it gets a mark of this width. */
+export const TICK_MIN_PX = 3
+/** More changes than this in the window means dense activity: no isolated events to point at. */
+const TICK_SCAN_CAP = 8000
+
+export interface EventMark {
+  /** center and width in pixels; the center is slot * slotW from the start of the row */
+  cx: number
+  w: number
+  /** changes inside the mark (2 for a plain pulse) */
+  count: number
+}
+
+/**
+ * Isolated short events of a row: changes closer together than `minPx` pixels form one cluster. A cluster of two or
+ * more changes that fits inside `minPx` is a pulse or glitch (a value that came and went, or a short value of a bus)
+ * and gets a mark at least `minPx` wide. A lone change is a level step and needs none; a wider cluster is either
+ * visible as it is or part of a burst, which is drawn as a band. Reads only the change list, so it works for a
+ * diagram row and a dump track alike.
+ */
+export function shortEvents(src: RowSource, n: number, slotA: number, slotB: number, slotW: number, bit: boolean, breaks?: readonly number[], minPx = TICK_MIN_PX): EventMark[] {
+  const ser = asSeries(src, n, bit, breaks)
+  const i0 = Math.max(0, ser.tlower(slotA) - 1)
+  const i1 = Math.min(ser.tcount, ser.tlower(slotB) + 1)
+  if (i1 - i0 < 2 || i1 - i0 > TICK_SCAN_CAP) return []
+  const out: EventMark[] = []
+  const gap = minPx / slotW
+  let first = ser.tat(i0)
+  let last = first
+  let count = 1
+  const flush = () => {
+    const mid = (first + last) / 2
+    if (count >= 2 && (last - first) * slotW < minPx && mid >= slotA - gap && mid <= slotB + gap) out.push({ cx: mid * slotW, w: Math.max(minPx, (last - first) * slotW), count })
+  }
+  for (let j = i0 + 1; j < i1; j += 1) {
+    const b = ser.tat(j)
+    if (b - last < gap) {
+      last = b
+      count += 1
+    } else {
+      flush()
+      first = b
+      last = b
+      count = 1
+    }
+  }
+  flush()
+  return out
 }
 
 export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, breaks?: readonly number[]): DensityLayers {
@@ -154,7 +206,12 @@ export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, brea
       i = j
     }
   }
-  return { d: lines.join(''), duty: duty.join(''), xband: xband.join(''), zband: zband.join(''), clocks }
+  const ticks: string[] = []
+  for (const m of shortEvents(ser, a.n, a.slotA, a.slotB, a.slotW, bit, breaks)) {
+    const x0 = f(m.cx - k0 * a.cell * a.slotW - m.w / 2)
+    ticks.push(`M${x0} ${f(a.top - 2)}h${f(m.w)}V${f(a.bottom + 2)}h${f(-m.w)}Z`)
+  }
+  return { d: lines.join(''), duty: duty.join(''), xband: xband.join(''), zband: zband.join(''), clocks, ticks: ticks.join('') }
 }
 
 /** "100 MHz", "2.5 kHz": the frequency for a period in seconds. */

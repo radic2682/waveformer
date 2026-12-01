@@ -1,131 +1,127 @@
 /**
- * 신호 고르는 계층 목록. 5만 개가 넘어도 보이는 줄만 만든다(고정 높이 가상 스크롤).
- * 검색은 경로 전체에서 낱말마다 부분 일치를 찾는다.
+ * The signal picker of a dump tab: a dialog with a search box (words, `*` and `?` globs), the scope tree or the
+ * search result on the left, the signals that are shown now on the right, filters for bits and buses and for
+ * signals already shown, multi-select (checkbox, Ctrl, Shift, keyboard) and a footer that counts the selection.
+ * The list is virtual (fixed row height), so a file with 50,000 signals costs the same as a small one.
+ * The list rows come from pickerTree.ts and the matching from pickerFilter.ts; this file only draws and handles input.
  */
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { CaretDown, CaretRight, Check, MagnifyingGlass, Plus, X } from '@phosphor-icons/react'
 import type { VcdHeader } from './types'
-import { varPath } from './session'
 import { ContextMenu } from '../app/menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../app/menu/model'
+import { Dialog } from '../app/shell/Dialog'
 import type { MessageKey } from '../i18n'
 import { scopeMenuItems, varMenuItems } from './menus'
+import { type KindFilter, compactCount } from './pickerFilter'
+import { MAX_ADD, MAX_SEARCH, type PickItem, buildIndex, collectVars, pickList, varFilter } from './pickerTree'
 import { useT } from '../i18n/react'
 
-const ITEM_H = 24
-const MAX_FOLDER_ADD = 400
-const MAX_SEARCH = 4000
-
-type Item =
-  | { k: 'scope'; scope: number; depth: number; open: boolean; count: number }
-  | { k: 'var'; v: number; depth: number; path?: string }
-
-interface Index {
-  childScopes: number[][]
-  rootScopes: number[]
-  scopeVars: number[][]
-  rootVars: number[]
-  paths: string[]
-  lower: string[]
-  subtree: number[]
-}
-
-function buildIndex(h: VcdHeader): Index {
-  const n = h.scopes.length
-  const childScopes: number[][] = Array.from({ length: n }, () => [])
-  const rootScopes: number[] = []
-  h.scopes.forEach((s, i) => (s.parent >= 0 ? childScopes[s.parent]!.push(i) : rootScopes.push(i)))
-  const scopeVars: number[][] = Array.from({ length: n }, () => [])
-  const rootVars: number[] = []
-  const paths: string[] = new Array(h.vars.length)
-  const lower: string[] = new Array(h.vars.length)
-  for (const v of h.vars) {
-    if (v.scope >= 0) scopeVars[v.scope]!.push(v.index)
-    else rootVars.push(v.index)
-    paths[v.index] = varPath(h, v)
-    lower[v.index] = paths[v.index]!.toLowerCase()
-  }
-  // 하위 신호 수
-  const subtree = new Array<number>(n).fill(0)
-  for (let i = n - 1; i >= 0; i -= 1) {
-    subtree[i]! += scopeVars[i]!.length
-    const p = h.scopes[i]!.parent
-    if (p >= 0) subtree[p]! += subtree[i]!
-  }
-  return { childScopes, rootScopes, scopeVars, rootVars, paths, lower, subtree }
-}
+const ROW_H = 28
+const KINDS: { id: KindFilter; label: MessageKey }[] = [
+  { id: 'all', label: 'vcd.pick.kindAll' },
+  { id: 'bit', label: 'vcd.pick.kindBit' },
+  { id: 'bus', label: 'vcd.pick.kindBus' },
+]
 
 export interface SignalPickerProps {
   header: VcdHeader
-  /** 저장소별 변화 수(색인이 끝나면) */
+  /** changes per store (when the index is done) */
   counts: Uint32Array | null
-  shownVars: Set<number>
+  /** paths of the signals the tab shows now, in row order */
+  shownPaths: readonly string[]
   onAdd: (vars: number[]) => void
+  onRemove: (paths: string[]) => void
+  onClose: () => void
 }
 
-export const SignalPicker = memo(function SignalPicker({ header, counts, shownVars, onAdd }: SignalPickerProps) {
-  const t = useT()
-  const index = useMemo(() => buildIndex(header), [header])
-  const [query, setQuery] = useState('')
-  const deferred = useDeferredValue(query)
-  const [open, setOpen] = useState<Set<number>>(() => new Set(index.rootScopes.slice(0, 1)))
-  const [picked, setPicked] = useState<Set<number>>(new Set())
-  const [anchor, setAnchor] = useState<number | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
+/** Fixed-height virtual list: the rows to build and the scroll position. */
+function useVirtual(count: number) {
+  const ref = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState(0)
-  const [height, setHeight] = useState(400)
-
+  const [height, setHeight] = useState(300)
   useEffect(() => {
-    const el = bodyRef.current
+    const el = ref.current
     if (!el) return
     const ro = new ResizeObserver(() => setHeight(el.clientHeight))
     ro.observe(el)
     setHeight(el.clientHeight)
     return () => ro.disconnect()
   }, [])
+  const first = Math.max(0, Math.floor(scroll / ROW_H) - 4)
+  const last = Math.min(count - 1, Math.ceil((scroll + height) / ROW_H) + 4)
+  return { ref, first, last, onScroll: (e: React.UIEvent<HTMLDivElement>) => setScroll(e.currentTarget.scrollTop) }
+}
 
-  const terms = useMemo(() => deferred.toLowerCase().split(/\s+/).filter(Boolean), [deferred])
-  const searching = terms.length > 0
+/** "u0.cmd_en" -> name "cmd_en", scope "u0" (the scope text is dim next to the name). */
+function splitPath(path: string): { name: string; scope: string } {
+  const i = path.lastIndexOf('.')
+  return i < 0 ? { name: path, scope: '' } : { name: path.slice(i + 1), scope: path.slice(0, i) }
+}
 
-  const { items, truncated, total } = useMemo(() => {
-    const out: Item[] = []
-    if (searching) {
-      let total = 0
-      for (let i = 0; i < header.vars.length; i += 1) {
-        const lw = index.lower[i]!
-        let ok = true
-        for (const t of terms) {
-          if (!lw.includes(t)) {
-            ok = false
-            break
-          }
-        }
-        if (!ok) continue
-        total += 1
-        if (out.length < MAX_SEARCH) out.push({ k: 'var', v: i, depth: 0, path: index.paths[i] })
-      }
-      return { items: out, truncated: total > out.length, total }
+export const SignalPicker = memo(function SignalPicker({ header, counts, shownPaths, onAdd, onRemove, onClose }: SignalPickerProps) {
+  const t = useT()
+  const index = useMemo(() => buildIndex(header), [header])
+  const [query, setQuery] = useState('')
+  const deferred = useDeferredValue(query)
+  const [kind, setKind] = useState<KindFilter>('all')
+  const [hideShown, setHideShown] = useState(false)
+  const [open, setOpen] = useState<Set<number>>(() => new Set(header.scopes.length <= 16 ? header.scopes.map((_, i) => i) : index.rootScopes.slice(0, 1)))
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [anchor, setAnchor] = useState(-1)
+  const [cur, setCur] = useState(-1)
+  const [flash, setFlash] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; target: MessageKey } | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const shownVars = useMemo(() => {
+    const s = new Set<number>()
+    for (const p of shownPaths) {
+      const v = index.byPath.get(p)
+      if (v !== undefined) s.add(v)
     }
-    const walkScope = (s: number, depth: number) => {
-      const isOpen = open.has(s)
-      out.push({ k: 'scope', scope: s, depth, open: isOpen, count: index.subtree[s]! })
-      if (!isOpen) return
-      for (const c of index.childScopes[s]!) walkScope(c, depth + 1)
-      for (const v of index.scopeVars[s]!) out.push({ k: 'var', v, depth: depth + 1 })
-    }
-    for (const s of index.rootScopes) walkScope(s, 0)
-    for (const v of index.rootVars) out.push({ k: 'var', v, depth: 0 })
-    return { items: out, truncated: false, total: out.length }
-  }, [header, index, terms, searching, open])
+    return s
+  }, [shownPaths, index])
 
-  const first = Math.max(0, Math.floor(scroll / ITEM_H) - 3)
-  const last = Math.min(items.length - 1, Math.ceil((scroll + height) / ITEM_H) + 3)
+  const filters = useMemo(() => ({ query: deferred, kind, hideShown }), [deferred, kind, hideShown])
+  const list = useMemo(() => pickList(header, index, filters, shownVars, open), [header, index, filters, shownVars, open])
+  const items = list.items
+  const pass = useMemo(() => varFilter(header, index, filters, shownVars), [header, index, filters, shownVars])
+  const left = useVirtual(items.length)
+  const right = useVirtual(shownPaths.length)
 
-  const varCount = (v: number): number | null => {
-    if (!counts) return null
-    return counts[header.vars[v]!.store] ?? 0
+  useEffect(() => {
+    if (!flash) return
+    const id = window.setTimeout(() => setFlash(null), 2600)
+    return () => window.clearTimeout(id)
+  }, [flash])
+
+  // keep the cursor row on screen
+  useEffect(() => {
+    const el = left.ref.current
+    if (!el || cur < 0) return
+    const top = cur * ROW_H
+    if (top < el.scrollTop) el.scrollTop = top
+    else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight
+  }, [cur, left.ref])
+
+  const countOf = (v: number): number | null => (counts ? (counts[header.vars[v]!.store] ?? 0) : null)
+
+  const pickedNew = useMemo(() => [...picked].filter((v) => !shownVars.has(v)), [picked, shownVars])
+  const listed = useMemo(() => items.filter((i): i is Extract<PickItem, { k: 'var' }> => i.k === 'var' && !shownVars.has(i.v)), [items, shownVars])
+
+  const add = (vars: number[]) => {
+    const list = [...new Set(vars)].filter((v) => !shownVars.has(v)).sort((a, b) => a - b)
+    if (list.length === 0) return
+    onAdd(list.slice(0, MAX_ADD))
+    setFlash(t('vcd.pick.added', { n: Math.min(list.length, MAX_ADD) }))
   }
+  const addPicked = () => {
+    add(pickedNew)
+    setPicked(new Set())
+  }
+  const addListed = () => add(listed.map((i) => i.v))
+  const addScope = (s: number) => add(collectVars(index, s, pass))
 
   const toggleScope = (s: number) =>
     setOpen((prev) => {
@@ -135,201 +131,379 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownVa
       return next
     })
 
-  const collectVars = (s: number, out: number[]) => {
-    for (const v of index.scopeVars[s]!) out.push(v)
-    for (const c of index.childScopes[s]!) collectVars(c, out)
-  }
-
-  const clickVar = (e: React.MouseEvent, flatIndex: number, v: number) => {
-    if (e.shiftKey && anchor != null) {
-      const a = Math.min(anchor, flatIndex)
-      const b = Math.max(anchor, flatIndex)
-      const next = new Set(e.ctrlKey || e.metaKey ? picked : [])
-      for (let i = a; i <= b; i += 1) {
-        const it = items[i]
-        if (it?.k === 'var') next.add(it.v)
-      }
-      setPicked(next)
-      return
-    }
-    setAnchor(flatIndex)
-    if (e.ctrlKey || e.metaKey) {
-      const next = new Set(picked)
+  const togglePick = (v: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
       if (next.has(v)) next.delete(v)
       else next.add(v)
-      setPicked(next)
-    } else setPicked(new Set([v]))
+      return next
+    })
+
+  const rangePick = (a: number, b: number, keep: boolean) => {
+    const next = new Set(keep ? picked : [])
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i += 1) {
+      const it = items[i]
+      if (it?.k === 'var' && !shownVars.has(it.v)) next.add(it.v)
+    }
+    setPicked(next)
   }
 
-  const addPicked = () => {
-    const list = [...picked].filter((v) => !shownVars.has(v)).sort((a, b) => a - b)
-    if (list.length) onAdd(list)
-    setPicked(new Set())
+  const clickVar = (e: React.MouseEvent, flat: number, v: number) => {
+    setCur(flat)
+    if (shownVars.has(v)) return
+    if (e.shiftKey && anchor >= 0) {
+      rangePick(anchor, flat, e.ctrlKey || e.metaKey)
+      return
+    }
+    setAnchor(flat)
+    if (e.ctrlKey || e.metaKey) togglePick(v)
+    else setPicked(new Set([v]))
   }
 
-  const addAllVisible = () => {
-    const list = items.filter((i): i is Extract<Item, { k: 'var' }> => i.k === 'var').map((i) => i.v)
-    onAdd(list.filter((v) => !shownVars.has(v)).slice(0, MAX_FOLDER_ADD))
+  /** Keys of the list: arrows, Home/End, Page, Space, Enter, Ctrl+A, and ←/→ to close and open a scope. */
+  const onListKey = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        setPicked(new Set(listed.map((i) => i.v)))
+      } else if (!e.key.startsWith('Arrow')) e.stopPropagation()
+    }
+    if (items.length === 0) return
+    const page = Math.max(1, Math.floor((left.ref.current?.clientHeight ?? 280) / ROW_H) - 1)
+    const move = (to: number) => {
+      const n = Math.max(0, Math.min(items.length - 1, to))
+      e.preventDefault()
+      setCur(n)
+      const it = items[n]
+      if (e.shiftKey) rangePick(anchor >= 0 ? anchor : Math.max(0, cur), n, e.ctrlKey || e.metaKey)
+      else if (!(e.ctrlKey || e.metaKey)) {
+        setAnchor(n)
+        if (it?.k === 'var') setPicked(new Set([it.v]))
+      }
+    }
+    const c = cur < 0 ? 0 : cur
+    const it = items[c]
+    switch (e.key) {
+      case 'ArrowDown':
+        return move(cur < 0 ? 0 : c + 1)
+      case 'ArrowUp':
+        return move(c - 1)
+      case 'PageDown':
+        return move(c + page)
+      case 'PageUp':
+        return move(c - page)
+      case 'Home':
+        return move(0)
+      case 'End':
+        return move(items.length - 1)
+      case 'ArrowRight':
+        if (it?.k === 'scope' && !it.open) {
+          e.preventDefault()
+          toggleScope(it.scope)
+        } else if (it?.k === 'scope') move(c + 1)
+        return
+      case 'ArrowLeft':
+        if (it?.k === 'scope' && it.open) {
+          e.preventDefault()
+          toggleScope(it.scope)
+        } else if (it && !list.flat) {
+          // from a signal or a closed scope to the scope that holds it
+          for (let i = c - 1; i >= 0; i -= 1) {
+            const p = items[i]!
+            if (p.k === 'scope' && p.depth < it.depth) return move(i)
+          }
+        }
+        return
+      case ' ':
+        e.preventDefault()
+        if (it?.k === 'var') {
+          setAnchor(c)
+          if (!shownVars.has(it.v)) togglePick(it.v)
+        } else if (it?.k === 'scope') toggleScope(it.scope)
+        return
+      case 'Enter':
+        e.preventDefault()
+        if (it?.k === 'scope') toggleScope(it.scope)
+        else if (pickedNew.length) addPicked()
+        else if (it?.k === 'var') add([it.v])
+        return
+      default:
+        // typing in the list goes to the search box
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) inputRef.current?.focus()
+    }
   }
+
+  const foot = pickedNew.length ? t('vcd.pick.picked', { n: pickedNew.length.toLocaleString() }) : t('vcd.pick.pickedNone')
+  const capped = listed.length > MAX_ADD
+  const metaText = list.flat
+    ? list.truncated
+      ? t('vcd.pick.foundTruncated', { total: list.total.toLocaleString(), max: MAX_SEARCH.toLocaleString() })
+      : t('vcd.pick.found', { total: list.total.toLocaleString() })
+    : t('vcd.pick.total', { n: list.total.toLocaleString() })
 
   return (
-    <div className="vp">
-      {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
-      <div className="vp-search">
-        <MagnifyingGlass size={14} />
-        <input
-          value={query}
-          placeholder={t('vcd.pick.search')}
-          aria-label={t('vcd.pick.search')}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setQuery('')
-            else if (e.key === 'Enter') addPicked()
-            e.stopPropagation()
-          }}
-        />
-        {query ? (
-          <button type="button" className="icon-btn" title={t('vcd.pick.clear')} aria-label={t('vcd.pick.clear')} onClick={() => setQuery('')}>
-            <X size={12} />
+    <Dialog
+      title={t('vcd.picker.title')}
+      width={780}
+      className="pk-dialog"
+      onClose={onClose}
+      footer={
+        <>
+          <span className={`pk-foot${flash ? ' flash' : ''}`} aria-live="polite">
+            {flash ?? foot}
+          </span>
+          <span className="dialog-spacer" />
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.close')}
           </button>
-        ) : null}
-      </div>
-      <div className="vp-meta">
-        <span>{searching ? (truncated ? t('vcd.pick.foundTruncated', { total: total.toLocaleString(), max: MAX_SEARCH.toLocaleString() }) : t('vcd.pick.found', { total: total.toLocaleString() })) : t('vcd.pick.total', { n: header.vars.length.toLocaleString() })}</span>
-        {searching && items.length > 0 ? (
-          <button type="button" className="vp-link" title={t('vcd.pick.addAllTip')} onClick={addAllVisible}>
+          <button type="button" className="btn" disabled={listed.length === 0} title={capped ? t('vcd.pick.cap', { max: MAX_ADD.toLocaleString() }) : t('vcd.pick.addAllTip')} onClick={addListed}>
             {t('vcd.pick.addAll')}
           </button>
-        ) : null}
-      </div>
-      <div className="vp-body" ref={bodyRef} onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
-        <div style={{ height: items.length * ITEM_H, position: 'relative' }}>
-          {items.slice(first, last + 1).map((it, k) => {
-            const flat = first + k
-            // 신호 이름이 같은 깊이의 모듈 이름과 세로로 맞도록 화살표 자리만큼 들인다(검색 결과는 평평한 목록)
-            const style = { top: flat * ITEM_H, height: ITEM_H, paddingLeft: 8 + it.depth * 14 + (it.k === 'var' && !searching ? 17 : 0) }
-            if (it.k === 'scope') {
-              const sc = header.scopes[it.scope]!
-              return (
-                <div
-                  key={`s${it.scope}`}
-                  className="vp-item vp-scope"
-                  style={style}
-                  role="treeitem"
-                  aria-expanded={it.open}
-                  onClick={() => toggleScope(it.scope)}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    setMenu({ target: 'ctx.t.module',
-                      x: e.clientX,
-                      y: e.clientY,
-                      items: scopeMenuItems({
-                        open: it.open,
-                        act: {
-                          toggle: () => toggleScope(it.scope),
-                          addAll: () => {
-                            const list: number[] = []
-                            collectVars(it.scope, list)
-                            onAdd(list.filter((v) => !shownVars.has(v)).slice(0, MAX_FOLDER_ADD))
-                          },
-                        },
-                      }),
-                    })
-                  }}
-                  title={sc.name}
-                >
-                  {it.open ? <CaretDown size={11} /> : <CaretRight size={11} />}
-                  <span className="vp-name">{sc.name}</span>
-                  <span className="vp-n">{it.count}</span>
-                  <button
-                    type="button"
-                    className="icon-btn vp-add"
-                    title={t('vcd.pick.addModule')}
-                    aria-label={t('vcd.pick.addModule')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      const list: number[] = []
-                      collectVars(it.scope, list)
-                      onAdd(list.filter((v) => !shownVars.has(v)).slice(0, MAX_FOLDER_ADD))
-                    }}
-                  >
-                    <Plus size={12} />
-                  </button>
-                </div>
-              )
-            }
-            const v = header.vars[it.v]!
-            const shown = shownVars.has(it.v)
-            const c = varCount(it.v)
-            return (
-              <div
-                key={`v${it.v}`}
-                className={`vp-item vp-var${picked.has(it.v) ? ' picked' : ''}${shown ? ' shown' : ''}`}
-                style={style}
-                role="treeitem"
-                aria-selected={picked.has(it.v)}
-                title={`${it.path ?? index.paths[it.v]}${c != null ? `\n${t('vcd.pick.changes', { n: c.toLocaleString() })}` : ''}`}
-                onClick={(e) => clickVar(e, flat, it.v)}
-                onContextMenu={(e) => {
+          <button type="button" className="btn primary" disabled={pickedNew.length === 0} onClick={addPicked}>
+            {t('vcd.pick.addBtn')}
+          </button>
+        </>
+      }
+    >
+      {menu ? <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t(menu.target))} entries={menu.items} onClose={() => setMenu(null)} /> : null}
+      <div className="pk">
+        <div className="pk-tools">
+          <div className="pk-search">
+            <MagnifyingGlass size={14} />
+            <input
+              ref={inputRef}
+              data-autofocus
+              data-esc-own
+              value={query}
+              placeholder={t('vcd.pick.searchHint')}
+              aria-label={t('vcd.pick.search')}
+              spellCheck={false}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
                   e.preventDefault()
-                  // 고른 줄 밖을 누르면 그 줄만 고른다
-                  const group = picked.has(it.v) ? picked : new Set([it.v])
-                  if (group !== picked) {
-                    setPicked(group)
-                    setAnchor(flat)
+                  if (query) setQuery('')
+                  else onClose()
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  left.ref.current?.focus()
+                  if (cur < 0 && items.length) setCur(0)
+                } else if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (pickedNew.length) addPicked()
+                  else if (items.length) {
+                    left.ref.current?.focus()
+                    if (cur < 0) setCur(0)
                   }
-                  setMenu({ target: 'ctx.t.signal',
-                    x: e.clientX,
-                    y: e.clientY,
-                    items: varMenuItems({
-                      shown,
-                      pickedCount: group.size,
-                      act: {
-                        add: () => onAdd([it.v]),
-                        addPicked: () => {
-                          const list = [...group].filter((x) => !shownVars.has(x)).sort((a, b) => a - b)
-                          if (list.length) onAdd(list)
-                          setPicked(new Set())
-                        },
-                        copyPath: () => void navigator.clipboard?.writeText(it.path ?? index.paths[it.v] ?? v.name).catch(() => undefined),
-                      },
-                    }),
-                  })
-                }}
-                onDoubleClick={() => {
-                  if (!shown) onAdd([it.v])
-                  setPicked(new Set())
-                }}
-              >
-                <span className="vp-name">{it.path ?? v.name}</span>
-                {v.kind === 'bit' ? null : <span className="vp-kind">{v.kind === 'real' ? 'real' : `[${v.width - 1}:0]`}</span>}
-                {shown ? (
-                  <Check size={12} className="vp-check" />
-                ) : (
-                  <button
-                    type="button"
-                    className="icon-btn vp-add"
-                    title={t('vcd.pick.addSignal')}
-                    aria-label={t('vcd.pick.addSignal')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onAdd([it.v])
-                    }}
-                  >
-                    <Plus size={12} />
-                  </button>
-                )}
-              </div>
-            )
-          })}
+                }
+              }}
+            />
+            {query ? (
+              <button type="button" className="icon-btn" title={t('vcd.pick.clear')} aria-label={t('vcd.pick.clear')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>
+                <X size={12} />
+              </button>
+            ) : null}
+          </div>
+          <div className="pk-seg" role="radiogroup" aria-label={t('vcd.pick.kindLabel')}>
+            {KINDS.map((k) => (
+              <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={kind === k.id ? 'on' : ''} onClick={() => setKind(k.id)}>
+                {t(k.label)}
+              </button>
+            ))}
+          </div>
+          <label className="pk-check">
+            <input type="checkbox" checked={hideShown} onChange={(e) => setHideShown(e.target.checked)} />
+            <span>{t('vcd.pick.hideShown')}</span>
+          </label>
         </div>
-        {items.length === 0 ? <div className="vp-none">{searching ? t('vcd.pick.noMatch') : t('vcd.pick.none')}</div> : null}
+        <div className="pk-cols">
+          <section className="pk-pane pk-avail" aria-label={t('vcd.picker.title')}>
+            <div className="pk-meta">
+              <span>{metaText}</span>
+            </div>
+            <div
+              className="pk-list"
+              ref={left.ref}
+              tabIndex={0}
+              role="listbox"
+              aria-multiselectable="true"
+              data-keys-own
+              onScroll={left.onScroll}
+              onKeyDown={onListKey}
+              onFocus={() => {
+                if (cur < 0 && items.length) setCur(0)
+              }}
+            >
+              <div style={{ height: items.length * ROW_H, position: 'relative' }}>
+                {items.slice(left.first, left.last + 1).map((it, k) => {
+                  const flat = left.first + k
+                  const style = { top: flat * ROW_H, height: ROW_H, paddingLeft: 8 + it.depth * 14 }
+                  if (it.k === 'scope') {
+                    const sc = header.scopes[it.scope]!
+                    return (
+                      <div
+                        key={`s${it.scope}`}
+                        className={`pk-row pk-scope${cur === flat ? ' cur' : ''}`}
+                        style={style}
+                        role="option"
+                        aria-selected={false}
+                        aria-expanded={it.open}
+                        title={sc.name}
+                        onClick={() => {
+                          setCur(flat)
+                          toggleScope(it.scope)
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setMenu({
+                            target: 'ctx.t.module',
+                            x: e.clientX,
+                            y: e.clientY,
+                            items: scopeMenuItems({ open: it.open, act: { toggle: () => toggleScope(it.scope), addAll: () => addScope(it.scope) } }),
+                          })
+                        }}
+                      >
+                        {it.open ? <CaretDown size={11} /> : <CaretRight size={11} />}
+                        <span className="pk-nm">{sc.name}</span>
+                        <span className="pk-n">{it.count.toLocaleString()}</span>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          className="icon-btn pk-add"
+                          title={t('vcd.pick.addModule')}
+                          aria-label={t('vcd.pick.addModule')}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            addScope(it.scope)
+                          }}
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    )
+                  }
+                  const v = header.vars[it.v]!
+                  const shown = shownVars.has(it.v)
+                  const isPicked = picked.has(it.v)
+                  const c = countOf(it.v)
+                  const path = it.path ?? index.paths[it.v]!
+                  const sp = { name: v.name, scope: it.path ? splitPath(it.path).scope : '' }
+                  return (
+                    <div
+                      key={`v${it.v}`}
+                      className={`pk-row pk-var${isPicked ? ' picked' : ''}${shown ? ' shown' : ''}${cur === flat ? ' cur' : ''}`}
+                      style={style}
+                      role="option"
+                      aria-selected={isPicked}
+                      title={`${path}${c != null ? `\n${t('vcd.pick.changes', { n: c.toLocaleString() })}` : ''}`}
+                      onClick={(e) => clickVar(e, flat, it.v)}
+                      onDoubleClick={() => add([it.v])}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        // a row outside the selection selects only itself
+                        const group = picked.has(it.v) ? picked : new Set([it.v])
+                        if (group !== picked) {
+                          setPicked(group)
+                          setAnchor(flat)
+                          setCur(flat)
+                        }
+                        setMenu({
+                          target: 'ctx.t.signal',
+                          x: e.clientX,
+                          y: e.clientY,
+                          items: varMenuItems({
+                            shown,
+                            pickedCount: group.size,
+                            act: {
+                              add: () => add([it.v]),
+                              addPicked: () => {
+                                add([...group])
+                                setPicked(new Set())
+                              },
+                              copyPath: () => void navigator.clipboard?.writeText(path).catch(() => undefined),
+                            },
+                          }),
+                        })
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        className="pk-box"
+                        tabIndex={-1}
+                        checked={isPicked && !shown}
+                        disabled={shown}
+                        aria-label={sp.name}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => {
+                          setCur(flat)
+                          setAnchor(flat)
+                          togglePick(it.v)
+                        }}
+                      />
+                      <span className="pk-nm">{sp.name}</span>
+                      {sp.scope ? <span className="pk-scopepath">{sp.scope}</span> : null}
+                      <span className="pk-fill" />
+                      {v.kind === 'bit' ? null : <span className="pk-kind">{v.kind === 'real' ? 'real' : `[${v.width - 1}:0]`}</span>}
+                      {c != null ? <span className="pk-n">{compactCount(c)}</span> : null}
+                      {shown ? (
+                        <Check size={12} className="pk-check-ic" />
+                      ) : (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          className="icon-btn pk-add"
+                          title={t('vcd.pick.addSignal')}
+                          aria-label={t('vcd.pick.addSignal')}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            add([it.v])
+                          }}
+                        >
+                          <Plus size={12} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              {items.length === 0 ? <div className="pk-none">{deferred.trim() ? t('vcd.pick.noMatch') : t('vcd.pick.none')}</div> : null}
+            </div>
+          </section>
+          <section className="pk-pane pk-shown" aria-label={t('vcd.pick.shownHead', { n: shownPaths.length })}>
+            <div className="pk-meta">
+              <span>{t('vcd.pick.shownHead', { n: shownPaths.length.toLocaleString() })}</span>
+              {shownPaths.length > 0 ? (
+                <button type="button" className="pk-link" title={t('vcd.pick.removeAllTip')} onClick={() => onRemove([...shownPaths])}>
+                  {t('vcd.pick.removeAll')}
+                </button>
+              ) : null}
+            </div>
+            <div className="pk-list" ref={right.ref} onScroll={right.onScroll}>
+              <div style={{ height: shownPaths.length * ROW_H, position: 'relative' }}>
+                {shownPaths.slice(right.first, right.last + 1).map((p, k) => {
+                  const i = right.first + k
+                  const sp0 = splitPath(p)
+                  const sv = index.byPath.get(p)
+                  const sk = sv === undefined ? null : header.vars[sv]!
+                  const sp = { name: sk ? sk.name : sp0.name, scope: sp0.scope }
+                  return (
+                    <div key={`${i}:${p}`} className="pk-row pk-shownrow" style={{ top: i * ROW_H, height: ROW_H }} title={p}>
+                      <span className="pk-nm">{sp.name}</span>
+                      {sp.scope ? <span className="pk-scopepath">{sp.scope}</span> : null}
+                      <span className="pk-fill" />
+                      {sk && sk.kind !== 'bit' ? <span className="pk-kind">{sk.kind === 'real' ? 'real' : `[${sk.width - 1}:0]`}</span> : null}
+                      <button type="button" className="icon-btn pk-del" title={t('vcd.pick.removeShown')} aria-label={`${t('vcd.pick.removeShown')}: ${sp.name}`} onClick={() => onRemove([p])}>
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+              {shownPaths.length === 0 ? <div className="pk-none">{t('vcd.pick.shownNone')}</div> : null}
+            </div>
+          </section>
+        </div>
       </div>
-      <div className="vp-foot">
-        <button type="button" className="btn primary" disabled={picked.size === 0} onClick={addPicked}>
-          {picked.size ? t('vcd.pick.addN', { n: picked.size }) : t('vcd.pick.add')}
-        </button>
-      </div>
-    </div>
+    </Dialog>
   )
 })

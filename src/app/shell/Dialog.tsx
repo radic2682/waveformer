@@ -15,10 +15,13 @@ export function Dialog({
   closable = true,
   children,
   footer,
+  className,
 }: {
   title: string
   onClose: () => void
   width?: number
+  /** extra class on the box (a dialog that needs its own size or an edge-to-edge body) */
+  className?: string
   /** false 면 X 단추를 숨긴다(선택을 강제하는 확인 창). Esc 와 바깥 누르기는 그대로 onClose */
   closable?: boolean
   children: ReactNode
@@ -37,6 +40,8 @@ export function Dialog({
     first?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // a field marked data-esc-own decides itself (a search box clears its text first, then closes)
+        if (e.target instanceof HTMLElement && e.target.dataset.escOwn !== undefined) return
         e.stopPropagation()
         e.preventDefault()
         closeRef.current()
@@ -56,7 +61,8 @@ export function Dialog({
         }
       } else if (!(e.target instanceof HTMLInputElement) || e.ctrlKey || e.metaKey) {
         // 뒤쪽 화면의 단축키(Ctrl+S 등)가 대화상자 뒤에서 돌지 않게 막는다
-        if (e.ctrlKey || e.metaKey) e.stopPropagation()
+        // (a list that handles Ctrl+A itself is marked data-keys-own)
+        if ((e.ctrlKey || e.metaKey) && !(e.target instanceof HTMLElement && e.target.closest('[data-keys-own]'))) e.stopPropagation()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -73,7 +79,7 @@ export function Dialog({
         if (e.target === e.currentTarget) closeRef.current()
       }}
     >
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={title} style={{ width }} ref={ref} tabIndex={-1}>
+      <div className={className ? `dialog ${className}` : 'dialog'} role="dialog" aria-modal="true" aria-label={title} style={{ width }} ref={ref} tabIndex={-1}>
         <div className="dialog-head">
           <h2>{title}</h2>
           {closable && (

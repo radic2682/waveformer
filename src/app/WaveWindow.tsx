@@ -41,6 +41,9 @@ export interface DrawWin extends Win {
 
 const f = (n: number) => Math.round(n * 100) / 100
 
+/** Marks of short pulses: the accent on screen; an export palette has no accent, so its marker colour stands in. */
+const tickColor = (pal: Pal) => (pal.marker.startsWith('var(') ? 'var(--accent)' : pal.marker)
+
 /* ── one row ───────────────────────────────────────────────────────── */
 
 interface RowWaveProps {
@@ -190,6 +193,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
         {sum.zd && <path d={sum.zd} fill="none" stroke={clockColor} strokeWidth={1.4} strokeDasharray="1 3" />}
         {dens.d && <path d={dens.d} fill="none" stroke={clockColor} strokeWidth={1.6} strokeLinecap="round" />}
         {sum.d && <path d={sum.d} fill="none" stroke={clockColor} strokeWidth={row.kind === 'bus' ? 1.2 : 1.6} />}
+        {dens.ticks && <path className="short-ticks" d={dens.ticks} fill={tickColor(pal)} fillOpacity={0.92} />}
         {labels.map((l, i) => (
           <text key={i} x={l.x} y={mid + 4.2} textAnchor="middle" fontSize={FS.md} fontWeight={FW.strong} style={TABULAR} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
             {l.text}

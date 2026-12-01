@@ -5,7 +5,7 @@ import { type MarkupItem, coerceDoc, packDoc } from '../core/model'
 import { addRegion, deleteRegion, updateRegion } from '../core/regions'
 import { isViewOnlyChange } from '../core/viewedit'
 import { convertDump } from './convert'
-import { addDumpRows, createDumpDoc, cyclesFor, dumpPaths, dumpRowFor, nsToTick, setDumpRange, tickToNs } from './dumpDoc'
+import { addDumpRows, createDumpDoc, cyclesFor, dumpPaths, dumpRowFor, nsToTick, removeDumpRows, setDumpRange, tickToNs } from './dumpDoc'
 import { parseVcdBytes } from './parser'
 import { type ViewerSession, deserializeSession } from './session'
 import { docFromSession, sessionFromDoc } from './sessionDoc'
@@ -65,6 +65,15 @@ describe('dump document', () => {
   it('does not add a signal twice', () => {
     const doc = withRows()
     expect(addDumpRows(doc, [dumpRowFor(header, header.vars[0]!)])).toBe(doc)
+  })
+
+  it('takes rows out by path and leaves the others', () => {
+    const doc = withRows()
+    const paths = dumpPaths(doc)
+    const next = removeDumpRows(doc, [paths[0]!])
+    expect(dumpPaths(next)).toEqual(paths.slice(1))
+    expect(removeDumpRows(doc, ['nope'])).toBe(doc)
+    expect(isViewOnlyChange(doc, next)).toBe(true)
   })
 
   it('converts between ticks and document ns', () => {
