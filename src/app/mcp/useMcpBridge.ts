@@ -28,6 +28,8 @@ import { EXAMPLES, loadExample } from '../../examples'
 import { isWaveFileName } from '../shell/recent'
 import { createDocWithDefaults } from '../shell/settings'
 import { buildExportSvg } from '../export/svg'
+import { buildDumpSvg, ensureLoaded } from '../export/dumpSvg'
+import type { DumpExportEnv } from '../export/dumpEnv'
 import { rasterize } from '../export/raster'
 import { getExportPick } from '../export/selectionBridge'
 import { sourceFromPath } from '../../vcd/files'
@@ -72,6 +74,8 @@ export interface AppApi {
   defaults: () => DocDefaults
   setDefaults: (d: DocDefaults) => void
   rowH: () => number
+  /** a dump tab's data and what the screen shows (null when the tab has no loaded source) */
+  dumpEnv: (id: string) => DumpExportEnv | null
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 30))
@@ -278,6 +282,13 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     closeFind: () => editorOrThrow().closeFind(),
     setViewMode: (id, on) => getApi().setViewMode(id, on),
     async buildExport(doc, o, extra) {
+      if (doc.dump) {
+        const env = getApi().dumpEnv(extra.docId)
+        if (!env) throw new ToolError('This VCD tab has no data yet. Wait until the file is open and try again.')
+        if (!(await ensureLoaded(env.source, doc))) throw new ToolError('The signals of this VCD tab did not finish loading. Try again in a moment.')
+        const b = buildDumpSvg(doc, o, { feeds: env.source.feedFor, visible: env.visible, viewW: env.viewW, edgeStyle: extra.edgeStyle, rowH: getApi().rowH(), pick: extra.usePick ? getExportPick() : null })
+        return { svg: b.svg, width: b.width, height: b.height }
+      }
       const built = buildExportSvg(doc, o, { zoom: extra.zoom, edgeStyle: extra.edgeStyle, rowH: getApi().rowH(), pick: extra.usePick ? getExportPick() : null })
       return { svg: built.svg, width: built.width, height: built.height }
     },

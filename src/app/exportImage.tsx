@@ -7,6 +7,8 @@ import type { EdgeStyle } from '../core/geometry'
 import { type ExportOptions, loadExportOptions } from './export/options'
 import { type ExportPalette } from './export/styles'
 import { buildExportSvg } from './export/svg'
+import { buildDumpSvg, ensureLoaded } from './export/dumpSvg'
+import type { DumpExportEnv } from './export/dumpEnv'
 import { rasterize } from './export/raster'
 import { getExportPick, getExportView } from './export/selectionBridge'
 import { t } from '../i18n'
@@ -36,6 +38,26 @@ export async function buildPng(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle,
   const base = loadExportOptions()
   const o: ExportOptions = { ...base, ...extra.options, format: 'png', scale: scale ?? base.scale, selectedOnly: false, ...quickRange(doc, zoom), title: '', caption: '' }
   const built = buildExportSvg(doc, o, { zoom, edgeStyle, palette: extra.palette, background: extra.background, rowH: extra.rowH })
+  const r = await rasterize(built.svg, built.width, built.height, o.scale)
+  if (!r) throw new Error(t('export.err.create'))
+  return r.blob
+}
+
+/** A dump tab: the same quick export, drawn from the dump's data for the ticks on screen. */
+async function dumpBuilt(doc: WaveDoc, env: DumpExportEnv, edgeStyle: EdgeStyle, o: ExportOptions, extra: BuildExtra) {
+  await ensureLoaded(env.source, doc)
+  return buildDumpSvg(doc, o, { feeds: env.source.feedFor, visible: env.visible, viewW: env.viewW, edgeStyle, rowH: extra.rowH, palette: extra.palette, background: extra.background, pick: getExportPick() })
+}
+
+export async function buildDumpSvgText(doc: WaveDoc, env: DumpExportEnv, edgeStyle: EdgeStyle, extra: BuildExtra = {}): Promise<string> {
+  const o: ExportOptions = { ...loadExportOptions(), ...extra.options, format: 'svg', selectedOnly: false, title: '', caption: '' }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${(await dumpBuilt(doc, env, edgeStyle, o, extra)).svg}`
+}
+
+export async function buildDumpPng(doc: WaveDoc, env: DumpExportEnv, edgeStyle: EdgeStyle, extra: BuildExtra = {}): Promise<Blob> {
+  const base = loadExportOptions()
+  const o: ExportOptions = { ...base, ...extra.options, format: 'png', selectedOnly: false, title: '', caption: '' }
+  const built = await dumpBuilt(doc, env, edgeStyle, o, extra)
   const r = await rasterize(built.svg, built.width, built.height, o.scale)
   if (!r) throw new Error(t('export.err.create'))
   return r.blob

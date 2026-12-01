@@ -108,6 +108,7 @@
 .ex-options .seg button { height: 22px; font-size: 12px; }
 .ex-options .ex-label { line-height: 13px; }
 .ex-options .ex-num, .ex-options .ex-text { height: 24px; }
+.ex-options .ex-num.ex-time { width: 96px; padding: 0 6px; }
 .ex-options { gap: 7px 12px; }
 .ex-options .ex-check { height: 20px; }
 .ex-grid { margin: -6px 0; }

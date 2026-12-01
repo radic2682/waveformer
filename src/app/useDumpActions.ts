@@ -6,6 +6,7 @@
 import { useCallback, useRef } from 'react'
 import type { WaveDoc } from '../core/model'
 import { fitZoomFor } from '../core/geometry'
+import type { DumpExportEnv } from './export/dumpEnv'
 import { nameWidthOf } from '../core/model'
 import { convertDump } from '../vcd/convert'
 import { dumpOf, tickToNs } from '../vcd/dumpDoc'
@@ -138,14 +139,12 @@ export function useDumpActions(d: DumpActionsDeps) {
     return id
   }, [])
 
-  /** What the image export draws for a dump tab: the visible window as a diagram. */
-  const exportDoc = useCallback((): { doc: WaveDoc; zoom: number } | null => {
-    const { doc, rightPad } = ref.current
-    if (!doc.dump) return null
-    const res = windowDiagram()
-    if (!res?.doc) return null
-    return { doc: res.doc, zoom: Math.max(8, Math.min(96, Math.floor(fitZoomFor(res.doc, 1400, nameWidthOf(res.doc) + rightPad)))) }
-  }, [windowDiagram])
+  /** What the image export needs of a dump tab: its data, the ticks on screen and the width of the waves on screen. */
+  const exportEnv = useCallback((): DumpExportEnv | null => {
+    const { doc, source } = ref.current
+    if (!doc.dump || !source) return null
+    return { source, visible: visibleTicks(doc), viewW: getViewControl()?.store.get().viewW ?? 1200 }
+  }, [])
 
-  return { saveViewSession, loadViewSession, convert, exportDoc, addRegionAtView }
+  return { saveViewSession, loadViewSession, convert, exportEnv, addRegionAtView }
 }

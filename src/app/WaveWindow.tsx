@@ -42,7 +42,7 @@ export interface DrawWin extends Win {
 const f = (n: number) => Math.round(n * 100) / 100
 
 /** Marks of short pulses: the accent on screen; an export palette has no accent, so its marker colour stands in. */
-const tickColor = (pal: Pal) => (pal.marker.startsWith('var(') ? 'var(--accent)' : pal.marker)
+const tickColor = (pal: Pal) => pal.tick ?? (pal.marker.startsWith('var(') ? 'var(--accent)' : pal.marker)
 
 /* ── one row ───────────────────────────────────────────────────────── */
 
@@ -359,10 +359,12 @@ export interface WaveWindowProps {
   win: DrawWin
   /** data of dump rows; diagram rows need none */
   feeds?: RowFeeds
+  /** false: a dump's ruler keeps its small ticks but the grid lines through the rows are left out (image export) */
+  grid?: boolean
 }
 
 /** Header bands, ruler, grid and every row that is inside the window. The group is drawn relative to win.x0. */
-export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, showHalf, win, feeds }: WaveWindowProps) {
+export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, showHalf, win, feeds, grid = true }: WaveWindowProps) {
   const hatch = `url(#${prefix}-hatch)`
   const W = win.x1 - win.x0
   const first = layout.bands[0]
@@ -385,7 +387,7 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
         const labels: { x: number; text: string }[] = []
         if (doc.dump) {
           const marks = dumpRuler(doc.dump, band.slotW, win.x0, win.x1)
-          for (const x of marks.lines) lines.push(`M${f(x - win.x0)} ${band.y0}V${band.y1}`)
+          for (const x of marks.lines) lines.push(grid ? `M${f(x - win.x0)} ${band.y0}V${band.y1}` : `M${f(x - win.x0)} ${band.y0 - 6}V${band.y0}`)
           labels.push(...marks.labels)
         } else {
           for (let c = Math.ceil(lo / gridEvery) * gridEvery; c <= hi; c += gridEvery) lines.push(`M${f(c * cycleW - win.x0)} ${band.y0}V${band.y1}`)

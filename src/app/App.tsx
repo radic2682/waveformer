@@ -80,8 +80,9 @@ import { RegionPane } from './RegionPane'
 import { useDumpActions, visibleTicks } from './useDumpActions'
 import { createDumpControl } from '../vcd/dumpControl'
 import { registerVcdControl, unregisterVcdControl } from '../vcd/control'
-import { buildPng, buildSvg } from './exportImage'
+import { buildDumpPng, buildDumpSvgText, buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
+import type { DumpExportEnv } from './export/dumpEnv'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
 import { loadExportOptions } from './export/options'
 import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
@@ -172,6 +173,8 @@ export function App() {
   const [saveMenu, setSaveMenu] = useState<{ x: number; y: number } | null>(null)
   const [recent, setRecent] = useState<RecentFile[]>(loadRecent)
   const [dlg, setDlg] = useState<Dlg>(null)
+  // a dump tab: what the screen shows when the export window opens (its default time window)
+  const [exportEnv, setExportEnv] = useState<DumpExportEnv | null>(null)
   const dlgRef = useRef<Dlg>(null)
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
@@ -204,6 +207,7 @@ export function App() {
   const convertDumpRef = useRef<() => void>(() => {})
   const saveViewSessionRef = useRef<() => Promise<void>>(async () => {})
   const exportDocRef = useRef<() => { doc: WaveDoc; zoom: number } | null>(() => null)
+  const dumpEnvRef = useRef<() => DumpExportEnv | null>(() => null)
   viewModeRef.current = viewMode
   const isVcdRef = useRef(isVcd)
   isVcdRef.current = isVcd
@@ -716,10 +720,17 @@ export function App() {
   const exportImage = useCallback(
     async (kind: 'png' | 'svg') => {
       try {
-        const shown = exportDocRef.current()
-        if (!shown) return
-        const blob =
-          kind === 'svg' ? new Blob([buildSvg(shown.doc, shown.zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(shown.doc, shown.zoom, edgeStyle, undefined, { rowH })
+        const env = isVcdRef.current ? dumpEnvRef.current() : null
+        const shown = env ? null : exportDocRef.current()
+        if (!env && !shown) return
+        const present = historyRef.current.getState().present
+        const blob = env
+          ? kind === 'svg'
+            ? new Blob([await buildDumpSvgText(present, env, edgeStyle, { rowH })], { type: 'image/svg+xml' })
+            : await buildDumpPng(present, env, edgeStyle, { rowH })
+          : kind === 'svg'
+            ? new Blob([buildSvg(shown!.doc, shown!.zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' })
+            : await buildPng(shown!.doc, shown!.zoom, edgeStyle, undefined, { rowH })
         const where = await saveImageFile(blob, kind, displayName(file), loadSaveFolder())
         if (where) flash(t('export.saved', { format: kind.toUpperCase(), note: '' }))
       } catch (cause) {
@@ -731,9 +742,13 @@ export function App() {
 
   const copyImage = useCallback(async () => {
     try {
-      const shown = exportDocRef.current()
-      if (!shown) return
-      await copyImageToClipboard(await buildPng(shown.doc, shown.zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } }))
+      const env = isVcdRef.current ? dumpEnvRef.current() : null
+      const shown = env ? null : exportDocRef.current()
+      if (!env && !shown) return
+      const blob = env
+        ? await buildDumpPng(historyRef.current.getState().present, env, edgeStyle, { rowH, options: { style: copyTheme } })
+        : await buildPng(shown!.doc, shown!.zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } })
+      await copyImageToClipboard(blob)
       flash(t('export.copied'))
     } catch (cause) {
       await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
@@ -869,7 +884,8 @@ export function App() {
   })
   saveViewSessionRef.current = dumpActions.saveViewSession
   convertDumpRef.current = dumpActions.convert
-  exportDocRef.current = () => (isVcdRef.current ? dumpActions.exportDoc() : { doc: historyRef.current.getState().present, zoom: liveRef.current.zoom })
+  exportDocRef.current = () => (isVcdRef.current ? null : { doc: historyRef.current.getState().present, zoom: liveRef.current.zoom })
+  dumpEnvRef.current = dumpActions.exportEnv
   const loadViewSession = dumpActions.loadViewSession
   // whatever rows the document shows get loaded (a row added, an undo, a session)
   useEffect(() => {
@@ -959,6 +975,10 @@ export function App() {
     setZoomBox(next)
     if (next) flash(t('zb.on'))
   }, [flash, t])
+  const openExport = () => {
+    setExportEnv(isVcdRef.current ? dumpEnvRef.current() : null)
+    setDlg({ k: 'export' })
+  }
   const actions = {
     toggleViewMode,
     toggleZoomBox,
@@ -966,7 +986,7 @@ export function App() {
     openDoc,
     saveDoc,
     copyImage,
-    openExport: () => setDlg({ k: 'export' }),
+    openExport,
     closeAll: () => void closeAll(),
     closeTab: () => {
       const id = tabsRef.current.activeId
@@ -1118,6 +1138,11 @@ export function App() {
     defaults: () => defaults,
     setDefaults,
     rowH: () => rowH,
+    dumpEnv: (id) => {
+      const ds = dumpTabs.sourceOf(id)
+      if (!ds) return null
+      return id === tabsRef.current.activeId ? dumpActions.exportEnv() : { source: ds, visible: null, viewW: 1200 }
+    },
   }
   const mcpHost = useMemo(() => createAppHost(() => apiRef.current), [])
   useMcpBridge(mcpHost)
@@ -1516,7 +1541,7 @@ export function App() {
           autoFocus
           onClose={() => setExportMenu(null)}
           entries={exportMenuItems({
-            onOptions: () => setDlg({ k: 'export' }),
+            onOptions: openExport,
             onPng: () => void exportImage('png'),
             onSvg: () => void exportImage('svg'),
             onCopy: () => void copyImage(),
@@ -1584,7 +1609,7 @@ export function App() {
       {dlg?.k === 'unsaved' && <UnsavedDialog name={displayName(file)} onChoose={dlg.resolve} />}
       {dlg?.k === 'unsavedMany' && <UnsavedManyDialog names={dlg.names} onChoose={dlg.resolve} />}
       {dlg?.k === 'export' && (
-        <ExportDialog doc={doc} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} />
+        <ExportDialog doc={doc} dump={exportEnv} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} />
       )}
       {dlg?.k === 'update' && update && (
         <UpdateDialog

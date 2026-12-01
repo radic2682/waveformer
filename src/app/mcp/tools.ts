@@ -149,6 +149,10 @@ const exportShape = {
   cycle_width: z.number().int().min(12).max(240).optional().describe('Pixels per cycle (default: the editor zoom). Raise for long labels, lower for long diagrams.'),
   markup: z.boolean().optional().describe('Draw the markup (shapes, text boxes, pen) over the waveform. Default true; pass false for a clean picture.'),
   ink: z.boolean().optional().describe('Old name of markup. Ignored when markup is given.'),
+  from_ns: z.number().min(0).optional().describe('VCD tabs only: start of the time window in ns from the first tick of the dump (default: the part the screen shows). Cycle arguments are ignored on a VCD tab.'),
+  to_ns: z.number().min(0).optional().describe('VCD tabs only: end of the time window in ns from the first tick (default: the end of the shown part).'),
+  whole_file: z.boolean().optional().describe('VCD tabs only: draw the whole file instead of the part the screen shows.'),
+  image_width: z.number().int().min(320).max(40000).optional().describe('VCD tabs only: width of the whole picture in px (default: twice the screen width). The time window is fitted to it.'),
 }
 type ExportArgs = z.infer<z.ZodObject<typeof exportShape>>
 
@@ -170,6 +174,10 @@ function exportOptions(a: ExportArgs, format: 'png' | 'svg'): ExportOptions {
     caption: a.caption ?? '',
     cycleW: a.cycle_width ?? null,
     markup: a.markup ?? a.ink ?? true,
+    span: a.from_ns !== undefined || a.to_ns !== undefined ? 'custom' : a.whole_file ? 'all' : 'visible',
+    tFrom: a.from_ns ?? null,
+    tTo: a.to_ns ?? null,
+    imgW: a.image_width ?? null,
   })
 }
 
@@ -177,10 +185,12 @@ async function shoot(host: McpHost, a: ExportArgs, format: 'png' | 'svg') {
   const d = resolveDoc(host, a.doc_id)
   const o = exportOptions(a, format)
   if (a.selected_only && !d.active) throw new ToolError('selected_only uses the selection of the active tab. Call switch_tab first, or leave selected_only out.')
-  if (o.from !== null && o.to !== null && o.from > o.to) throw new ToolError(`from_cycle (${o.from}) must not be greater than to_cycle (${o.to}).`)
-  if (o.from !== null && o.from >= d.doc.cycles) throw new ToolError(`from_cycle ${o.from} is past the end: ${ref(d)} has cycles 0..${d.doc.cycles - 1}.`)
+  if (d.doc.dump) {
+    if (o.tFrom !== null && o.tTo !== null && o.tFrom >= o.tTo) throw new ToolError(`from_ns (${o.tFrom}) must be less than to_ns (${o.tTo}).`)
+  } else if (o.from !== null && o.to !== null && o.from > o.to) throw new ToolError(`from_cycle (${o.from}) must not be greater than to_cycle (${o.to}).`)
+  if (!d.doc.dump && o.from !== null && o.from >= d.doc.cycles) throw new ToolError(`from_cycle ${o.from} is past the end: ${ref(d)} has cycles 0..${d.doc.cycles - 1}.`)
   const settings = host.settings()
-  const shot = await host.buildExport(trimDoc(d.doc), o, { zoom: d.zoom, edgeStyle: settings.edge_style, usePick: o.selectedOnly })
+  const shot = await host.buildExport(trimDoc(d.doc), o, { docId: d.id, zoom: d.zoom, edgeStyle: settings.edge_style, usePick: o.selectedOnly })
   return { d, o, shot }
 }
 

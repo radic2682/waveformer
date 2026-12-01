@@ -102,7 +102,7 @@ get it copied into the rows that had none.
   shows the exact digits of the signal's radix.
 - Zoom: Ctrl+wheel zooms and the wheel scrolls, as in the editor (the old dump viewer zoomed with the plain wheel).
 - Markers are limited to 26 for every tab (they were 8 in diagrams and unlimited in the dump viewer).
-- Export and copy image on a dump draw the window on screen as a diagram.
+- Export and copy image on a dump draw the same summaries as the screen (src/app/export/dumpSvg.tsx renders WaveWindow, RegionsBody, MarkersBody and GroupsBody for a time window, then swaps the CSS variables for the theme colours). The window is a time range (visible part, whole file, custom) and the scale follows from the image width (default twice the screen width, capped at 40000 px). MCP render_png/render_svg/export_image take from_ns, to_ns, whole_file and image_width on a dump tab.
 
 ## Phase 2 (extension points)
 

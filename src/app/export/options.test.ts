@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { type WaveDoc, addDomain, createDoc, slotCount } from '../../core/model'
 import {
+  DEFAULT_OPTIONS,
+  type ExportOptions,
+  IMG_W_MAX,
+  IMG_W_MIN,
+  dumpImageWidth,
+  dumpWaveWidth,
+  resolveDumpWindow,
   MAX_CANVAS_SIDE,
   cropDoc,
   crispWidth,
@@ -105,5 +112,45 @@ describe('normalizeOptions', () => {
     expect(o.style).toBe('paper')
     expect(o.padding).toBe(0)
     expect(o.ruler).toBe('time')
+  })
+})
+
+describe('dump export options', () => {
+  const info = { name: 'x.vcd', start: 1000, end: 120_999_999, tick: 1e-9 }
+  const o = (patch: Partial<ExportOptions> = {}) => normalizeOptions({ ...DEFAULT_OPTIONS, ...patch })
+
+  it('uses the part on screen by default and the whole file when asked', () => {
+    expect(resolveDumpWindow(info, o(), { t0: 5000, t1: 9000 })).toEqual({ t0: 5000, t1: 9000 })
+    expect(resolveDumpWindow(info, o(), null)).toEqual({ t0: 1000, t1: 121_000_000 })
+    expect(resolveDumpWindow(info, o({ span: 'all' }), { t0: 5000, t1: 9000 })).toEqual({ t0: 1000, t1: 121_000_000 })
+  })
+  it('takes a custom window in ns from the start and keeps it inside the file', () => {
+    expect(resolveDumpWindow(info, o({ span: 'custom', tFrom: 2000, tTo: 5000 }), null)).toEqual({ t0: 3000, t1: 6000 })
+    expect(resolveDumpWindow(info, o({ span: 'custom', tFrom: 5000, tTo: 2000 }), null)).toEqual({ t0: 3000, t1: 6000 })
+    expect(resolveDumpWindow(info, o({ span: 'custom', tFrom: -5, tTo: 1e15 }), null)).toEqual({ t0: 1000, t1: 121_000_000 })
+    // an empty window grows to one tick
+    const w = resolveDumpWindow(info, o({ span: 'custom', tFrom: 10, tTo: 10 }), null)
+    expect(w.t1 - w.t0).toBe(1)
+  })
+  it('sets the image width from the option or from the screen, capped', () => {
+    expect(dumpImageWidth(o({ imgW: 3000 }), 1000, 232)).toBe(3000)
+    // default: twice the wave width on screen plus the name column and margins
+    expect(dumpImageWidth(o({ padding: 16 }), 1000, 232)).toBe(2000 + 232 + 2 * (16 + 2))
+    expect(dumpImageWidth(o({ padding: 16, names: false }), 1000, 232)).toBe(2000 + 2 * (16 + 2))
+    expect(normalizeOptions({ imgW: 1e12 }).imgW).toBe(IMG_W_MAX)
+    expect(normalizeOptions({ imgW: 3 }).imgW).toBe(IMG_W_MIN)
+  })
+  it('turns the image width into a wave width and a px-per-tick scale', () => {
+    const waveW = dumpWaveWidth(2000, o({ padding: 16 }), 232)
+    expect(waveW).toBe(2000 - 232 - 36)
+    const win = resolveDumpWindow(info, o({ span: 'all' }), null)
+    expect(waveW / (win.t1 - win.t0)).toBeCloseTo(1732 / 120_999_000, 12)
+  })
+  it('leaves the diagram options alone', () => {
+    const d = normalizeOptions({})
+    expect(d.span).toBe('visible')
+    expect(d.tFrom).toBeNull()
+    expect(d.imgW).toBeNull()
+    expect(d.cycleW).toBeNull()
   })
 })

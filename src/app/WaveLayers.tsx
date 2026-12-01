@@ -52,6 +52,8 @@ export interface Pal {
   divider: string
   marker: string
   markerInk: string
+  /** marks of short pulses (screen: the accent color); falls back to the marker color in an image */
+  tick?: string
 }
 
 export const SCREEN_PAL: Pal = {

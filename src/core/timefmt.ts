@@ -43,3 +43,18 @@ export function formatTime(ticks: number, secondsPerTick: number, unit?: UnitCho
   const v = Math.abs(x) < 1e-9 ? 0 : x
   return `${trimNumber(v, decimals)} ${u.name}`
 }
+
+/**
+ * Time typed by a person, in ns: `12.5 us`, `3ms`, `0.004 s`. A bare number uses `defaultUnit`.
+ * Returns null for text that is not a time.
+ */
+export function parseTimeNs(text: string, defaultUnit: UnitChoice): number | null {
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-zµμ]*)\s*$/i.exec(text)
+  if (!m) return null
+  const value = Number(m[1])
+  if (!Number.isFinite(value)) return null
+  const name = (m[2] ?? '').toLowerCase().replace('μ', 'µ').replace(/^u(?=s$)/, 'µ')
+  const unit = name === '' ? defaultUnit : UNITS.find((u) => u.name.toLowerCase() === name)
+  if (!unit) return null
+  return value * unit.seconds * 1e9
+}

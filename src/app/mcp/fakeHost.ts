@@ -185,6 +185,7 @@ export function createFakeHost(): FakeHost {
     },
     closeFind: () => undefined,
     async buildExport(doc, o, extra): Promise<ExportShot> {
+      if (doc.dump) throw new Error('dump export is not available in the fake host')
       const b = buildExportSvg(doc, o, { zoom: extra.zoom, edgeStyle: extra.edgeStyle })
       return { svg: b.svg, width: b.width, height: b.height }
     },

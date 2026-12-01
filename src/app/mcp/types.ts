@@ -163,7 +163,7 @@ export interface McpHost {
   /** Turn view mode on or off for a diagram tab. False when the tab does not exist or is a VCD tab (always view-only). */
   setViewMode(id: string, on: boolean): boolean
   /** Draw a document with the export options. PNG is made only when asked, SVG always. */
-  buildExport(doc: WaveDoc, o: ExportOptions, extra: { zoom: number; edgeStyle: EdgeStyle; usePick: boolean }): Promise<ExportShot>
+  buildExport(doc: WaveDoc, o: ExportOptions, extra: { docId: string; zoom: number; edgeStyle: EdgeStyle; usePick: boolean }): Promise<ExportShot>
   rasterize(shot: ExportShot, scale: number): Promise<RasterOut>
   copyImage(png: Uint8Array): Promise<void>
   /** Chunks of a VCD file on disk (for files that are not open in the viewer). The path is allowed first. */

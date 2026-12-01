@@ -5,6 +5,7 @@
 import {
   type Anchor,
   type Domain,
+  type DumpInfo,
   type SignalRow,
   type WaveDoc,
   baseDomain,
@@ -22,6 +23,7 @@ export type { ExportStyleId }
 export type ExportFormat = 'png' | 'svg'
 export type RulerMode = 'off' | 'cycle' | 'time'
 export type EdgeChoice = 'auto' | 'square' | 'slope'
+export type DumpSpan = 'visible' | 'all' | 'custom'
 
 export interface ExportOptions {
   format: ExportFormat
@@ -44,6 +46,13 @@ export interface ExportOptions {
   cycleW: number | null
   /** 마크업(도형, 펜, 글자 상자)을 그림에 넣는다. 기본은 켬이고 고른 값을 기억한다. */
   markup: boolean
+  /** Dump tabs only: which stretch of time. 'visible' is what the screen shows, 'custom' uses tFrom/tTo. */
+  span: DumpSpan
+  /** Dump tabs only: custom window in ns from the start of the dump (null: the start / the end) */
+  tFrom: number | null
+  tTo: number | null
+  /** Dump tabs only: width of the whole image in px. null: twice the screen's wave width plus the name column. */
+  imgW: number | null
 }
 
 export const DEFAULT_OPTIONS: ExportOptions = {
@@ -63,12 +72,19 @@ export const DEFAULT_OPTIONS: ExportOptions = {
   caption: '',
   cycleW: null,
   markup: true,
+  span: 'visible',
+  tFrom: null,
+  tTo: null,
+  imgW: null,
 }
 
 export const PAD_MIN = 0
 export const PAD_MAX = 96
 export const CYCLE_W_MIN = 12
 export const CYCLE_W_MAX = 240
+/** Image width of a dump export (px). The cap keeps the size known and bounded before anything is drawn. */
+export const IMG_W_MIN = 320
+export const IMG_W_MAX = 40000
 
 const KEY = 'waveformer.export'
 
@@ -99,6 +115,11 @@ export function normalizeOptions(raw: Partial<Record<keyof ExportOptions, unknow
   if (typeof raw.title === 'string') o.title = raw.title.slice(0, 200)
   if (typeof raw.caption === 'string') o.caption = raw.caption.slice(0, 400)
   if (typeof raw.markup === 'boolean') o.markup = raw.markup
+  if (raw.span === 'visible' || raw.span === 'all' || raw.span === 'custom') o.span = raw.span
+  const ns = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  o.tFrom = ns(raw.tFrom)
+  o.tTo = ns(raw.tTo)
+  o.imgW = raw.imgW == null ? null : clampInt(raw.imgW, IMG_W_MIN, IMG_W_MAX, 2800)
   o.cycleW = raw.cycleW == null ? null : clampInt(raw.cycleW, CYCLE_W_MIN, CYCLE_W_MAX, 48)
   return o
 }
@@ -302,4 +323,50 @@ export function crispWidth(base: number, snap: number): { dev: number; px: numbe
 
 export function clampPadding(n: number): number {
   return clampInt(n, PAD_MIN, PAD_MAX, DEFAULT_OPTIONS.padding)
+}
+
+/* ── dump tabs: a time window instead of a cycle range ─────────────── */
+
+/** Space around the picture that the diagram export also keeps (the stroke margin). */
+const IMG_MARGIN = 2
+
+/** A stretch of a dump in ticks: from t0 up to (not including) t1. Always at least one tick long. */
+export interface DumpWindow {
+  t0: number
+  t1: number
+}
+
+/** The whole dump: first tick to the end of the last tick. */
+export function wholeDump(info: DumpInfo): DumpWindow {
+  return { t0: info.start, t1: Math.max(info.end, info.start) + 1 }
+}
+
+/** The time window an export draws, from the options and the stretch the screen shows (null when unknown). */
+export function resolveDumpWindow(info: DumpInfo, o: Pick<ExportOptions, 'span' | 'tFrom' | 'tTo'>, visible: DumpWindow | null): DumpWindow {
+  const whole = wholeDump(info)
+  const fit = (a: number, b: number): DumpWindow => {
+    let t0 = Math.min(whole.t1 - 1, Math.max(whole.t0, Math.min(a, b)))
+    let t1 = Math.min(whole.t1, Math.max(a, b))
+    if (!(t1 > t0)) t1 = Math.min(whole.t1, t0 + 1)
+    if (!(t1 > t0)) t0 = t1 - 1
+    return { t0, t1 }
+  }
+  if (o.span === 'all') return whole
+  if (o.span === 'visible') return visible && visible.t1 > visible.t0 ? fit(visible.t0, visible.t1) : whole
+  const ns = info.tick * 1e9
+  const a = o.tFrom == null ? whole.t0 : info.start + o.tFrom / ns
+  const b = o.tTo == null ? whole.t1 : info.start + o.tTo / ns
+  return fit(a, b)
+}
+
+/** Whole picture width in px: the option, or twice the screen's wave width plus the name column and margins. */
+export function dumpImageWidth(o: Pick<ExportOptions, 'imgW' | 'names' | 'padding'>, viewW: number, nameW: number): number {
+  const frame = (o.names ? nameW : 0) + 2 * (o.padding + IMG_MARGIN)
+  const w = o.imgW ?? Math.round(Math.max(200, viewW) * 2 + frame)
+  return Math.min(IMG_W_MAX, Math.max(IMG_W_MIN, Math.round(w)))
+}
+
+/** Width in px of the waves alone, once the name column and margins are taken out of the picture width. */
+export function dumpWaveWidth(imgW: number, o: Pick<ExportOptions, 'names' | 'padding'>, nameW: number): number {
+  return Math.max(120, imgW - (o.names ? nameW : 0) - 2 * (o.padding + IMG_MARGIN))
 }
