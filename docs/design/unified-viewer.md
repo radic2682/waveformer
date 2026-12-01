@@ -107,6 +107,7 @@ get it copied into the rows that had none.
 ## Phase 2 (extension points)
 
 - Signal picker redesign: `onPickSignals` and `SignalPicker` in `App.tsx` are the only places.
+- Dense bit columns also get an activity band (`busy` in `densityLayers`, strength from max(duty, change density)); marks (`shortEvents`) only flag events with no other change within 12 px, so bursts read as a band, not a row of ticks.
 - Short-pulse marks: the summary layers in `density.ts` (`densityLayers`) draw sparse activity edge by edge; a mark
   belongs there and in `activityBins` for the overview.
 - Region/marker dragging: `RegionsBody` and `MarkersBody` (WaveLayers.tsx) draw them; handles go on the ruler band.

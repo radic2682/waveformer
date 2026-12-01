@@ -27,6 +27,8 @@ export interface DensityLayers {
   d: string
   /** duty fill of dense 1-bit runs: the fraction of time high per cell */
   duty: string
+  /** activity band of dense 1-bit runs, full height between the levels, in ACTIVITY_LEVELS strengths (index = strength step) */
+  busy: string[]
   /** red band over every stretch that has X */
   xband: string
   /** amber band over every stretch that has Z (and no X) */
@@ -66,6 +68,19 @@ export function dutyOf(src: RowSource, n: number, s: number, e: number): number 
   return known > 0 ? ser.ones(s, e) / known : 0.5
 }
 
+/** Opacity of the activity band per strength step; a column with 2 or more changes is never weaker than step 0. */
+export const ACTIVITY_LEVELS = [0.2, 0.32, 0.46, 0.62] as const
+/** Changes per cell that read as fully busy. */
+const BUSY_FULL = 16
+
+/** Strength step of a dense cell: from max(duty, normalized change density), at least step 0 for 2+ changes. -1 when quiet. */
+export function activityStep(duty: number, changes: number): number {
+  if (changes < 2 && duty <= 0) return -1
+  const density = Math.min(1, changes / BUSY_FULL)
+  const s = changes >= 2 ? Math.max(duty, density) : duty
+  return Math.max(0, Math.min(ACTIVITY_LEVELS.length - 1, Math.ceil(s * ACTIVITY_LEVELS.length) - 1))
+}
+
 /** A pulse or glitch narrower than this many pixels would be a hairline, so it gets a mark of this width. */
 export const TICK_MIN_PX = 3
 /** More changes than this in the window means dense activity: no isolated events to point at. */
@@ -82,23 +97,26 @@ export interface EventMark {
 /**
  * Isolated short events of a row: changes closer together than `minPx` pixels form one cluster. A cluster of two or
  * more changes that fits inside `minPx` is a pulse or glitch (a value that came and went, or a short value of a bus)
- * and gets a mark at least `minPx` wide. A lone change is a level step and needs none; a wider cluster is either
- * visible as it is or part of a burst, which is drawn as a band. Reads only the change list, so it works for a
+ * and gets a mark at least `minPx` wide, but only if it is isolated: no other change within `isoPx` pixels on either
+ * side. Inside a burst the activity band says "busy here" and marks would only clutter it. A lone change is a level
+ * step and needs none; a wider cluster is visible as it is. Reads only the change list, so it works for a
  * diagram row and a dump track alike.
  */
-export function shortEvents(src: RowSource, n: number, slotA: number, slotB: number, slotW: number, bit: boolean, breaks?: readonly number[], minPx = TICK_MIN_PX): EventMark[] {
+export function shortEvents(src: RowSource, n: number, slotA: number, slotB: number, slotW: number, bit: boolean, breaks?: readonly number[], minPx = TICK_MIN_PX, isoPx = TICK_ISOLATION_PX): EventMark[] {
   const ser = asSeries(src, n, bit, breaks)
-  const i0 = Math.max(0, ser.tlower(slotA) - 1)
-  const i1 = Math.min(ser.tcount, ser.tlower(slotB) + 1)
+  const i0 = Math.max(0, ser.tlower(slotA) - 2)
+  const i1 = Math.min(ser.tcount, ser.tlower(slotB) + 2)
   if (i1 - i0 < 2 || i1 - i0 > TICK_SCAN_CAP) return []
   const out: EventMark[] = []
   const gap = minPx / slotW
+  const iso = Math.max(gap, isoPx / slotW)
   let first = ser.tat(i0)
   let last = first
   let count = 1
-  const flush = () => {
+  let before = Infinity // distance from the previous cluster's last change to this cluster's first
+  const flush = (after: number) => {
     const mid = (first + last) / 2
-    if (count >= 2 && (last - first) * slotW < minPx && mid >= slotA - gap && mid <= slotB + gap) out.push({ cx: mid * slotW, w: Math.max(minPx, (last - first) * slotW), count })
+    if (count >= 2 && (last - first) * slotW < minPx && before >= iso && after >= iso && mid >= slotA - gap && mid <= slotB + gap) out.push({ cx: mid * slotW, w: Math.max(minPx, (last - first) * slotW), count })
   }
   for (let j = i0 + 1; j < i1; j += 1) {
     const b = ser.tat(j)
@@ -106,15 +124,19 @@ export function shortEvents(src: RowSource, n: number, slotA: number, slotB: num
       last = b
       count += 1
     } else {
-      flush()
+      flush(b - last)
+      before = b - last
       first = b
       last = b
       count = 1
     }
   }
-  flush()
+  flush(Infinity)
   return out
 }
+
+/** A mark is only drawn when no other change lies within this many pixels on either side of it. */
+export const TICK_ISOLATION_PX = 12
 
 export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, breaks?: readonly number[]): DensityLayers {
   const ser = asSeries(src, a.n, bit, breaks)
@@ -154,6 +176,7 @@ export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, brea
   flushZ(end)
   const lines: string[] = []
   const duty: string[] = []
+  const busy: string[][] = ACTIVITY_LEVELS.map(() => [])
   const clocks: ClockBand[] = []
   if (bit) {
     const level = (v: Value) => (v === '1' ? a.top : v === '0' ? a.bottom : mid)
@@ -194,12 +217,25 @@ export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, brea
         const xb = (kb - k0) * a.cell * a.slotW
         if (half > 0) clocks.push({ x0: f(xa), x1: f(xb), half })
         else {
+          let runStep = -1
+          let runK = ka
+          const flushBusy = (k: number) => {
+            if (runStep >= 0) busy[runStep]!.push(`M${x(runK)} ${f(a.top)}H${x(k)}V${f(a.bottom)}H${x(runK)}Z`)
+          }
           for (let k = ka; k < kb; k += 1) {
             const s = k * a.cell
             const e = Math.min(a.n, s + a.cell)
-            const h = Math.min(swing - 1.2, Math.max(1.2, dutyOf(ser, a.n, s, e) * swing))
+            const dty = dutyOf(ser, a.n, s, e)
+            const h = Math.min(swing - 1.2, Math.max(1.2, dty * swing))
             duty.push(`M${x(k)} ${f(a.bottom)}V${f(a.bottom - h)}H${x(k + 1)}V${f(a.bottom)}Z`)
+            const step = activityStep(dty, ser.tlower(e) - ser.tlower(s))
+            if (step !== runStep) {
+              flushBusy(k)
+              runStep = step
+              runK = k
+            }
           }
+          flushBusy(kb)
           lines.push(`M${f(xa)} ${f(a.top)}H${f(xb)}M${f(xa)} ${f(a.bottom)}H${f(xb)}`)
         }
       }
@@ -211,7 +247,7 @@ export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, brea
     const x0 = f(m.cx - k0 * a.cell * a.slotW - m.w / 2)
     ticks.push(`M${x0} ${f(a.top - 2)}h${f(m.w)}V${f(a.bottom + 2)}h${f(-m.w)}Z`)
   }
-  return { d: lines.join(''), duty: duty.join(''), xband: xband.join(''), zband: zband.join(''), clocks, ticks: ticks.join('') }
+  return { d: lines.join(''), duty: duty.join(''), busy: busy.map((p) => p.join('')), xband: xband.join(''), zband: zband.join(''), clocks, ticks: ticks.join('') }
 }
 
 /** "100 MHz", "2.5 kHz": the frequency for a period in seconds. */

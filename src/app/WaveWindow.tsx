@@ -20,7 +20,7 @@ import { FS, FW } from '../core/typography'
 import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
 import { analogBox, analogDetail, analogOf, analogSummary, rowChart } from '../core/analog'
-import { densityLayers, formatFrequency, segmentsIn } from '../core/density'
+import { ACTIVITY_LEVELS, densityLayers, formatFrequency, segmentsIn } from '../core/density'
 import { mapById, nameFor } from '../core/valuemap'
 import { VALUE_LANES, valueLaneIndex } from '../core/valuecolor'
 import { dumpRuler } from '../core/ruler'
@@ -178,6 +178,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
         {dens.xband && <path d={dens.xband} fill={pal.x} fillOpacity={0.3} />}
         {dens.zband && <path d={dens.zband} fill={pal.z} fillOpacity={0.24} />}
         {sum.fill && <path d={sum.fill} fill={clockColor} fillOpacity={row.kind === 'bus' ? 0.28 : 0.5} />}
+        {dens.busy.map((d, i) => d && <path key={`busy${i}`} className="busy-band" d={d} fill={clockColor} fillOpacity={ACTIVITY_LEVELS[i]} />)}
         {dens.duty && <path d={dens.duty} fill={clockColor} fillOpacity={0.55} />}
         {dens.clocks.map((c, i) => (
           <g key={i}>
