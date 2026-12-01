@@ -74,7 +74,10 @@ import { ContextMenu } from './menu/ContextMenu'
 import { menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
 import { DumpStatus } from './DumpStatus'
-import { useDumpActions, dumpPathsShown } from './useDumpActions'
+import { RegionPane } from './RegionPane'
+import { useDumpActions, dumpPathsShown, visibleTicks } from './useDumpActions'
+import { createDumpControl } from '../vcd/dumpControl'
+import { registerVcdControl, unregisterVcdControl } from '../vcd/control'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
@@ -172,6 +175,8 @@ export function App() {
   const [dropOver, setDropOver] = useState(false)
   // VCD 탭이 읽을 파일. 탭 아이디로 찾는다. 없으면 그 탭은 파일을 다시 고르게 한다.
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
+  const [regionPane, setRegionPane] = useState(false)
+  const [selRegion, setSelRegion] = useState<string | null>(null)
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
@@ -848,6 +853,31 @@ export function App() {
   convertDumpRef.current = dumpActions.convert
   exportDocRef.current = () => (isVcdRef.current ? dumpActions.exportDoc() : { doc: historyRef.current.getState().present, zoom: liveRef.current.zoom })
   const loadViewSession = dumpActions.loadViewSession
+  // whatever rows the document shows get loaded (a row added, an undo, a session)
+  useEffect(() => {
+    if (isVcd && tabsState.activeId) dumpTabs.sync(tabsState.activeId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, activeDump, tabsState.activeId])
+  // the MCP server drives the dump tab that is in front
+  useEffect(() => {
+    if (!isVcd || !activeDump) return
+    const control = createDumpControl({
+      doc: () => historyRef.current.getState().present,
+      source: () => dumpTabs.sourceOf(tabsRef.current.activeId),
+      apply: (fn) => historyRef.current.apply(fn),
+      visible: () => visibleTicks(historyRef.current.getState().present),
+      setView: (a, b) => {
+        const info = historyRef.current.getState().present.dump
+        const ctl = getViewControl()
+        if (!ctl || !info) return
+        if (a === undefined || b === undefined) ctl.fit()
+        else ctl.zoomToCycles((a - info.start) / 2, (b - info.start) / 2)
+      },
+    })
+    registerVcdControl(control)
+    return () => unregisterVcdControl(control)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVcd, activeDump])
   // a converted tab is "name.json", the dump view is "name.vcd" again after an undo
   useEffect(() => {
     const v = activeTab?.kind === 'vcd' ? activeTab.vcd : undefined
@@ -1111,6 +1141,10 @@ export function App() {
             void closeMany(tabsRef.current.tabs.slice(at + 1).map((x) => x.id))
           }}
           onNew={() => void newDoc()}
+          onOpenSource={(id) => {
+            const ds = dumpTabs.sourceOf(id)
+            if (ds) openVcdTab(ds.source)
+          }}
           onReorder={(from, to) => commitTabs({ type: 'reorder', from, to })}
         />
         <div className="drag-fill" data-tauri-drag-region />
@@ -1317,13 +1351,13 @@ export function App() {
       </div>
 
       {tool !== 'markup' ? (
-        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} />
+        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} dump={isVcd ? { onAddRegion: () => setSelRegion(dumpActions.addRegionAtView()), onTogglePane: () => setRegionPane((v) => !v), paneOpen: regionPane } : undefined} />
       ) : (
         // 마크업 도구 줄이 WaveEditor 에서 이 자리로 들어온다(높이는 서식 줄과 같다)
         <div className="fmtbar-slot" ref={setMkHost} />
       )}
 
-      <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
+      <main className={`editor${ovShown ? ' has-overview' : ''}${isVcd && regionPane ? ' has-rpane' : ''}`} style={isVcd && regionPane ? ({ '--src-w': '272px' } as React.CSSProperties) : undefined} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
         {isVcd && !activeDump ? (
           <div className="vcd-relink">
             <Waveform size={28} />
@@ -1373,7 +1407,13 @@ export function App() {
           viewBegin={history.begin}
           viewEnd={history.end}
           onPickSignals={setPicker}
+          selectedRegion={selRegion}
         />
+        )}
+        {isVcd && regionPane && (
+          <aside className="src-pane vcd-rpane">
+            <RegionPane doc={doc} apply={history.apply} selected={selRegion} onSelect={setSelRegion} />
+          </aside>
         )}
         {sourceOpen && !viewMode && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>

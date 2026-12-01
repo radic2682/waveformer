@@ -172,6 +172,8 @@ export interface McpHost {
   vcd(): VcdControl | null
   openVcd(path: string): Promise<VcdControl>
   closeVcd(): void
+  /** the view-mode toggle of the active dump tab: on:false converts it to an editable diagram (a screen later). Returns whether it did. */
+  vcdViewMode(on: boolean): boolean
   /** Open the settings dialog, shortcuts etc. */
   showDialog(name: 'settings' | 'shortcuts' | 'export' | 'start' | 'close'): void
 }

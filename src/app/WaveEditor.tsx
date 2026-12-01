@@ -90,7 +90,7 @@ import { InlineText } from './InlineText'
 import { Floating } from './Floating'
 import { ContextMenu } from './menu/ContextMenu'
 import { type MenuEntry, menuLabel } from './menu/model'
-import { hasPickable, viewOnlyEntries } from './edit/viewMode'
+import { DUMP_MENU_KEYS, hasPickable, viewOnlyEntries } from './edit/viewMode'
 import { isEditableTarget } from './contextBlock'
 import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, derivedClockMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
@@ -103,6 +103,7 @@ import { HoverReadout, type HoverReadoutHandle } from './HoverReadout'
 import { ValueMapDialog } from './ValueMapDialog'
 import { busViewMenuItems } from './edit/busViewMenu'
 import { readoutAt } from '../core/readout'
+import { formatTime } from '../core/timefmt'
 import { analogOf, formatAxis, rowChart, setRowAnalog, setRowColorByValue } from '../core/analog'
 import { setValueMapsAndAssign } from '../core/valuemap'
 import { NameSplitter } from './edit/NameSplitter'
@@ -176,6 +177,8 @@ interface Props {
   viewEnd?: () => void
   /** Dump tab: the "+ signal" chip opens the signal list here. */
   onPickSignals?: (anchor: { x: number; y: number }) => void
+  /** the region highlighted in the regions pane */
+  selectedRegion?: string | null
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -233,7 +236,7 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion }: Props) {
   const tr = useT()
   const src = source ?? DOC_SOURCE
   const srcVersion = useSyncExternalStore(src.subscribe, src.getVersion)
@@ -253,7 +256,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const markupOn = markup
   const finishMarkup = () => onMarkupDone?.()
   /** 보기 모드의 메뉴는 고치는 항목을 뺀다 */
-  const menuEntries = (items: MenuEntry[]) => (viewMode ? viewOnlyEntries(items) : items)
+  const menuEntries = (items: MenuEntry[]) => (viewMode ? viewOnlyEntries(items, isDump ? DUMP_MENU_KEYS : undefined) : items)
   const rowH = useRowHeight()
   // 행 높이(설정)와 이름 열 너비(문서)는 화면마다 달라서 상수 대신 이 값을 쓴다
   const ROW_H = rowH
@@ -320,7 +323,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const selDrag = useRef<{ domainId: string; anchor: { row: number; slot: number } } | null>(null)
   const [clip, setClipState] = useState<Clip | null>(sharedClip)
   const [selMarker, setSelMarker] = useState<string | null>(null)
-  const [selRegion, setSelRegion] = useState<string | null>(null)
+  const selRegion = selectedRegion ?? null
   const markerDrag = useRef<{ id: string; domainId: string } | null>(null)
   const [rulerHover, setRulerHover] = useState<{ x: number; marker: string | null } | null>(null)
   /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. */
@@ -1664,6 +1667,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             vApply((d) => ids.reduce((acc, rid) => setRowColorByValue(acc, rid, on), d))
           },
           onNames: () => setMapDialog({ initial: busRows.find((r) => r.valueMap)?.valueMap ?? null }),
+          radix: busRows.every((r) => r.radix === busRows[0]!.radix) ? (busRows[0]!.radix ?? null) : null,
+          onRadix: (rx) => vApply((d) => busRows.reduce((acc, r) => setBusRadix(acc, r.id, rx), d)),
         }) : undefined,
       }),
       target: 'ctx.t.row',
@@ -2107,7 +2112,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {layout.items.map((it) => {
             if (it.kind === 'header') {
               return (
-                <div key={it.id} className="nm-head" data-domain={it.domain.id} style={{ top: it.y, height: it.h }} onContextMenu={(e) => onDomainMenu(e, it.domain.id)}>
+                <div key={it.id} className="nm-head" data-domain={it.domain.id} style={{ top: it.y, height: it.h }} onContextMenu={(e) => (isDump ? e.preventDefault() : onDomainMenu(e, it.domain.id))}>
+                  {isDump ? (
+                    <>
+                      <span className="nm-domain" title={doc.dump!.name}>{it.domain.name}</span>
+                      <span className="nm-span">{formatTime(doc.dump!.end - doc.dump!.start, doc.dump!.tick)}</span>
+                    </>
+                  ) : (
+                  <>
                   <InlineText
                     className="nm-domain"
                     value={it.domain.name}
@@ -2143,6 +2155,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     >
                       <Trash size={13} />
                     </button>
+                  )}
+                  </>
                   )}
                 </div>
               )
@@ -2279,7 +2293,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             </div>
           ))}
 
-          {!drag &&
+          {!drag && !isDump &&
             zones.map((z) => (
               <div
                 key={`${z.domainId}:${z.index}:${z.y}`}
@@ -2306,6 +2320,22 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {insertHover && <div className="ins-line-name" style={{ top: insertHover.y - 1 }} />}
           {drag && <div className="ins-line-name" style={{ top: drag.y - 1 }} />}
 
+          {isDump ? (
+            <div className="add-chips" role="group" style={{ top: layout.height + 8 }}>
+              <button
+                type="button"
+                className="add-chip"
+                title={tr('vcd.addSignalTip')}
+                disabled={!onPickSignals}
+                onClick={(ev) => {
+                  const r = ev.currentTarget.getBoundingClientRect()
+                  onPickSignals?.({ x: r.left, y: r.bottom + 4 })
+                }}
+              >
+                <Plus size={10} weight="bold" /> {tr('bulk.signal')}
+              </button>
+            </div>
+          ) : (
           <div className="add-chips" role="group" style={{ top: layout.height + 8 }}>
             {(
               [
@@ -2320,9 +2350,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               </button>
             ))}
           </div>
-          <button type="button" className="add-domain" style={{ top: layout.height + endPad - 27 }} onClick={() => apply(addDomain)}>
+          )}
+          {!isDump && <button type="button" className="add-domain" style={{ top: layout.height + endPad - 27 }} onClick={() => apply(addDomain)}>
             <Plus size={12} weight="bold" /> {tr('domain.add')}
-          </button>
+          </button>}
           <NameSplitter
             width={NAME_W}
             nameCol={nameColRef}

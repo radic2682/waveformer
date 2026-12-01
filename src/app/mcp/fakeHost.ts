@@ -208,6 +208,7 @@ export function createFakeHost(): FakeHost {
       return host.vcdControl
     },
     closeVcd: () => void (host.vcdControl = null),
+    vcdViewMode: () => false,
     showDialog: (name) => void host.dialogs.push(name),
     userEdit(id, next) {
       const t = host.tabs.find((x) => x.id === id)!

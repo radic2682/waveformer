@@ -30,6 +30,8 @@ export interface FormatBarProps {
   commands: EditorCommands | null
   /** View mode: only the controls that do not change the document stay (the row height). */
   viewMode?: boolean
+  /** A dump tab: add a region, show or hide the list of regions and markers. */
+  dump?: { onAddRegion: () => void; onTogglePane: () => void; paneOpen: boolean }
 }
 
 export interface Item {
@@ -44,9 +46,36 @@ function common<T, K>(list: readonly T[], pick: (x: T) => K): K | undefined {
   return list.every((x) => pick(x) === first) ? first : undefined
 }
 
+/** Region buttons of a dump tab. */
+function dumpItems(p: FormatBarProps, t: Tr): Item[] {
+  if (!p.dump) return []
+  const { doc, dump } = p
+  return [
+    {
+      key: 'regions',
+      node: (
+        <>
+          <Btn title={t('vcd.fmt.addRegionTip')} onClick={dump.onAddRegion}>
+            <Plus size={12} weight="bold" /> {t('vcd.fmt.addRegion')}
+          </Btn>
+          <Btn on={dump.paneOpen} title={t('vcd.regionListTip')} onClick={dump.onTogglePane}>
+            {t('vcd.fmt.counts', { r: doc.regions?.length ?? 0, m: doc.markers.length })}
+          </Btn>
+        </>
+      ),
+    },
+  ]
+}
+
 export function FormatBar(props: FormatBarProps) {
   const t = useT()
   if (props.viewMode) {
+    const target = resolveFormat(props.doc, props.info)
+    // view actions on the chosen rows stay: colour, radix, chart view, value names
+    if (target.mode === 'rows') {
+      const rows = rowItems(target, props, t).filter((it) => !['name', 'kind', 'group'].includes(it.key))
+      return <Bar items={[...rows, ...dumpItems(props, t), { key: 'density', node: <DensityControl t={t} /> }]} resetKey="view-rows" label={t('fb.bar')} />
+    }
     const items: Item[] = [
       {
         key: 'view',
@@ -57,6 +86,7 @@ export function FormatBar(props: FormatBarProps) {
           </span>
         ),
       },
+      ...dumpItems(props, t),
       { key: 'density', node: <DensityControl t={t} /> },
     ]
     return <Bar items={items} resetKey="view" label={t('fb.bar')} />
@@ -486,6 +516,19 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
         </>
       ),
     },
+    ...(rows.length && rows.every((r) => r.kind === 'bus')
+      ? [
+          {
+            key: 'radix',
+            node: (
+              <>
+                <Label>{t('fb.radix')}</Label>
+                <Seg<string> label={t('fb.radix')} value={common(rows, (r) => r.radix ?? 'raw')} onPick={(v) => apply((d) => rows.reduce((acc, r) => setBusRadix(acc, r.id, v === 'raw' ? null : (v as Radix)), d))} options={[{ value: 'raw', label: t('rowType.asTyped'), title: t('rowType.asTypedTip') }, { value: 'hex', label: 'hex' }, { value: 'dec', label: 'dec' }, { value: 'bin', label: 'bin' }]} />
+              </>
+            ),
+          },
+        ]
+      : []),
     ...busViewItems(rows, p, t),
     {
       key: 'group',

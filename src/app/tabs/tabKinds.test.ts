@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type DraftStorage, loadSession, saveSession } from '../../core/draft'
 import { createDoc } from '../../core/model'
+import { createDumpDoc } from '../../vcd/dumpDoc'
 import { type TabState, type TabsState, EMPTY_TABS, dirtyTabs, findByPath, isDirty, isPristine, sessionInput, tabsReducer } from './tabsState'
 import { viewModeOf } from '../edit/viewMode'
 
@@ -15,7 +16,7 @@ const diagram = (id: string, over: Partial<TabState> = {}): TabState => {
 }
 
 const vcd = (id: string, session: string | null = null, over: Partial<TabState> = {}): TabState => {
-  const doc = createDoc()
+  const doc = createDumpDoc({ name: 'dump.vcd', start: 0, end: 100, tick: 1e-9 })
   return {
     id,
     kind: 'vcd',
@@ -46,6 +47,8 @@ describe('tab kinds', () => {
   it('never counts a VCD tab as unsaved or as a blank tab to reuse', () => {
     const v = vcd('v', null, { saved: createDoc() })
     expect(isDirty(v)).toBe(false)
+    const conv = vcd('c', null, { doc: createDoc(), saved: createDoc() })
+    expect(isDirty(conv)).toBe(true)
     expect(isPristine(vcd('v', null, { file: { path: null, name: '제목 없음' } }))).toBe(false)
     expect(dirtyTabs({ tabs: [v, diagram('a')], activeId: 'v' })).toEqual([])
   })
@@ -67,7 +70,7 @@ describe('tab kinds', () => {
       ['v', 'vcd'],
       ['d', 'diagram'],
     ])
-    expect(back.tabs[1]).toMatchObject({ dirty: false, vcd: { name: 'dump.vcd', size: 1234, path: 'C:/work/dump.vcd', session: sessionText } })
+    expect(back.tabs[1]).toMatchObject({ dirty: false, doc: { dump: { name: 'dump.vcd' } }, vcd: { name: 'dump.vcd', size: 1234, path: 'C:/work/dump.vcd', session: sessionText } })
     expect(back.tabs[2]!.viewMode).toBe(true)
     expect(back.tabs[0]!.viewMode).toBeUndefined()
     expect(back.activeId).toBe('v')
@@ -82,9 +85,10 @@ describe('tab kinds', () => {
   })
 
   it('treats a VCD tab as view mode always and a diagram tab by its switch', () => {
-    expect(viewModeOf(vcd('v'))).toBe(true)
-    expect(viewModeOf(diagram('a'))).toBe(false)
-    expect(viewModeOf(diagram('a', { viewMode: true }))).toBe(true)
+    const v = vcd('v')
+    expect(viewModeOf(v, v.doc)).toBe(true)
+    expect(viewModeOf(diagram('a'), createDoc())).toBe(false)
+    expect(viewModeOf(diagram('a', { viewMode: true }), createDoc())).toBe(true)
   })
 
   it('the view-mode flag survives an update patch of the active tab', () => {

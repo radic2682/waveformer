@@ -324,7 +324,14 @@ export function coreTools(): ToolSpec[] {
 
   /* ── read ── */
   tools.push(
-    define('set_view_mode', 'Ui', 'Turn view mode on or off for a diagram tab. In view mode the tab is read-only: the person cannot edit it and every write tool refuses it with a message (reading, rendering, exporting and zooming still work). Use it to lock a diagram you are explaining, or to unlock one you were asked to change. VCD tabs are always view-only.', { on: z.boolean().describe('true = view mode on (read-only), false = off.'), doc_id: docIdArg }, (a, ctx) => {
+    define('set_view_mode', 'Ui', 'Turn view mode on or off for a diagram tab. In view mode the tab is read-only: the person cannot edit it and every write tool refuses it with a message (reading, rendering, exporting and zooming still work). Use it to lock a diagram you are explaining, or to unlock one you were asked to change. View mode blocks only value edits: name width, row order and colour, radix, charts, value names, markers, regions and markup still work. A VCD tab is always in view mode; on:false converts it in place into an editable diagram (the visible window, clock auto-detected; undo brings the dump view back) and returns the new doc_id.', { on: z.boolean().describe('true = view mode on (read-only), false = off.'), doc_id: docIdArg }, async (a, ctx) => {
+      if (a.doc_id === undefined && ctx.host.screen() === 'vcd') {
+        if (a.on) return 'The VCD tab is already in view mode (a dump has no values to edit).'
+        if (!ctx.host.vcdViewMode(false)) throw new ToolError('Could not convert the VCD tab. Wait until its signals are loaded (vcd_state shows loaded:true) and try again.')
+        await new Promise((r) => setTimeout(r, 250))
+        if (ctx.host.screen() === 'vcd') throw new ToolError('The VCD tab was not converted: its signals are still loading, or it has no signal to take as a clock (add one or use vcd_import with period_ns).')
+        return `The VCD tab is now an editable diagram (doc_id ${ctx.host.activeId()}). Undo in the app returns to the dump view.`
+      }
       const d = resolveDoc(ctx.host, a.doc_id)
       if (!ctx.host.setViewMode(d.id, a.on)) throw new ToolError(`${ref(d)} cannot change view mode.`)
       return a.on ? `View mode is on for ${ref(d)}. It is read-only until you call set_view_mode with on:false.` : `View mode is off for ${ref(d)}. It can be edited again.`

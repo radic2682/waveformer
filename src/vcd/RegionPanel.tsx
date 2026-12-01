@@ -6,10 +6,18 @@ import { ContextMenu } from '../app/menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../app/menu/model'
 import type { MessageKey } from '../i18n'
 import { markerItemMenuItems, regionItemMenuItems } from './menus'
-import { COLOR_KEY } from './WaveViewer'
 import { HIGHLIGHT_KEYS, type HighlightKey, type VcdMarker, type VcdRegion } from './session'
 import { formatTime } from './query'
 import { useT } from '../i18n/react'
+
+export const COLOR_KEY: Record<HighlightKey, MessageKey> = {
+  yellow: 'vcd.color.yellow',
+  green: 'vcd.color.green',
+  blue: 'vcd.color.blue',
+  pink: 'vcd.color.pink',
+  orange: 'vcd.color.orange',
+  violet: 'vcd.color.violet',
+}
 
 export interface RegionPanelProps {
   regions: VcdRegion[]

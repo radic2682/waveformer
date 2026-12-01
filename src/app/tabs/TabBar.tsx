@@ -16,6 +16,7 @@ export interface TabItem {
   kind?: 'diagram' | 'vcd'
 }
 
+
 interface DragState {
   id: string
   from: number
@@ -42,6 +43,7 @@ export function TabBar({
   onCloseOthers,
   onCloseRight,
   onCloseAll,
+  onOpenSource,
 }: {
   tabs: TabItem[]
   activeId: string | null
@@ -52,6 +54,7 @@ export function TabBar({
   onCloseOthers?: (id: string) => void
   onCloseRight?: (id: string) => void
   onCloseAll?: () => void
+  onOpenSource?: (id: string) => void
 }) {
   const tr = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -74,6 +77,7 @@ export function TabBar({
         index,
         count: tabs.length,
         hasPath: !!tab.path,
+        openSource: tab.kind === 'vcd' && onOpenSource ? () => onOpenSource(tab.id) : undefined,
         act: {
           close: () => onClose(tab.id),
           closeOthers: () => onCloseOthers?.(tab.id),

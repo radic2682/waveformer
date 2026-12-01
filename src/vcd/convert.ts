@@ -24,6 +24,10 @@ export interface ConvertInput {
   varOf: (row: SignalRow) => number | undefined
   /** window in ticks */
   view: { t0: number; t1: number }
+  /** the clock: a shown row (its edges), or a fixed period in ns. Default: picked from the shown rows. */
+  clock?: { row: SignalRow } | { periodNs: number }
+  /** sample every half cycle (default one value per cycle) */
+  half?: boolean
 }
 
 export interface ConvertResult {
@@ -53,10 +57,12 @@ export function convertDump(input: ConvertInput): ConvertResult {
   const stores = new Map<number, TrackData>()
   for (const r of usable) stores.set(header.vars[input.varOf(r)!]!.store, input.trackOf(r)!)
 
-  const clockRow = pickClock(usable)
+  const given = input.clock
+  const clockRow = given ? ('row' in given ? given.row : null) : pickClock(usable)
   let clock: ImportClock
   let note: string | null = null
-  if (clockRow) clock = { kind: 'signal', varIndex: input.varOf(clockRow)! }
+  if (given && 'periodNs' in given) clock = { kind: 'period', ns: given.periodNs }
+  else if (clockRow) clock = { kind: 'signal', varIndex: input.varOf(clockRow)! }
   else {
     // no 1-bit signal to take edges from: sample on a period that gives a readable number of cycles
     const ns = Math.max(tickNs(info), niceStep(((view.t1 - view.t0) * tickNs(info)) / 40))
@@ -72,7 +78,7 @@ export function convertDump(input: ConvertInput): ConvertResult {
     rows: body.map((r) => ({ varIndex: input.varOf(r)! })),
     radix: 'hex',
     clock,
-    half: false,
+    half: input.half === true,
     // regions become two markers each (the start and the end), after the markers
     markers: [...doc.markers.map((m) => nsToTick(info, m.t)), ...(doc.regions ?? []).flatMap((r) => [nsToTick(info, r.t0), nsToTick(info, r.t1)])].slice(0, MAX_MARKERS),
   })

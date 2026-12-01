@@ -96,11 +96,11 @@ export function createAppHost(getApi: () => AppApi): McpHost {
     docs(): DocInfo[] {
       const api = getApi()
       const { tabs, activeId } = api.tabs()
-      // A VCD tab is not a document: it has its own vcd_* tools.
+      // A dump is not a document to edit: it has its own vcd_* tools. A tab that was converted to a diagram is one.
       return tabs
-        .filter((t) => t.kind !== 'vcd')
+        .filter((t) => !(t.id === activeId ? api.history().getState().present : t.doc).dump)
         .map((t) => {
-          const viewMode = viewModeOf(t)
+          const viewMode = viewModeOf(t, t.doc)
           if (t.id === activeId) {
             const h = api.history().getState()
             const l = api.live()
@@ -309,6 +309,10 @@ export function createAppHost(getApi: () => AppApi): McpHost {
       }
     },
     closeVcd: () => getApi().closeVcd(),
+    vcdViewMode: (on) => {
+      const id = getApi().tabs().activeId
+      return !!id && !on && getApi().setViewMode(id, false)
+    },
     showDialog: (n) => getApi().dialog(n),
   }
   return host

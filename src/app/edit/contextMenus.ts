@@ -10,6 +10,7 @@
  */
 import {
   ArrowBendDownRight,
+  Waveform,
   ArrowCounterClockwise,
   ArrowLineDown,
   ArrowLineUp,
@@ -412,6 +413,8 @@ export function tabMenuItems(c: {
   index: number
   count: number
   hasPath: boolean
+  /** a tab made from a dump keeps a link to it */
+  openSource?: () => void
   act: { close: () => void; closeOthers: () => void; closeRight: () => void; closeAll: () => void; copyPath: () => void }
 }): MenuEntry[] {
   return joinMenu(
@@ -421,7 +424,7 @@ export function tabMenuItems(c: {
       c.index < c.count - 1 && { key: 'close-right', icon: CaretLineRight, label: t('cm.closeRight'), onSelect: c.act.closeRight },
       c.count > 1 && { key: 'close-all', icon: XSquare, label: t('cm.closeAll'), shortcut: 'Ctrl+Shift+W', onSelect: c.act.closeAll },
     ],
-    [c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath }],
+    [c.openSource && { key: 'open-source', icon: Waveform, label: t('tab.openSourceVcd'), onSelect: c.openSource }, c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath }],
   )
 }
 

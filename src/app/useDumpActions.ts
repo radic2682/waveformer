@@ -3,12 +3,14 @@
  * editable diagram, and hand the visible window to the image export. The document is the single source of the view
  * state, so each of these is a small step on it.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import type { WaveDoc } from '../core/model'
 import { fitZoomFor } from '../core/geometry'
 import { nameWidthOf } from '../core/model'
 import { convertDump } from '../vcd/convert'
-import { dumpOf } from '../vcd/dumpDoc'
+import { dumpOf, tickToNs } from '../vcd/dumpDoc'
+import { addRegion } from '../core/regions'
+import { newId } from '../core/model'
 import type { DumpSource } from '../vcd/dumpSource'
 import { pickSessionText, saveSessionText } from '../vcd/files'
 import { deserializeSession, sessionFileName } from '../vcd/session'
@@ -120,6 +122,29 @@ export function useDumpActions(d: DumpActionsDeps) {
     flash(res.skipped ? `${t('vcd.convert.done')} ${t('vcd.convert.skipped', { n: res.skipped })}` : (res.message ?? t('vcd.convert.done')))
   }, [windowDiagram])
 
+  /** A region around the middle of the screen, or between the last two markers when there are some. Returns its id. */
+  const addRegionAtView = useCallback((): string | null => {
+    const { doc, history } = ref.current
+    const info = doc.dump
+    const v = visibleTicks(doc)
+    if (!info || !v) return null
+    let a: number
+    let b: number
+    const ms = doc.markers
+    if (ms.length >= 2) {
+      a = Math.min(ms[ms.length - 2]!.t, ms[ms.length - 1]!.t)
+      b = Math.max(ms[ms.length - 2]!.t, ms[ms.length - 1]!.t)
+    } else {
+      const mid = (v.t0 + v.t1) / 2
+      const half = (v.t1 - v.t0) * 0.05
+      a = tickToNs(info, mid - half)
+      b = tickToNs(info, mid + half)
+    }
+    const id = newId('g')
+    history.apply((x) => addRegion(x, a, b, id))
+    return id
+  }, [])
+
   /** What the image export draws for a dump tab: the visible window as a diagram. */
   const exportDoc = useCallback((): { doc: WaveDoc; zoom: number } | null => {
     const { doc, rightPad } = ref.current
@@ -129,11 +154,5 @@ export function useDumpActions(d: DumpActionsDeps) {
     return { doc: res.doc, zoom: Math.max(8, Math.min(96, Math.floor(fitZoomFor(res.doc, 1400, nameWidthOf(res.doc) + rightPad)))) }
   }, [windowDiagram])
 
-  // the tab's display name follows its document: a converted tab is "name.json", the dump view is "name.vcd" again after an undo
-  const lastName = useRef<string | null>(null)
-  useEffect(() => {
-    lastName.current = d.source?.source.name ?? null
-  }, [d.source])
-
-  return { saveViewSession, loadViewSession, convert, exportDoc }
+  return { saveViewSession, loadViewSession, convert, exportDoc, addRegionAtView }
 }

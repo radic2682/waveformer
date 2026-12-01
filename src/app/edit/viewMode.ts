@@ -87,14 +87,17 @@ export const VIEW_SAFE_MENU_KEYS: ReadonlySet<string> = new Set([
   'region-delete',
 ])
 
+/** On a dump, taking a signal out of the view is a view action too. */
+export const DUMP_MENU_KEYS: ReadonlySet<string> = new Set(['delete', 'row-delete'])
+
 /** A menu entry that stays in view mode: a listed key, a radix choice or a markup action. */
 export function isViewSafeKey(key: string): boolean {
   return VIEW_SAFE_MENU_KEYS.has(key) || key.startsWith('radix-') || key.startsWith('mk-')
 }
 
 /** A menu without its editing items. Hints and inline choices go too, since they belong to editing. */
-export function viewOnlyEntries(entries: readonly MenuEntry[]): MenuEntry[] {
-  return tidyMenu(entries.filter((e) => !isItem(e) || (isViewSafeKey(e.key) && !e.danger) || (isViewSafeKey(e.key) && /^(marker|region)-/.test(e.key))).filter((e) => isItem(e) || 'separator' in e))
+export function viewOnlyEntries(entries: readonly MenuEntry[], allow: ReadonlySet<string> = new Set()): MenuEntry[] {
+  return tidyMenu(entries.filter((e) => !isItem(e) || allow.has(e.key) || (isViewSafeKey(e.key) && !e.danger)).filter((e) => isItem(e) || 'separator' in e))
 }
 
 /** True when a menu has at least one item the person can pick. */
