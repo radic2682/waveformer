@@ -96,6 +96,13 @@ export interface SignalRow {
   group?: string | null
   /** bus·text 행의 칸 꾸밈. 빠진 항목은 행 종류의 기본값을 쓴다. */
   style?: Partial<RowStyle>
+  /** 덤프(VCD) 행: 값은 문서가 아니라 덤프 파일에서 온다(values 는 비어 있다). path 는 신호의 계층 경로. */
+  src?: DumpSrc
+}
+
+/** 덤프 파일의 신호 하나를 가리킨다. 문서에는 경로만 두고, 값은 DumpSource 가 읽어 온다. */
+export interface DumpSrc {
+  path: string
 }
 
 /**

@@ -371,7 +371,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           waves.push(`<g>${g}</g>`)
         } else if (analogOf(row)) {
           const ch = rowChart(row, band.slots, slotW, 0, W)!
-          const sh = analogDetail(values, ch.s, slotW, { mode: ch.spec.mode, range: ch.range, top, bottom }, row.breaks)
+          const sh = analogDetail(values, { v: values.map((_, i) => ch.s.at(i)) }, slotW, { mode: ch.spec.mode, range: ch.range, top, bottom }, row.breaks)
           let g = `<path d="M0 ${f(bottom)}H${f(W)}" stroke="${pal.grid}" stroke-width="${f(hair)}" stroke-linecap="butt"/>`
           if (sh.xBand) g += `<path d="${sh.xBand}" fill="${xCol}" fill-opacity="0.28" stroke="${xCol}" stroke-width="${f(hair)}"/>`
           if (sh.zLine) g += `<path d="${sh.zLine}" stroke="${zCol}" stroke-dasharray="1 3" stroke-linecap="butt"/>`

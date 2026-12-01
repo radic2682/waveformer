@@ -56,6 +56,19 @@ export interface Series {
   bmax: Float64Array
 }
 
+/**
+ * The numbers of a row as the chart drawing reads them (the analog counterpart of RowSeries): the value at a slot
+ * (NaN where there is none), min and max over a slot range, and how many slots of a range are X or Z.
+ * A diagram row answers from a per-slot array (docNumeric), a dump track from its changes (src/vcd/trackSeries.ts).
+ */
+export interface NumSeries {
+  readonly n: number
+  at(i: number): number
+  range(a: number, b: number): { min: number; max: number } | null
+  xs(a: number, b: number): number
+  zs(a: number, b: number): number
+}
+
 const cache = new WeakMap<readonly Value[], { key: string; s: Series }>()
 
 /** Numeric series of a row's values (NaN where there is no number). Cached per values array and settings. */
@@ -126,20 +139,53 @@ export function seriesRange(s: Series, a: number, b: number): { min: number; max
 }
 
 /** The scale (min, max) a chart uses. A flat series gets a symmetric span so the line sits in the middle. */
-export function chartRange(s: Series, scale: AnalogScale, a: number, b: number): { min: number; max: number; flat?: boolean } | null {
-  const r = scale === 'all' ? seriesRange(s, 0, s.v.length) : (seriesRange(s, a, b) ?? seriesRange(s, 0, s.v.length))
+export function chartRange(series: Series | NumSeries, scale: AnalogScale, a: number, b: number): { min: number; max: number; flat?: boolean } | null {
+  const s = asNum(series)
+  const r = scale === 'all' ? s.range(0, s.n) : (s.range(a, b) ?? s.range(0, s.n))
   if (!r) return null
   return r.min === r.max ? { min: r.min - 1, max: r.max + 1, flat: true } : r
+}
+
+export function asNum(s: Series | NumSeries): NumSeries {
+  return 'range' in s ? s : docNumeric(s)
+}
+
+const numCache = new WeakMap<Series, { xs: Int32Array; zs: Int32Array }>()
+
+/** A diagram row's numbers as a NumSeries. */
+export function docNumeric(s: Series): NumSeries {
+  const n = s.v.length
+  const counts = () => {
+    let c = numCache.get(s)
+    if (!c) {
+      const xs = new Int32Array(n + 1)
+      const zs = new Int32Array(n + 1)
+      for (let i = 0; i < n; i += 1) {
+        xs[i + 1] = xs[i]! + (s.nk[i] === 1 ? 1 : 0)
+        zs[i + 1] = zs[i]! + (s.nk[i] === 2 ? 1 : 0)
+      }
+      c = { xs, zs }
+      numCache.set(s, c)
+    }
+    return c
+  }
+  return {
+    n,
+    at: (i) => s.v[i]!,
+    range: (a, b) => seriesRange(s, a, b),
+    xs: (a, b) => counts().xs[b]! - counts().xs[a]!,
+    zs: (a, b) => counts().zs[b]! - counts().zs[a]!,
+  }
 }
 
 /**
  * The chart of a bus row for a render window [x0, x1] (content px): its series and scale. The editor, its axis
  * labels and the export all ask this, so they agree. `visible` means the render window (screen plus a margin).
  */
-export function rowChart(row: SignalRow, slots: number, slotW: number, x0: number, x1: number): { spec: AnalogSpec; s: Series; range: { min: number; max: number; flat?: boolean } | null; a: number; b: number } | null {
+export function rowChart(row: SignalRow, slots: number, slotW: number, x0: number, x1: number, numeric?: NumSeries): { spec: AnalogSpec; s: NumSeries; range: { min: number; max: number; flat?: boolean } | null; a: number; b: number } | null {
   const spec = analogOf(row)
   if (!spec) return null
-  const s = seriesOf(row.values, row.radix, row.width, spec.signed === true, slots)
+  const s = numeric ?? docNumeric(seriesOf(row.values, row.radix, row.width, spec.signed === true, slots))
   const [a, b] = slotWindow(x0, x1, slotW, slots, 1)
   return { spec, s, range: chartRange(s, spec.scale, a, b), a, b }
 }
@@ -183,7 +229,7 @@ export interface AnalogArgs {
  * `s` its numeric series (same length), `breaks` explicit segment starts. Every segment is one cell of
  * `slotW * length` pixels.
  */
-export function analogDetail(values: readonly Value[], s: Pick<Series, 'v'>, slotW: number, a: AnalogArgs, breaks?: readonly number[]): AnalogShape {
+export function analogDetail(values: readonly Value[], s: { v: ArrayLike<number> }, slotW: number, a: AnalogArgs, breaks?: readonly number[]): AnalogShape {
   const { range, top, bottom } = a
   if (!range) return { d: '', xBand: '', zLine: '', range }
   const mid = (top + bottom) / 2
@@ -237,7 +283,8 @@ export function analogDetail(values: readonly Value[], s: Pick<Series, 'v'>, slo
  * counter that sweeps shows as a saw and a spike never disappears. Cells are [k*cell, (k+1)*cell) slots; the x of
  * cell k is relative to k0.
  */
-export function analogSummary(s: Series, a: AnalogArgs, k0: number, k1: number, cell: number, slotW: number, n: number): AnalogShape {
+export function analogSummary(series: Series | NumSeries, a: AnalogArgs, k0: number, k1: number, cell: number, slotW: number, n: number): AnalogShape {
+  const s = asNum(series)
   const { range, top, bottom } = a
   if (!range) return { d: '', xBand: '', zLine: '', range }
   const mid = (top + bottom) / 2
@@ -263,14 +310,9 @@ export function analogSummary(s: Series, a: AnalogArgs, k0: number, k1: number, 
     const sa = k * cell
     const sb = Math.min(n, sa + cell)
     if (sb <= sa) break
-    const r = seriesRange(s, sa, sb)
-    let xc = 0
-    let zc = 0
-    for (let i = sa; i < sb; i += 1) {
-      const kind = s.nk[i]!
-      if (kind === 1) xc += 1
-      else if (kind === 2) zc += 1
-    }
+    const r = s.range(sa, sb)
+    const xc = s.xs(sa, sb)
+    const zc = s.zs(sa, sb)
     // any X in the cell shows the red band; a cell that is only Z shows the amber line
     if (xc > 0) {
       if (xRun < 0) xRun = k
@@ -283,7 +325,7 @@ export function analogSummary(s: Series, a: AnalogArgs, k0: number, k1: number, 
       const yl = y(r.min)
       const yh = y(r.max)
       if (yh !== yl) parts.push(`M${x} ${f(yh)}V${f(yl)}`)
-      const lastV = s.v[sb - 1]!
+      const lastV = s.at(sb - 1)
       const ym = y(lastV === lastV ? lastV : r.max)
       if (lastY !== null) parts.push(`M${lastX} ${f(lastY)}L${x} ${f(ym)}`)
       else parts.push(`M${f((k - k0) * cw)} ${f(ym)}H${x}`)

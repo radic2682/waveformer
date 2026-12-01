@@ -25,6 +25,8 @@ import { mapById, nameFor } from '../core/valuemap'
 import { VALUE_LANES, valueLaneIndex } from '../core/valuecolor'
 import { type Win, cellSlots, gridStepFor, labelStepFor, lodFor, slotWindow } from '../core/viewport'
 import type { WaveDoc } from '../core/model'
+import type { RowFeed, RowFeeds } from '../core/feeds'
+import type { RowSource } from '../core/rowseries'
 import type { Pal } from './WaveLayers'
 import { markerBlocks } from './WaveLayers'
 
@@ -55,6 +57,8 @@ interface RowWaveProps {
   hatch: string
   /** the value name map assigned to this row */
   map?: ValueMap
+  /** the data of a dump row (its values are not in the document); null while it loads */
+  feed?: RowFeed | null
 }
 
 /** The name of a bus value when the row has a map, else the value in the row radix. */
@@ -62,8 +66,8 @@ function busLabelOf(row: SignalRow, map: ValueMap | undefined, text: string): st
   return nameFor(map, text, row.radix) ?? displayBusValue(text, row.radix, row.width)
 }
 
-function AnalogWave({ row, slots, slotW, top, bottom, x0, x1, pal, color }: { row: SignalRow; slots: number; slotW: number; top: number; bottom: number; x0: number; x1: number; pal: Pal; color: string }) {
-  const ch = rowChart(row, slots, slotW, x0, x1)!
+function AnalogWave({ row, slots, slotW, top, bottom, x0, x1, pal, color, feed }: { row: SignalRow; slots: number; slotW: number; top: number; bottom: number; x0: number; x1: number; pal: Pal; color: string; feed?: RowFeed }) {
+  const ch = rowChart(row, slots, slotW, x0, x1, feed?.num)!
   const args = { mode: ch.spec.mode, range: ch.range, top, bottom }
   const base = (
     <path d={`M0 ${f(bottom)}H${f(x1 - x0)}`} fill="none" stroke={pal.grid} strokeWidth={1} />
@@ -89,8 +93,8 @@ function AnalogWave({ row, slots, slotW, top, bottom, x0, x1, pal, color }: { ro
   const a = Math.max(0, a0 - 1)
   const b = Math.min(slots, b0 + 1)
   const values: string[] = new Array(Math.max(0, b - a))
-  for (let i = a; i < b; i += 1) values[i - a] = valueAt(row, i)
-  const sh = analogDetail(values, { v: ch.s.v.subarray(a, b) }, slotW, args, breaksWindow(row.breaks, a, b))
+  for (let i = a; i < b; i += 1) values[i - a] = feed ? feed.ser.at(i) : valueAt(row, i)
+  const sh = analogDetail(values, { v: values.map((_, i) => ch.s.at(a + i)) }, slotW, args, breaksWindow(row.breaks, a, b))
   return (
     <g>
       {base}
@@ -103,14 +107,15 @@ function AnalogWave({ row, slots, slotW, top, bottom, x0, x1, pal, color }: { ro
   )
 }
 
-export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, bottom, edgeStyle, x0, x1, pal, hatch, map }: RowWaveProps) {
+export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, bottom, edgeStyle, x0, x1, pal, hatch, map, feed }: RowWaveProps) {
   const color = screenRowColor(row.color) ?? pal.wave
   const clockColor = row.kind === 'clock' && color === pal.wave ? pal.clock : color
   const mode = lodFor(slotW)
   const isClockRow = row.kind === 'clock'
   // 클럭 행의 값은 규칙에서 나온다. 멀리서 볼 때는 한 번 만들어 두고 요약에 쓴다.
   const derived = useMemo(() => (isClockRow && mode === 'summary' ? clockValues(clockOf(row), slots) : null), [isClockRow, mode, row, slots])
-  if (analogOf(row)) return <AnalogWave row={row} slots={slots} slotW={slotW} top={top} bottom={bottom} x0={x0} x1={x1} pal={pal} color={color} />
+  if (feed === null) return <LoadingWave top={top} bottom={bottom} x0={x0} x1={x1} pal={pal} />
+  if (analogOf(row) && (feed === undefined || feed.num)) return <AnalogWave row={row} slots={slots} slotW={slotW} top={top} bottom={bottom} x0={x0} x1={x1} pal={pal} color={color} feed={feed} />
   if (mode === 'summary') {
     const cell = cellSlots(slotW)
     const [a, b] = slotWindow(x0, x1, slotW, slots, cell)
@@ -142,14 +147,14 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
       )
     }
     const isBit = derived !== null || row.kind === 'bit'
-    const vals = derived ?? row.values
-    const sum = isBit ? bitSummary(vals, { ...args, density: true }) : busSummary(row.values, args, row.breaks)
+    const vals: RowSource = feed?.ser ?? derived ?? row.values
+    const sum = isBit ? bitSummary(vals, { ...args, density: true }) : busSummary(feed?.ser ?? row.values, args, row.breaks)
     const dens = densityLayers(vals, args, isBit, row.breaks)
     // wide enough segments of a bus keep their value (or name) and color even when zoomed out
     const labels: { x: number; text: string }[] = []
     const lanes: string[][] = VALUE_LANES.map(() => [])
     if (!isBit) {
-      const segs = segmentsIn(row.values, slots, row.breaks, k0 * cell, Math.min(slots, k1 * cell))
+      const segs = segmentsIn(feed?.ser ?? row.values, slots, row.breaks, k0 * cell, Math.min(slots, k1 * cell))
       for (const sg of segs ?? []) {
         const s0 = Math.max(sg.start, k0 * cell)
         const s1 = Math.min(sg.end, k1 * cell)
@@ -197,7 +202,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
   const a = Math.max(0, a0 - 1)
   const b = Math.min(slots, b0 + 1)
   const values: string[] = row.kind === 'clock' ? clockSlice(clockOf(row), a, b) : new Array(Math.max(0, b - a))
-  if (row.kind !== 'clock') for (let i = a; i < b; i += 1) values[i - a] = valueAt(row, i)
+  if (row.kind !== 'clock') for (let i = a; i < b; i += 1) values[i - a] = feed ? feed.ser.at(i) : valueAt(row, i)
   const move = `translate(${f(a * slotW - x0)} 0)`
   if (row.kind === 'clock') {
     const shape = clockRowShape(values, slotW, top, bottom)
@@ -263,6 +268,12 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
     </g>
   )
 })
+
+/** A dump row whose signal is still loading: a dashed line, so the row does not look empty. */
+function LoadingWave({ top, bottom, x0, x1, pal }: { top: number; bottom: number; x0: number; x1: number; pal: Pal }) {
+  const y = (top + bottom) / 2
+  return <path d={`M0 ${f(y)}H${f(x1 - x0)}`} fill="none" stroke={pal.grid} strokeWidth={1.4} strokeDasharray="3 5" />
+}
 
 /* ── clock ─────────────────────────────────────────────────────────── */
 
@@ -340,10 +351,12 @@ export interface WaveWindowProps {
   prefix: string
   showHalf: boolean
   win: DrawWin
+  /** data of dump rows; diagram rows need none */
+  feeds?: RowFeeds
 }
 
 /** Header bands, ruler, grid and every row that is inside the window. The group is drawn relative to win.x0. */
-export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, showHalf, win }: WaveWindowProps) {
+export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, showHalf, win, feeds }: WaveWindowProps) {
   const hatch = `url(#${prefix}-hatch)`
   const W = win.x1 - win.x0
   const first = layout.bands[0]
@@ -402,6 +415,7 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             slotW={band.slotW}
             slotNs={band.domain.period / 2}
             map={mapById(doc, it.row.valueMap)}
+            feed={it.row.src && feeds ? feeds(it.row, band.slots) : undefined}
             top={top}
             bottom={bottom}
             edgeStyle={layout.edgeStyle}

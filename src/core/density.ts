@@ -7,42 +7,12 @@
  *    activity (a clock) becomes a periodic band that the caller labels with its frequency.
  */
 import type { Value } from './model'
-import { type SummaryArgs, bitPrefix, classifyBit, lowerBound, summaryOrigin, transitionList } from './lod'
+import { type RowSource, type XzPrefix, asSeries, xzPrefix } from './rowseries'
+import { type SummaryArgs, classifySeries, summaryOrigin } from './lod'
+
+export { type XzPrefix, xzPrefix }
 
 const f = (n: number) => Math.round(n * 100) / 100
-
-function valueOrLast(values: readonly Value[], i: number): Value {
-  return values[i] ?? values[values.length - 1] ?? '0'
-}
-
-export interface XzPrefix {
-  n: number
-  xs: Int32Array
-  zs: Int32Array
-}
-
-const xzCache = new WeakMap<readonly Value[], XzPrefix & { bit: boolean }>()
-
-/**
- * Prefix counts of X and Z slots. In a bit row anything that is not 0, 1 or z counts as X; in a bus only
- * the literal 'x' does (every other text is data).
- */
-export function xzPrefix(values: readonly Value[], n: number, bit: boolean): XzPrefix {
-  const hit = xzCache.get(values)
-  if (hit && hit.n === n && hit.bit === bit) return hit
-  const xs = new Int32Array(n + 1)
-  const zs = new Int32Array(n + 1)
-  for (let i = 0; i < n; i += 1) {
-    const v = valueOrLast(values, i)
-    const isZ = v === 'z'
-    const isX = bit ? v !== '0' && v !== '1' && !isZ : v === 'x'
-    xs[i + 1] = xs[i]! + (isX ? 1 : 0)
-    zs[i + 1] = zs[i]! + (isZ ? 1 : 0)
-  }
-  const p = { n, xs, zs, bit }
-  xzCache.set(values, p)
-  return p
-}
 
 export interface ClockBand {
   /** x range of the periodic stretch, relative to the first cell of the window */
@@ -66,7 +36,8 @@ export interface DensityLayers {
 }
 
 /** Half period (slots) when the transitions trans[from..to) are evenly spaced (about 50% duty), else 0. */
-export function periodicHalf(trans: ArrayLike<number>, from: number, to: number): number {
+export function periodicHalf(transOrGet: ArrayLike<number> | ((j: number) => number), from: number, to: number): number {
+  const trans = typeof transOrGet === 'function' ? { get: transOrGet } : { get: (j: number) => transOrGet[j]! }
   const count = to - from
   if (count < 8) return 0
   const limit = Math.min(count - 1, 4096)
@@ -74,7 +45,7 @@ export function periodicHalf(trans: ArrayLike<number>, from: number, to: number)
   let best = 0
   let bestN = 0
   for (let i = 0; i < limit; i += 1) {
-    const d = trans[from + i + 1]! - trans[from + i]!
+    const d = trans.get(from + i + 1) - trans.get(from + i)
     const c = (freq.get(d) ?? 0) + 1
     freq.set(d, c)
     if (c > bestN) {
@@ -86,19 +57,19 @@ export function periodicHalf(trans: ArrayLike<number>, from: number, to: number)
 }
 
 /** Duty of slots [s, e) of a bit row: the share of the known (not X, not Z) slots that are high. */
-export function dutyOf(values: readonly Value[], n: number, s: number, e: number): number {
-  const p = bitPrefix(values, n)
+export function dutyOf(src: RowSource, n: number, s: number, e: number): number {
+  const ser = asSeries(src, n, true)
   const len = e - s
-  const known = len - (p.xs[e]! - p.xs[s]!) - (p.zs[e]! - p.zs[s]!)
-  return known > 0 ? (p.ones[e]! - p.ones[s]!) / known : 0.5
+  const known = len - ser.xs(s, e) - ser.zs(s, e)
+  return known > 0 ? ser.ones(s, e) / known : 0.5
 }
 
-export function densityLayers(values: readonly Value[], a: SummaryArgs, bit: boolean, breaks?: readonly number[]): DensityLayers {
+export function densityLayers(src: RowSource, a: SummaryArgs, bit: boolean, breaks?: readonly number[]): DensityLayers {
+  const ser = asSeries(src, a.n, bit, breaks)
   const { k0, k1 } = summaryOrigin(a)
   const end = Math.min(k1, Math.ceil(a.n / a.cell))
   const mid = (a.top + a.bottom) / 2
   const swing = a.bottom - a.top
-  const xz = xzPrefix(values, a.n, bit)
   const x = (k: number) => f((k - k0) * a.cell * a.slotW)
   const xband: string[] = []
   const zband: string[] = []
@@ -113,21 +84,19 @@ export function densityLayers(values: readonly Value[], a: SummaryArgs, bit: boo
     zr = -1
   }
   const mixed: boolean[] = []
-  const p = bit ? bitPrefix(values, a.n) : null
-  const trans = transitionList(values, a.n, breaks)
   for (let k = k0; k < end; k += 1) {
     const s = k * a.cell
     const e = Math.min(a.n, s + a.cell)
     if (e <= s) break
-    const xc = xz.xs[e]! - xz.xs[s]!
-    const zc = xz.zs[e]! - xz.zs[s]!
+    const xc = ser.xs(s, e)
+    const zc = ser.zs(s, e)
     if (xc > 0) {
       if (xr < 0) xr = k
     } else flushX(k)
     if (xc === 0 && zc > 0) {
       if (zr < 0) zr = k
     } else flushZ(k)
-    mixed.push(bit ? classifyBit(p!, s, e) === 'M' : false)
+    mixed.push(bit ? classifySeries(ser, s, e) === 'M' : false)
   }
   flushX(end)
   flushZ(end)
@@ -149,16 +118,16 @@ export function densityLayers(values: readonly Value[], a: SummaryArgs, bit: boo
       const kb = k0 + j
       const sa = ka * a.cell
       const sb = Math.min(a.n, kb * a.cell)
-      const t0 = lowerBound(trans, sa)
-      const t1 = lowerBound(trans, sb + 1)
+      const t0 = ser.tlower(sa)
+      const t1 = ser.tlower(sb + 1)
       if (t1 - t0 < 3) {
         // sparse: exact levels and edges at the true x of each change
         let prevX = rel(sa)
-        let prevV = valueOrLast(values, Math.max(0, sa - 1))
+        let prevV = ser.at(Math.max(0, sa - 1))
         for (let t = t0; t < t1; t += 1) {
-          const b = trans[t]!
+          const b = ser.tat(t)
           const bx = rel(b)
-          const v = valueOrLast(values, b)
+          const v = ser.at(b)
           if (prevV === '1' || prevV === '0') lines.push(`M${f(prevX)} ${f(level(prevV))}H${f(bx)}`)
           const y0 = prevV === '1' || prevV === '0' || prevV === 'z' ? level(prevV) : a.top
           const y1 = v === '1' || v === '0' || v === 'z' ? level(v) : a.bottom
@@ -168,7 +137,7 @@ export function densityLayers(values: readonly Value[], a: SummaryArgs, bit: boo
         }
         if (prevV === '1' || prevV === '0') lines.push(`M${f(prevX)} ${f(level(prevV))}H${f(rel(sb))}`)
       } else {
-        const half = periodicHalf(trans, t0, t1)
+        const half = periodicHalf(ser.tat, t0, t1)
         const xa = (ka - k0) * a.cell * a.slotW
         const xb = (kb - k0) * a.cell * a.slotW
         if (half > 0) clocks.push({ x0: f(xa), x1: f(xb), half })
@@ -176,7 +145,7 @@ export function densityLayers(values: readonly Value[], a: SummaryArgs, bit: boo
           for (let k = ka; k < kb; k += 1) {
             const s = k * a.cell
             const e = Math.min(a.n, s + a.cell)
-            const h = Math.min(swing - 1.2, Math.max(1.2, dutyOf(values, a.n, s, e) * swing))
+            const h = Math.min(swing - 1.2, Math.max(1.2, dutyOf(ser, a.n, s, e) * swing))
             duty.push(`M${x(k)} ${f(a.bottom)}V${f(a.bottom - h)}H${x(k + 1)}V${f(a.bottom)}Z`)
           }
           lines.push(`M${f(xa)} ${f(a.top)}H${f(xb)}M${f(xa)} ${f(a.bottom)}H${f(xb)}`)
@@ -219,16 +188,16 @@ export interface WinSeg {
  * transition list so the cost follows the number of changes in the window. Null when there are more than `cap`
  * (too dense to label anyway).
  */
-export function segmentsIn(values: readonly Value[], n: number, breaks: readonly number[] | undefined, sa: number, sb: number, cap = 20000): WinSeg[] | null {
-  const trans = transitionList(values, n, breaks)
-  const i0 = lowerBound(trans, sa + 1)
-  const i1 = lowerBound(trans, sb)
+export function segmentsIn(src: RowSource, n: number, breaks: readonly number[] | undefined, sa: number, sb: number, cap = 20000): WinSeg[] | null {
+  const ser = asSeries(src, n, false, breaks)
+  const i0 = ser.tlower(sa + 1)
+  const i1 = ser.tlower(sb)
   if (i1 - i0 > cap) return null
   const out: WinSeg[] = []
-  let start = i0 > 0 ? trans[i0 - 1]! : 0
+  let start = i0 > 0 ? ser.tat(i0 - 1) : 0
   for (let i = i0; i <= i1; i += 1) {
-    const end = i < trans.length ? Math.min(trans[i]!, n) : n
-    if (end > start) out.push({ start, end, value: valueOrLast(values, start) })
+    const end = i < ser.tcount ? Math.min(ser.tat(i), n) : n
+    if (end > start) out.push({ start, end, value: ser.at(start) })
     start = end
     if (end >= sb || end >= n) break
   }
