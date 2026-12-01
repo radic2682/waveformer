@@ -17,6 +17,8 @@ export interface ViewSnap {
   /** base-domain period in ns */
   periodNs: number
   bounds: ZoomBounds
+  /** a dump's time base: tick of slot 0 and the length of a tick in seconds (null for a diagram, which counts cycles) */
+  time?: { start: number; tick: number } | null
 }
 
 export interface ViewStore {
@@ -39,7 +41,8 @@ export function createViewStore(): ViewStore {
         next.viewW === snap.viewW &&
         next.cycles === snap.cycles &&
         next.contentW === snap.contentW &&
-        next.periodNs === snap.periodNs
+        next.periodNs === snap.periodNs &&
+        next.time === snap.time
       )
         return
       snap = next

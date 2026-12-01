@@ -1,9 +1,12 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowsHorizontal, Eye, PaintBrush, Shapes } from '@phosphor-icons/react'
-import { type VcdSource, VcdTabLazy, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
+import { ArrowsHorizontal, Eye, PaintBrush, Shapes, Waveform } from '@phosphor-icons/react'
+import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
+import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
+import { SignalPicker } from '../vcd/SignalPicker'
+import { Floating } from './Floating'
+import { addDumpRows, dumpRowFor } from '../vcd/dumpDoc'
 import { sourceFromPath } from '../vcd/files'
-import { getVcdActions, useVcdUi } from '../vcd/vcdUi'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -62,7 +65,7 @@ import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/upda
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { FormatBar } from './edit/FormatBar'
 import { type EditorCommands, type EditorTool, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
-import { VIEW_MODE_SHORTCUT, canToggleViewMode, effectiveTool, guardEdit, toggledViewMode, toolAllowed, viewModeOf } from './edit/viewMode'
+import { VIEW_MODE_SHORTCUT, canStepInViewMode, effectiveTool, guardValueEdit, toggledViewMode, toolAllowed, viewModeOf } from './edit/viewMode'
 import { RIGHT_PAD, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
@@ -70,6 +73,8 @@ import { WindowControls } from './WindowControls'
 import { ContextMenu } from './menu/ContextMenu'
 import { menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
+import { DumpStatus } from './DumpStatus'
+import { useDumpActions, dumpPathsShown } from './useDumpActions'
 import { buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
@@ -109,7 +114,7 @@ export function App() {
     const session = loadSession()
     const tabs: TabState[] = (session?.tabs ?? []).map((t) => ({
       id: t.id,
-      doc: t.doc,
+      doc: t.kind === 'vcd' && t.vcd && !t.doc.dump ? placeholderDumpDoc(t.vcd.name) : t.doc,
       saved: t.dirty ? createDocWithDefaults() : t.doc,
       past: [],
       future: [],
@@ -117,7 +122,7 @@ export function App() {
       zoom: t.zoom !== null ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, t.zoom)) : DEFAULT_ZOOM,
       scroll: { left: 0, top: 0 },
       ...(t.kind === 'vcd' && t.vcd ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
-      ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
+      ...(t.viewMode ? { viewMode: true } : {}),
     }))
     const active = tabs.find((t) => t.id === session?.activeId) ?? tabs[0] ?? null
     return {
@@ -166,18 +171,22 @@ export function App() {
   dlgRef.current = dlg
   const [dropOver, setDropOver] = useState(false)
   // VCD 탭이 읽을 파일. 탭 아이디로 찾는다. 없으면 그 탭은 파일을 다시 고르게 한다.
-  const [vcdSources, setVcdSources] = useState<Record<string, VcdSource>>({})
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [hover, setHover] = useState<HoverKind>(null)
   const [mods, setMods] = useState({ shift: false, alt: false })
   const [toast, setToast] = useState<string | null>(null)
   const activeTab = tabsState.tabs.find((x) => x.id === tabsState.activeId)
-  const isVcd = activeTab?.kind === 'vcd'
-  const viewMode = viewModeOf(activeTab)
+  // a dump document is read only (its tab converts to a diagram to edit); a diagram follows its tab's switch
+  const isVcd = doc.dump !== undefined
+  const viewMode = viewModeOf(activeTab, doc)
   const viewModeRef = useRef(viewMode)
+  const stepRef = useRef({ undo: () => {}, redo: () => {} })
+  const convertDumpRef = useRef<() => void>(() => {})
+  const saveViewSessionRef = useRef<() => Promise<void>>(async () => {})
+  const exportDocRef = useRef<() => { doc: WaveDoc; zoom: number } | null>(() => null)
   viewModeRef.current = viewMode
   const isVcdRef = useRef(isVcd)
   isVcdRef.current = isVcd
-  const vcdUi = useVcdUi()
   const dirty = !isVcd && doc !== saved
   const lang = useLang()
   const vw = useViewportWidth()
@@ -205,7 +214,7 @@ export function App() {
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
   const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
-  useWindowFit(contentHeight, isVcd ? vcdUi.contentH : null, true)
+  useWindowFit(contentHeight, null, true)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */
   useEffect(() => {
@@ -231,6 +240,15 @@ export function App() {
     setTabsState(next)
     return next
   }, [])
+
+  // the dump sources of the dump tabs (the file, apart from the document and its history)
+  const dumpTabs = useDumpTabs({
+    patchLive: (fn) => historyRef.current.patch(fn),
+    liveDoc: () => historyRef.current.getState().present,
+    tabs: () => tabsRef.current,
+    commitTabs,
+  })
+  const activeDump = dumpTabs.sourceOf(tabsState.activeId)
 
   /** 지금 탭의 살아 있는 상태를 탭 목록에 적어 둔다 */
   const stashActive = useCallback(() => {
@@ -262,10 +280,10 @@ export function App() {
           id: t.id,
           doc: d,
           file: live ? l.file : t.file,
-          dirty: t.kind !== 'vcd' && d !== sv,
+          dirty: d.dump === undefined && d !== sv,
           zoom: live ? l.zoom : t.zoom,
           ...(t.kind === 'vcd' ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
-          ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
+          ...(t.viewMode ? { viewMode: true } : {}),
         }
       }),
       activeId,
@@ -418,13 +436,13 @@ export function App() {
       stashActive()
       const existing = source.path ? findByPath(tabsRef.current.tabs, source.path) : undefined
       if (existing && existing.kind === 'vcd') {
-        setVcdSources((prev) => (prev[existing.id] ? prev : { ...prev, [existing.id]: source }))
+        if (!dumpTabs.sourceOf(existing.id)) dumpTabs.attach(existing.id, source)
         switchTo(existing.id)
         return existing.id
       }
       const active = tabsRef.current.tabs.find((x) => x.id === tabsRef.current.activeId)
-      // VCD 탭의 doc 는 자리표시다. 파일 내용은 탭 안의 보기가 들고 있다.
-      const blank = createDoc()
+      // 덤프 탭의 문서는 신호 목록과 보기 상태만 가진다. 파일 내용은 DumpSource 가 읽는다.
+      const blank = placeholderDumpDoc(source.name)
       const tab: TabState = {
         id: newTabId(),
         kind: 'vcd',
@@ -437,11 +455,12 @@ export function App() {
         zoom: DEFAULT_ZOOM,
         scroll: { left: 0, top: 0 },
       }
-      setVcdSources((prev) => ({ ...prev, [tab.id]: source }))
       commitTabs({ type: 'open', tab, replaceId: active && isPristine(active) ? active.id : undefined })
       loadLive(tab)
+      dumpTabs.attach(tab.id, source)
       return tab.id
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [stashActive, switchTo, commitTabs, loadLive],
   )
 
@@ -452,10 +471,13 @@ export function App() {
       if (tab.kind !== 'vcd' || !tab.vcd?.path) continue
       const id = tab.id
       void sourceFromPath(tab.vcd.path).then(
-        (src) => setVcdSources((prev) => (prev[id] ? prev : { ...prev, [id]: src })),
+        (src) => {
+          if (!dumpTabs.sourceOf(id)) dumpTabs.attach(id, src)
+        },
         () => undefined,
       )
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const newDoc = useCallback(async () => {
@@ -646,7 +668,7 @@ export function App() {
     async (as: boolean): Promise<boolean> => {
       if (isVcdRef.current) {
         // 파일 내용은 바뀌지 않는다. 저장은 보기 상태(신호, 구간, 표지)를 파일로 남기는 것이다.
-        await getVcdActions()?.saveSession()
+        await saveViewSessionRef.current()
         return true
       }
       const current = history.present
@@ -672,10 +694,11 @@ export function App() {
 
   const exportImage = useCallback(
     async (kind: 'png' | 'svg') => {
-      if (isVcdRef.current) return
       try {
+        const shown = exportDocRef.current()
+        if (!shown) return
         const blob =
-          kind === 'svg' ? new Blob([buildSvg(doc, zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(doc, zoom, edgeStyle, undefined, { rowH })
+          kind === 'svg' ? new Blob([buildSvg(shown.doc, shown.zoom, edgeStyle, { rowH })], { type: 'image/svg+xml' }) : await buildPng(shown.doc, shown.zoom, edgeStyle, undefined, { rowH })
         const where = await saveImageFile(blob, kind, displayName(file), loadSaveFolder())
         if (where) flash(t('export.saved', { format: kind.toUpperCase(), note: '' }))
       } catch (cause) {
@@ -686,9 +709,10 @@ export function App() {
   )
 
   const copyImage = useCallback(async () => {
-    if (isVcdRef.current) return
     try {
-      await copyImageToClipboard(await buildPng(doc, zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } }))
+      const shown = exportDocRef.current()
+      if (!shown) return
+      await copyImageToClipboard(await buildPng(shown.doc, shown.zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } }))
       flash(t('export.copied'))
     } catch (cause) {
       await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
@@ -805,6 +829,34 @@ export function App() {
     return () => window.clearTimeout(t)
   }, [runUpdateCheck])
 
+  /* ── 덤프 탭: 보기 상태 파일, 편집 문서로 바꾸기, 이미지 내보내기 ── */
+  const dumpActions = useDumpActions({
+    history,
+    doc,
+    activeId: tabsState.activeId,
+    source: activeDump,
+    flash,
+    showError: (m) => void showError(m),
+    rightPad: RIGHT_PAD,
+    onConverted: (name, z) => {
+      setFile({ path: null, name })
+      setSaved(createDocWithDefaults())
+      setZoom(z)
+    },
+  })
+  saveViewSessionRef.current = dumpActions.saveViewSession
+  convertDumpRef.current = dumpActions.convert
+  exportDocRef.current = () => (isVcdRef.current ? dumpActions.exportDoc() : { doc: historyRef.current.getState().present, zoom: liveRef.current.zoom })
+  const loadViewSession = dumpActions.loadViewSession
+  // a converted tab is "name.json", the dump view is "name.vcd" again after an undo
+  useEffect(() => {
+    const v = activeTab?.kind === 'vcd' ? activeTab.vcd : undefined
+    if (!v) return
+    if (isVcd && file.name !== v.name) setFile({ path: v.path, name: v.name })
+    else if (!isVcd && file.name === v.name) setFile({ path: null, name: v.name.replace(/\.vcd$/i, '') + '.json' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVcd, file.name, tabsState.activeId])
+
   /* ── 단축키 ── */
   /** 문서 전체가 가로로 꼭 들어오는 zoom. 이름 열과 오른쪽 여백을 뺀 폭 기준. */
   const fitZoom = useCallback(() => {
@@ -836,15 +888,20 @@ export function App() {
   }, [])
   const toggleOverview = useCallback(() => {
     setOvPref((p) => {
-      const shown = overviewShown(p, isVcdRef.current ? Number.POSITIVE_INFINITY : historyRef.current.present.cycles)
+      const shown = overviewShown(p, historyRef.current.present.cycles)
       const next = shown ? 'off' : 'on'
       saveOverviewPref(next)
       return next
     })
   }, [])
+  /** One toggle for every tab. A diagram switches view / edit at once; a dump converts the tab into an editable diagram. */
   const toggleViewMode = useCallback(() => {
     const tab = tabsRef.current.tabs.find((x) => x.id === tabsRef.current.activeId)
-    if (!tab || !canToggleViewMode(tab)) return
+    if (!tab) return
+    if (historyRef.current.getState().present.dump) {
+      convertDumpRef.current()
+      return
+    }
     const next = toggledViewMode(tab)
     commitTabs({ type: 'update', id: tab.id, patch: { viewMode: next } })
     flash(next ? t('tb.viewModeOn') : t('tb.viewModeOff'))
@@ -883,15 +940,15 @@ export function App() {
       const a = actionsRef.current
       if (e.ctrlKey || e.metaKey) {
         if (k === 'h' && e.shiftKey) a.toggleViewMode()
-        else if (k === 'z' && !e.shiftKey) viewModeRef.current || history.undo()
-        else if (k === 'y' || (k === 'z' && e.shiftKey)) viewModeRef.current || history.redo()
+        else if (k === 'z' && !e.shiftKey) stepRef.current.undo()
+        else if (k === 'y' || (k === 'z' && e.shiftKey)) stepRef.current.redo()
         else if (k === 's') void a.saveDoc(e.shiftKey)
         else if (k === 'o') void a.openDoc()
         else if (k === 'n' || k === 't') void a.newDoc()
         else if (k === 'w') (e.shiftKey ? a.closeAll() : a.closeTab())
         else if (k === 'tab') a.cycleTab(e.shiftKey ? -1 : 1)
         else if (k === 'c' && e.shiftKey) void a.copyImage()
-        else if (k === 'e' && e.shiftKey) isVcdRef.current || a.openExport()
+        else if (k === 'e' && e.shiftKey) a.openExport()
         else if (k === 'j' && e.shiftKey) viewModeRef.current || setSourceOpen((v) => !v)
         else if (k === ',') setDlg({ k: 'settings' })
         else if (k === 'm' && e.shiftKey) a.toggleOverview()
@@ -910,7 +967,7 @@ export function App() {
       else if (k === 'b') locked || setTool('draw')
       else if (k === 'l') locked || setTool('link')
       else if (k === 'p') locked || setTool('painter', { sticky: tool === 'painter' })
-      else if (k === 'm') locked ? undefined : setTool('markup')
+      else if (k === 'm') setTool('markup')
       else if (k === 'g') locked || setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow && !locked) {
@@ -980,7 +1037,14 @@ export function App() {
     },
     setViewMode: (id, on) => {
       const tab = tabsRef.current.tabs.find((x) => x.id === id)
-      if (!tab || !canToggleViewMode(tab)) return false
+      if (!tab) return false
+      const doc = tab.id === tabsRef.current.activeId ? historyRef.current.getState().present : tab.doc
+      if (doc.dump) {
+        // a dump is view only: turning view mode off converts the tab to an editable diagram
+        if (on || tab.id !== tabsRef.current.activeId) return on
+        convertDumpRef.current()
+        return true
+      }
       commitTabs({ type: 'update', id, patch: { viewMode: on } })
       return true
     },
@@ -1004,12 +1068,24 @@ export function App() {
       ? { id: t.id, name: file.name, path: file.path, dirty, kind: t.kind ?? 'diagram' }
       : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t), kind: t.kind ?? 'diagram' },
   )
-  const zoomPct = isVcd ? vcdUi.pct : zoomPercent(zoom, DEFAULT_ZOOM)
-  const ovShown = isVcd ? ovPref !== 'off' : overviewShown(ovPref, doc.cycles)
+  const zoomPct = isVcd ? zoomPercent(zoom, getViewControl()?.store.get().bounds.min ?? DEFAULT_ZOOM) : zoomPercent(zoom, DEFAULT_ZOOM)
+  const ovShown = overviewShown(ovPref, doc.cycles)
   // 보기 모드에서는 쓰기 입구(apply, begin, end)가 아무 일도 하지 않는다. 도구도 선택 하나뿐이다.
-  const editApply = useMemo(() => guardEdit(history.apply, viewMode), [history.apply, viewMode])
-  const editBegin = useMemo(() => guardEdit(history.begin, viewMode), [history.begin, viewMode])
-  const editEnd = useMemo(() => guardEdit(history.end, viewMode), [history.end, viewMode])
+  // 보기 모드에서는 값을 고치는 일만 막는다. 보기 동작(이름 열 너비, 행 순서, 색, 진법, 표지, 마크업 …)은 그대로 된다.
+  const editApply = useMemo(() => guardValueEdit(history.apply, viewMode), [history.apply, viewMode])
+  const hs = history.getState()
+  const canUndoNow = history.canUndo && (!viewMode || canStepInViewMode(hs.past[hs.past.length - 1], hs.present))
+  const canRedoNow = history.canRedo && (!viewMode || canStepInViewMode(hs.future[0], hs.present))
+  stepRef.current = {
+    undo: () => {
+      const h = historyRef.current.getState()
+      if (!viewModeRef.current || canStepInViewMode(h.past[h.past.length - 1], h.present)) historyRef.current.undo()
+    },
+    redo: () => {
+      const h = historyRef.current.getState()
+      if (!viewModeRef.current || canStepInViewMode(h.future[0], h.present)) historyRef.current.redo()
+    },
+  }
   const shownTool = effectiveTool(tool, viewMode)
   const hint = viewMode ? t('hint.viewMode') : hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
   const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
@@ -1091,10 +1167,10 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
-          <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!history.canUndo || viewMode} onClick={history.undo}>
+          <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!canUndoNow} onClick={() => stepRef.current.undo()}>
             <ArrowCounterClockwise size={17} />
           </button>
-          <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!history.canRedo || viewMode} onClick={history.redo}>
+          <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!canRedoNow} onClick={() => stepRef.current.redo()}>
             <ArrowClockwise size={17} />
           </button>
         </div>
@@ -1104,11 +1180,11 @@ export function App() {
             <button
               key={b.tool}
               type="button"
-              className={shownTool === b.tool && !isVcd ? 'on' : ''}
-              aria-pressed={shownTool === b.tool && !isVcd}
+              className={shownTool === b.tool ? 'on' : ''}
+              aria-pressed={shownTool === b.tool}
               aria-label={t(b.label)}
               title={t(b.tip)}
-              disabled={!toolAllowed(b.tool, viewMode) || (isVcd && b.tool === 'select')}
+              disabled={!toolAllowed(b.tool, viewMode)}
               onClick={() => setTool(b.tool)}
               onDoubleClick={b.tool === 'painter' ? () => setTool('painter', { sticky: true }) : undefined}
             >
@@ -1174,7 +1250,6 @@ export function App() {
                 title={viewModeTip}
                 aria-label={t('tb.viewMode')}
                 aria-pressed={viewMode}
-                disabled={isVcd}
                 onClick={toggleViewMode}
               >
                 <Eye size={17} />
@@ -1202,7 +1277,6 @@ export function App() {
           type="button"
           className="tb-text"
           title={t('tb.exportTip')}
-          disabled={isVcd}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             setExportMenu({ x: r.left, y: r.bottom + 4 })
@@ -1212,7 +1286,7 @@ export function App() {
         </button>
         {!compact && (
           <span className="tb-split">
-            <button type="button" className="tb-text" title={t('tb.copyTip')} disabled={isVcd} onClick={() => void copyImage()}>
+            <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
               <Copy size={16} /> {t('tb.copy')}
             </button>
             <button
@@ -1221,7 +1295,6 @@ export function App() {
               title={t('export.copyThemeTip')}
               aria-label={t('export.copyThemeTip')}
               aria-haspopup="menu"
-              disabled={isVcd}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 setCopyMenu({ x: r.right - 190, y: r.bottom + 4 })
@@ -1243,15 +1316,32 @@ export function App() {
         </button>
       </div>
 
-      {isVcd ? null : tool !== 'markup' || viewMode ? (
+      {tool !== 'markup' ? (
         <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} />
       ) : (
         // 마크업 도구 줄이 WaveEditor 에서 이 자리로 들어온다(높이는 서식 줄과 같다)
         <div className="fmtbar-slot" ref={setMkHost} />
       )}
 
-      {isVcd ? null : (
       <main className={`editor${ovShown ? ' has-overview' : ''}`} onPointerOver={(e) => setHover(hoverKindOf(e.target))} onPointerLeave={() => setHover(null)}>
+        {isVcd && !activeDump ? (
+          <div className="vcd-relink">
+            <Waveform size={28} />
+            <div className="vcd-relink-title">{t('vcd.relink.title')}</div>
+            <div className="vcd-relink-body">{t('vcd.relink.body', { name: activeTab?.vcd?.name ?? '' })}</div>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() =>
+                void pickVcd().then((x) => {
+                  if (x && tabsState.activeId) dumpTabs.attach(tabsState.activeId, x)
+                })
+              }
+            >
+              {t('vcd.relink.pick')}
+            </button>
+          </div>
+        ) : (
         <WaveEditor
           key={tabsState.activeId ?? 'none'}
           doc={doc}
@@ -1264,8 +1354,8 @@ export function App() {
           onFitZoom={fitZoom}
           onActualZoom={() => setZoom(DEFAULT_ZOOM)}
           apply={editApply}
-          begin={editBegin}
-          end={editEnd}
+          begin={history.begin}
+          end={history.end}
           selectedArrow={selectedArrow}
           onSelectArrow={setSelectedArrow}
           overview={ovShown}
@@ -1278,16 +1368,19 @@ export function App() {
           onMarkupDone={() => setTool('select')}
           painterSticky={painterSticky}
           onNotice={flash}
+          source={activeDump ?? undefined}
+          viewApply={history.apply}
+          viewBegin={history.begin}
+          viewEnd={history.end}
+          onPickSignals={setPicker}
         />
+        )}
         {sourceOpen && !viewMode && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
       </main>
-      )}
 
-      {isVcd ? null : (
       <StatusBar
         tool={shownTool}
         viewMode={viewMode}
-        onViewMode={toggleViewMode}
         onToggleTool={() => setTool(tool === 'draw' ? 'link' : 'draw')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
@@ -1310,30 +1403,24 @@ export function App() {
         markers={markerSummary(doc)}
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}
+        extra={activeDump ? <DumpStatus source={activeDump} /> : null}
       />
-      )}
         </>
       )}
 
-      {/* VCD 탭은 가려 둔 채로도 살아 있다. 다시 돌아오면 바로 보이고, 파일을 두 번 읽지 않는다. */}
-      <Suspense fallback={null}>
-        {tabsState.tabs
-          .filter((x) => x.kind === 'vcd' && x.vcd)
-          .map((x) => (
-            <VcdTabLazy
-              key={x.id}
-              tabId={x.id}
-              active={!showStart && x.id === tabsState.activeId}
-              info={x.vcd!}
-              source={vcdSources[x.id] ?? null}
-              overview={ovPref !== 'off'}
-              onSession={(json) => commitTabs({ type: 'update', id: x.id, patch: { vcd: { ...(tabsRef.current.tabs.find((y) => y.id === x.id)?.vcd ?? x.vcd!), session: json } } })}
-              onRelink={(src) => setVcdSources((prev) => ({ ...prev, [x.id]: src }))}
-              onImport={(next, name) => openInTab(next, { path: null, name }, { fit: true })}
-              onShortcuts={() => setDlg({ k: 'shortcuts' })}
+      {picker && activeDump?.header && (
+        <Floating x={picker.x} y={picker.y} onClose={() => setPicker(null)} className="vcd-picker">
+          <div className="vcd-picker-title">{t('vcd.picker.title')}</div>
+          <div className="vcd-picker-body">
+            <SignalPicker
+              header={activeDump.header}
+              counts={activeDump.index?.counts ?? null}
+              shownVars={new Set(dumpPathsShown(doc, activeDump))}
+              onAdd={(vars) => history.apply((d) => addDumpRows(d, vars.map((i) => dumpRowFor(activeDump.header!, activeDump.header!.vars[i]!)).filter(Boolean)))}
             />
-          ))}
-      </Suspense>
+          </div>
+        </Floating>
+      )}
 
       {newMenu && (
         <ContextMenu
@@ -1385,7 +1472,7 @@ export function App() {
           onClose={() => setSaveMenu(null)}
           entries={
             isVcd
-              ? vcdSaveMenuItems({ onSave: () => void getVcdActions()?.saveSession(), onLoad: () => void getVcdActions()?.loadSession() })
+              ? vcdSaveMenuItems({ onSave: () => void saveViewSessionRef.current(), onLoad: () => void loadViewSession() })
               : saveMenuItems({ onSave: () => void saveDoc(false), onSaveAs: () => void saveDoc(true) })
           }
         />

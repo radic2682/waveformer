@@ -54,6 +54,8 @@ interface Opts {
   onZoom: (zoom: number) => void
   /** a dump: the content can be wider than the browser can scroll (the scroll element is a proxy) */
   virtual?: boolean
+  /** a dump's time base (see ViewSnap.time); keep the same object while it does not change */
+  time?: { start: number; tick: number } | null
   /** selected range in base cycles, or null */
   getSelectionCycles: () => [number, number] | null
 }
@@ -133,6 +135,7 @@ export function useViewNav(o: Opts) {
       contentW: contentWidth(c.cycles, z, c.pad),
       periodNs: c.periodNs,
       bounds: boundsRef.current,
+      time: c.time ?? null,
     }
     store.set(snap)
   }, [readLeft, store])

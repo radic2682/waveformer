@@ -598,6 +598,7 @@ export const ko = {
   'tb.overviewTip': '개요 (Ctrl+Shift+M)',
   'tb.overview': '개요',
   'ov.range': '사이클 {from}–{to}, {span}',
+  'ov.rangeTime': '시간 {from} – {to}',
   'ov.title': '개요',
   'tb.zoomIn': '확대',
   'tb.addDomainTip': '클럭 도메인 추가',
@@ -1034,6 +1035,12 @@ export const ko = {
   'hov.changes': '이 자리에 변화 {n}회',
   'hov.duty': 'High {p}%',
   'hov.tick': '틱 {n}',
+  'vcd.convert.guessedPeriod': '클럭 신호가 없어 주기 {ns} ns로 뽑았습니다.',
+  'vcd.convert.done': '편집 문서로 바꿨습니다. 실행 취소하면 덤프 보기로 돌아갑니다.',
+  'vcd.convert.failed': '편집 문서로 바꾸지 못했습니다. {detail}',
+  'vcd.convert.skipped': '불러오지 못한 신호 {n}개는 뺐습니다.',
+  'vcd.convert.loading': '신호를 불러오는 중입니다. 잠시 뒤에 다시 시도하세요.',
+  'tab.openSourceVcd': '원본 VCD 열기',
 } as const
 
 export type MessageKey = keyof typeof ko

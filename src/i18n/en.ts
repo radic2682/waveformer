@@ -600,6 +600,7 @@ export const en: Messages = {
   'tb.overviewTip': 'Overview (Ctrl+Shift+M)',
   'tb.overview': 'Overview',
   'ov.range': 'Cycles {from}–{to}, {span}',
+  'ov.rangeTime': 'Time {from} – {to}',
   'ov.title': 'Overview',
   'tb.zoomIn': 'Zoom in',
   'tb.addDomainTip': 'Add clock domain',
@@ -1036,4 +1037,10 @@ export const en: Messages = {
   'hov.changes': '{n} change{n#|s} here',
   'hov.duty': 'High {p}%',
   'hov.tick': 'tick {n}',
+  'vcd.convert.guessedPeriod': 'No clock signal, so cells are sampled every {ns} ns.',
+  'vcd.convert.done': 'Converted to an editable diagram. Undo returns to the dump view.',
+  'vcd.convert.failed': 'Could not convert to an editable diagram. {detail}',
+  'vcd.convert.skipped': 'Left out {n} signal{n#|s} that did not load.',
+  'vcd.convert.loading': 'The signals are still loading. Try again in a moment.',
+  'tab.openSourceVcd': 'Open source VCD',
 }

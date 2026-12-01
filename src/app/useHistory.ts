@@ -40,6 +40,14 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
     })
   }, [])
 
+  /** Change the present document without a history step (bookkeeping the person did not do, like a file that finished loading). */
+  const patch = useCallback((fn: (doc: T) => T) => {
+    setState((s) => {
+      const next = fn(s.present)
+      return Object.is(next, s.present) ? s : { ...s, present: next }
+    })
+  }, [])
+
   const begin = useCallback(() => {
     inTxn.current = true
     setState((s) => ({ past: [...s.past, s.present].slice(-limitOf(s.present)), present: s.present, future: [] }))
@@ -89,6 +97,7 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     apply,
+    patch,
     begin,
     end,
     undo,

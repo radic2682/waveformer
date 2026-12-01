@@ -75,7 +75,7 @@ export function StatusBar({
   update,
   onUpdate,
   viewMode = false,
-  onViewMode,
+  extra,
 }: {
   tool: Tool
   onToggleTool: () => void
@@ -95,7 +95,8 @@ export function StatusBar({
   onUpdate?: () => void
   /** 보기 모드가 켜져 있으면 알약을 보인다. 누르면 끈다. */
   viewMode?: boolean
-  onViewMode?: () => void
+  /** more chips for the right side (the status of a dump) */
+  extra?: React.ReactNode
 }) {
   const t = useT()
   return (
@@ -119,11 +120,12 @@ export function StatusBar({
             {t('status.update', { version: update })}
           </button>
         )}
+        {extra}
         {viewMode && (
-          <button type="button" className="status-chip view-pill" title={t('status.viewModeTip')} onClick={onViewMode}>
+          <span className="status-chip view-pill static" title={t('status.viewModeTip')}>
             <Eye size={12} weight="bold" />
             {t('status.viewMode')}
-          </button>
+          </span>
         )}
         {draftAt !== null && (
           <span className="status-chip" title={t('status.draftTip')}>

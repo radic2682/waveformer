@@ -1,50 +1,63 @@
 /**
- * View mode (보기 모드): a tab that can be looked at but not changed. Pure helpers only, so the rules are tested
- * apart from the screen. A VCD tab is always in view mode; a diagram tab has it as a switch that is kept per tab.
+ * View mode (보기 모드): a tab whose waveform data cannot be changed. Pure helpers only, so the rules are tested apart
+ * from the screen. A dump (VCD) tab is always in view mode because a dump has no values to edit; a diagram tab has a
+ * switch that is kept per tab. View mode blocks only value edits. View actions (name width, row order and colour, radix,
+ * chart view, value names, collapse, markers, regions, markup, selection, copy, export) keep working, are undone with
+ * the document and are saved with it; see src/core/viewedit.ts for the rule that tells the two apart.
  */
 import { type MenuEntry, isItem, tidyMenu } from '../menu/model'
+import { isViewOnlyChange } from '../../core/viewedit'
+import type { WaveDoc } from '../../core/model'
 import type { TabState } from '../tabs/tabsState'
 import type { EditorTool } from './selectionInfo'
 
 /** Shortcut of the toolbar toggle. */
 export const VIEW_MODE_SHORTCUT = 'Ctrl+Shift+H'
 
-type TabLike = Pick<TabState, 'kind' | 'viewMode'>
+type TabLike = Pick<TabState, 'viewMode'>
 
-/** A VCD tab is view-only for good; a diagram tab follows its switch. */
-export function viewModeOf(tab: TabLike | null | undefined): boolean {
+/** A dump document is view-only for good; a diagram follows its tab's switch. */
+export function viewModeOf(tab: TabLike | null | undefined, doc?: Pick<WaveDoc, 'dump'> | null): boolean {
   if (!tab) return false
-  return tab.kind === 'vcd' || tab.viewMode === true
+  return doc?.dump !== undefined || tab.viewMode === true
 }
 
-/** The toggle can be flipped only on a diagram tab. */
-export function canToggleViewMode(tab: TabLike | null | undefined): boolean {
-  return !!tab && tab.kind !== 'vcd'
-}
-
-/** The view-mode flag after a toggle (VCD tabs never change). */
+/** The view-mode flag after a toggle of a diagram tab. (On a dump tab the toggle converts the tab to a diagram instead.) */
 export function toggledViewMode(tab: TabLike): boolean {
-  return canToggleViewMode(tab) ? !(tab.viewMode === true) : true
+  return !(tab.viewMode === true)
 }
 
-/** Only the select tool is usable in view mode: the others draw, link, paint or write ink into the document. */
+/** The select tool and the markup tool are usable in view mode: the others draw, link, paint or write values. */
 export function toolAllowed(tool: EditorTool, viewMode: boolean): boolean {
-  return !viewMode || tool === 'select'
+  return !viewMode || tool === 'select' || tool === 'markup'
 }
 
-/** The tool to use for a requested tool: in view mode always select. */
+/** The tool to use for a requested tool: in view mode select or markup, else select. */
 export function effectiveTool(tool: EditorTool, viewMode: boolean): EditorTool {
   return toolAllowed(tool, viewMode) ? tool : 'select'
 }
 
-type Edit<A extends unknown[]> = (...args: A) => void
+type Apply = (fn: (doc: WaveDoc) => WaveDoc) => void
 
-/** An edit entry point (apply, begin, end) that does nothing while view mode is on. */
-export function guardEdit<A extends unknown[]>(fn: Edit<A>, viewMode: boolean): Edit<A> {
-  return viewMode ? () => undefined : fn
+/**
+ * The document-changing entry point for a screen in view mode: an action goes through only when the document it
+ * makes differs from the old one in view state alone. Anything that edits a value comes out unchanged.
+ */
+export function guardValueEdit(apply: Apply, viewMode: boolean): Apply {
+  if (!viewMode) return apply
+  return (fn) =>
+    apply((doc) => {
+      const next = fn(doc)
+      return isViewOnlyChange(doc, next) ? next : doc
+    })
 }
 
-/** Menu items that stay in view mode: they copy, select, zoom or navigate, and never change the document. */
+/** Undo or redo is allowed in view mode only for a step that changed view state alone. */
+export function canStepInViewMode(from: WaveDoc | undefined, to: WaveDoc): boolean {
+  return from !== undefined && isViewOnlyChange(from, to)
+}
+
+/** Keys of menu items that stay in view mode: they copy, select, zoom or navigate, or are view actions. */
 export const VIEW_SAFE_MENU_KEYS: ReadonlySet<string> = new Set([
   'copy',
   'copy-path',
@@ -57,11 +70,31 @@ export const VIEW_SAFE_MENU_KEYS: ReadonlySet<string> = new Set([
   'zoom-out',
   'zoom-selection',
   'overview',
+  // view actions
+  'color',
+  'up',
+  'down',
+  'toggle',
+  'marker-add',
+  'marker-delete',
+  'marker-clear',
+  'chart-step',
+  'chart-interp',
+  'chart-off',
+  'names',
+  'color-by-value',
+  'region-add',
+  'region-delete',
 ])
+
+/** A menu entry that stays in view mode: a listed key, a radix choice or a markup action. */
+export function isViewSafeKey(key: string): boolean {
+  return VIEW_SAFE_MENU_KEYS.has(key) || key.startsWith('radix-') || key.startsWith('mk-')
+}
 
 /** A menu without its editing items. Hints and inline choices go too, since they belong to editing. */
 export function viewOnlyEntries(entries: readonly MenuEntry[]): MenuEntry[] {
-  return tidyMenu(entries.filter((e) => !isItem(e) || (VIEW_SAFE_MENU_KEYS.has(e.key) && !e.danger)).filter((e) => isItem(e) || 'separator' in e))
+  return tidyMenu(entries.filter((e) => !isItem(e) || (isViewSafeKey(e.key) && !e.danger) || (isViewSafeKey(e.key) && /^(marker|region)-/.test(e.key))).filter((e) => isItem(e) || 'separator' in e))
 }
 
 /** True when a menu has at least one item the person can pick. */

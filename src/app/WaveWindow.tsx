@@ -23,6 +23,7 @@ import { analogBox, analogDetail, analogOf, analogSummary, rowChart } from '../c
 import { densityLayers, formatFrequency, segmentsIn } from '../core/density'
 import { mapById, nameFor } from '../core/valuemap'
 import { VALUE_LANES, valueLaneIndex } from '../core/valuecolor'
+import { dumpRuler } from '../core/ruler'
 import { type Win, cellSlots, gridStepFor, labelStepFor, lodFor, slotWindow } from '../core/viewport'
 import type { WaveDoc } from '../core/model'
 import type { RowFeed, RowFeeds } from '../core/feeds'
@@ -374,11 +375,18 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
         const hi = Math.min(cycles, Math.ceil(win.x1 / cycleW) + 1)
         // cycle lines (every cycle with room, otherwise every few), one path for all
         const lines: string[] = []
-        for (let c = Math.ceil(lo / gridEvery) * gridEvery; c <= hi; c += gridEvery) lines.push(`M${f(c * cycleW - win.x0)} ${band.y0}V${band.y1}`)
         const halves: string[] = []
-        if (showHalf && cycleW >= 24) for (let c = lo; c < hi; c += 1) halves.push(`M${f(c * cycleW + band.slotW - win.x0)} ${band.y0}V${band.y1}`)
-        const labels: number[] = []
-        for (let c = Math.ceil(lo / labelEvery) * labelEvery; c < Math.min(cycles, hi + 1); c += labelEvery) labels.push(c)
+        // the labels: cycle numbers for a diagram, time for a dump (the same header, only the marks differ)
+        const labels: { x: number; text: string }[] = []
+        if (doc.dump) {
+          const marks = dumpRuler(doc.dump, band.slotW, win.x0, win.x1)
+          for (const x of marks.lines) lines.push(`M${f(x - win.x0)} ${band.y0}V${band.y1}`)
+          labels.push(...marks.labels)
+        } else {
+          for (let c = Math.ceil(lo / gridEvery) * gridEvery; c <= hi; c += gridEvery) lines.push(`M${f(c * cycleW - win.x0)} ${band.y0}V${band.y1}`)
+          if (showHalf && cycleW >= 24) for (let c = lo; c < hi; c += 1) halves.push(`M${f(c * cycleW + band.slotW - win.x0)} ${band.y0}V${band.y1}`)
+          for (let c = Math.ceil(lo / labelEvery) * labelEvery; c < Math.min(cycles, hi + 1); c += labelEvery) labels.push({ x: c * cycleW, text: String(c) })
+        }
         const blocked = band === first ? blocks : []
         return (
           <g key={band.domain.id}>
@@ -387,12 +395,11 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             <line x1={0} x2={W} y1={band.y0 - 0.5} y2={band.y0 - 0.5} stroke={pal.divider} />
             <path d={lines.join('')} fill="none" stroke={pal.grid} strokeWidth={1} />
             {halves.length > 0 && <path d={halves.join('')} fill="none" stroke={pal.gridHalf} strokeDasharray="2 3" />}
-            {labels.map((c) => {
-              const x = c * cycleW
-              if (blocked.some((b) => x + 2 < b.x1 && x + 6 + String(c).length * 6.4 > b.x0)) return null
+            {labels.map((l) => {
+              if (blocked.some((b) => l.x + 2 < b.x1 && l.x + 6 + l.text.length * 6.4 > b.x0)) return null
               return (
-                <text key={c} x={f(x - win.x0 + 4)} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
-                  {c}
+                <text key={l.x} x={f(l.x - win.x0 + 4)} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
+                  {l.text}
                 </text>
               )
             })}

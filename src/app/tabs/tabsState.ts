@@ -21,6 +21,8 @@ export interface VcdTabInfo {
   path: string | null
   /** 보기 세션 JSON(session.ts). 아직 없으면 null */
   session: string | null
+  /** the first signals were chosen already (a new tab picks the ones that stand out, once) */
+  seeded?: boolean
 }
 
 export interface TabState {
@@ -64,8 +66,8 @@ export function newTabId(): string {
 }
 
 export function isDirty(tab: Pick<TabState, 'doc' | 'saved' | 'kind'>): boolean {
-  // VCD 탭의 파일 내용은 바뀌지 않는다(자리표시 문서만 들고 있다)
-  return tab.kind !== 'vcd' && tab.doc !== tab.saved
+  // a dump document has no values to save (its view state is not a file); a converted tab is a diagram again
+  return tab.doc.dump === undefined && tab.doc !== tab.saved
 }
 
 /** 빈 새 문서를 아직 건드리지 않은 탭. 파일이나 예제를 열 때 이 탭은 쌓지 않고 바꿔 쓴다. */
@@ -185,7 +187,7 @@ export function sessionInput(state: TabsState, exclude: readonly string[] = []):
       dirty: isDirty(t),
       zoom: t.zoom,
       ...(t.kind === 'vcd' ? { kind: 'vcd' as const, vcd: t.vcd } : {}),
-      ...(t.viewMode && t.kind !== 'vcd' ? { viewMode: true } : {}),
+      ...(t.viewMode ? { viewMode: true } : {}),
     })),
     activeId: kept.activeId,
   }

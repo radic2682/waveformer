@@ -12,7 +12,7 @@
  */
 
 /** Smallest and largest zoom the app ever uses (the real range also depends on the document). */
-export const ZOOM_FLOOR = 0.002
+export const ZOOM_FLOOR = 1e-9
 export const ZOOM_CEIL = 240
 export const ZOOM_DEFAULT = 48
 /** The browser cannot scroll much beyond 33 million px, so content stays well below that. */

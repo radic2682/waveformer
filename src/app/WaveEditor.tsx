@@ -6,9 +6,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import type { SignalRow } from '../core/model'
 import type { Layout } from '../core/geometry'
+import { DOC_SOURCE, type RowFeeds, type WaveSource } from '../core/feeds'
 import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
 import {
   type Grain,
@@ -79,7 +81,7 @@ import { normalizeForRow, setBusRadix } from '../core/busvalue'
 import { MarkupLayer, useMarkupTools } from './MarkupLayer'
 import { MarkupBar } from './MarkupBar'
 import { ClockSettings } from './edit/ClockSettings'
-import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
+import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, RegionsBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
 import { WaveWindow, cullByX } from './WaveWindow'
 import { useViewNav } from './useViewNav'
 import { Overview, RangeChip } from './Overview'
@@ -162,6 +164,18 @@ interface Props {
   onMarkupDone?: () => void
   /** 보기 모드: 칸을 고르고 복사할 수 있지만 문서를 고칠 수 없다. 쓰기 입구(apply, begin, end)는 바깥에서 막혀 있다. */
   viewMode?: boolean
+  /** Where the rows get their data (default: the document itself). A dump supplies the values of its rows. */
+  source?: WaveSource
+  /**
+   * View actions never change waveform data, so they work in view mode and on dumps, are undone with the document and
+   * saved with it: name width, row order and colour, radix, chart view, value names, collapse, markers, regions, markup.
+   * `apply`, `begin` and `end` are for value edits and are blocked in view mode.
+   */
+  viewApply?: (fn: (doc: WaveDoc) => WaveDoc) => void
+  viewBegin?: () => void
+  viewEnd?: () => void
+  /** Dump tab: the "+ signal" chip opens the signal list here. */
+  onPickSignals?: (anchor: { x: number; y: number }) => void
 }
 
 /** The fields of a pointer-down event that the drawing code reads. */
@@ -219,8 +233,22 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals }: Props) {
   const tr = useT()
+  const src = source ?? DOC_SOURCE
+  const srcVersion = useSyncExternalStore(src.subscribe, src.getVersion)
+  const isDump = doc.dump !== undefined
+  const dumpStart = doc.dump?.start
+  const dumpTick = doc.dump?.tick
+  const dumpTime = useMemo(() => (dumpStart === undefined || dumpTick === undefined ? null : { start: dumpStart, tick: dumpTick }), [dumpStart, dumpTick])
+  // the data of rows that are not in the document (a dump); a new function whenever the source changed, so rows redraw
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const feeds = useMemo<RowFeeds>(() => (row, slots) => src.feedFor(row, slots), [src, srcVersion])
+  const vApply = viewApply ?? apply
+  const vBegin = viewBegin ?? begin
+  const vEnd = viewEnd ?? end
+  /** adding and removing rows: a value edit in a diagram, a view action in a dump (it picks which signals are shown) */
+  const listApply = isDump ? vApply : apply
   const markupTools = useMarkupTools()
   const markupOn = markup
   const finishMarkup = () => onMarkupDone?.()
@@ -241,12 +269,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     cycles: doc.cycles,
     periodNs: doc.domains[0]?.period ?? 10,
     pad: RIGHT_PAD,
+    virtual: isDump,
+    time: dumpTime,
     nameW: NAME_W,
     zoom: zoomProp,
     onZoom,
     getSelectionCycles: () => selCyclesRef.current(),
   })
   const zoom = nav.zoom
+  // a dump tab shows the whole file once its length is known (the document starts as a one-cycle placeholder)
+  const prevCycles = useRef(doc.cycles)
+  useEffect(() => {
+    if (isDump && prevCycles.current <= 1 && doc.cycles > 1) nav.api.fit()
+    prevCycles.current = doc.cycles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDump, doc.cycles])
   const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
   const win = nav.getWindow(layout.height)
   const anchors = useMemo(() => (tool === 'link' ? allAnchors(layout, win) : []), [layout, tool, win])
@@ -283,6 +320,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const selDrag = useRef<{ domainId: string; anchor: { row: number; slot: number } } | null>(null)
   const [clip, setClipState] = useState<Clip | null>(sharedClip)
   const [selMarker, setSelMarker] = useState<string | null>(null)
+  const [selRegion, setSelRegion] = useState<string | null>(null)
   const markerDrag = useRef<{ id: string; domainId: string } | null>(null)
   const [rulerHover, setRulerHover] = useState<{ x: number; marker: string | null } | null>(null)
   /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. */
@@ -382,7 +420,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   /* ── 좌표 ── */
   const local = useCallback((e: { clientX: number; clientY: number }) => {
     const r = svgRef.current!.getBoundingClientRect()
-    return { x: e.clientX - r.left + (scrollRef.current?.scrollLeft ?? 0), y: e.clientY - r.top }
+    return { x: e.clientX - r.left + nav.leftNow(), y: e.clientY - r.top }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const cellAt = useCallback(
@@ -418,11 +457,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (!e.shiftKey && el.scrollHeight <= el.clientHeight + 1 && e.deltaY !== 0) {
         e.preventDefault()
         stopNav()
-        el.scrollLeft += e.deltaY
+        nav.api.setLeft(nav.leftNow() + e.deltaY)
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wheelZoom, stopNav])
 
   /* ── 파형 영역 포인터 ── */
@@ -446,12 +486,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function startRuler(e: DownSnap, domainId: string, x: number) {
-    if (viewMode) return
     onSelectArrow(null)
     changeSel(null)
     e.currentTarget.setPointerCapture(e.pointerId)
     const hit = markerAtX(x)
-    begin()
+    vBegin()
     if (hit) {
       setSelMarker(hit.id)
       markerDrag.current = { id: hit.id, domainId }
@@ -460,7 +499,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
     const id = newId('m')
     const t = snapTime(domainId, x)
-    apply((d) => addMarker(d, t, id))
+    vApply((d) => addMarker(d, t, id))
     setSelMarker(id)
     markerDrag.current = { id, domainId }
   }
@@ -651,11 +690,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
 
   function updateReadout(e: ReactPointerEvent<SVGSVGElement>, p: { x: number; y: number }) {
     const busy = altDown.current || connect || markerDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
-    const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y)
+    const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y, feeds)
     readoutRef.current?.show(
       e.clientX,
       e.clientY,
-      r ? { time: r.time, extra: r.row === null ? undefined : tr('hov.cycle', { n: r.cycle }), row: r.row, value: r.value, name: r.name, radixes: r.radixes, changes: r.changes, duty: r.duty } : null,
+      r ? { time: r.time, extra: r.row === null || isDump ? undefined : tr('hov.cycle', { n: r.cycle }), row: r.row, value: r.value, name: r.name, radixes: r.radixes, changes: r.changes, duty: r.duty } : null,
     )
   }
 
@@ -677,7 +716,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (markerDrag.current) {
       const md = markerDrag.current
       const t = snapTime(md.domainId, p.x)
-      apply((d) => moveMarker(d, md.id, t))
+      vApply((d) => moveMarker(d, md.id, t))
       return
     }
     if (segGesture.current) {
@@ -781,7 +820,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (markerDrag.current) {
       markerDrag.current = null
-      end()
+      vEnd()
       return
     }
     if (segGesture.current) {
@@ -826,12 +865,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool === 'markup' || tool === 'painter' || viewMode) return
+    if (tool === 'markup' || tool === 'painter') return
     const grp = groupAtY(layout, local(e).y)
     if (grp) {
-      apply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
+      vApply((d) => setGroupCollapsed(d, grp.group.id, !grp.collapsed))
       return
     }
+    if (viewMode) return
     if (tool === 'link') return
     const p = local(e)
     const it = itemAtY(layout, p.y)
@@ -902,9 +942,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           zoom: zoomCtx,
           extra: gapItems,
           act: {
-            addMarker: () => apply((d) => addMarker(d, t, newId('m'))),
-            deleteMarker: () => hit && apply((d) => deleteMarker(d, hit.id)),
-            clearMarkers: () => apply(clearMarkers),
+            addMarker: () => vApply((d) => addMarker(d, t, newId('m'))),
+            deleteMarker: () => hit && vApply((d) => deleteMarker(d, hit.id)),
+            clearMarkers: () => vApply(clearMarkers),
           },
         }),
       )
@@ -996,7 +1036,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           selectRow: () => changeSel(makeSelection(domainId, { row: it.index, slot: 0 }, { row: it.index, slot: band.slots - 1 }, grain, band.slots)),
           selectCycle: () =>
             changeSel(makeSelection(domainId, { row: 0, slot: cycle * 2 }, { row: Math.max(0, it.domain.rows.length - 1), slot: cycle * 2 + 1 }, grain, band.slots)),
-          addMarker: () => apply((d) => addMarker(d, markerT, newId('m'))),
+          addMarker: () => vApply((d) => addMarker(d, markerT, newId('m'))),
           deleteRow: () => apply((d) => deleteRow(d, it.id)),
         },
       }),
@@ -1462,11 +1502,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
   function rowActions(ids: string[]): RowActions {
     return {
-      onColor: (c) => apply((d) => setRowsColor(d, ids, c)),
+      onColor: (c) => vApply((d) => setRowsColor(d, ids, c)),
       onKind: (k) => apply((d) => setRowsKind(d, ids, k)),
-      onMove: (dir) => apply((d) => moveRowsBy(d, ids, dir)),
+      onMove: (dir) => vApply((d) => moveRowsBy(d, ids, dir)),
       onDuplicate: () => duplicateIds(ids),
-      onDelete: () => apply((d) => deleteRows(d, ids)),
+      onDelete: () => listApply((d) => deleteRows(d, ids)),
     }
   }
   /** Ctrl+D: 고른 행, 없으면 범위 선택이 걸친 행을 복제한다 */
@@ -1512,7 +1552,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       groupMenuItems({
         collapsed: g.collapsed,
         act: {
-          toggle: () => apply((d) => setGroupCollapsed(d, gid, !g.collapsed)),
+          toggle: () => vApply((d) => setGroupCollapsed(d, gid, !g.collapsed)),
           rename: () => setEditGroup(gid),
           selectRows: () => setRowPick({ ids: groupRowIds(g), anchor: groupRowIds(g)[0] ?? null }),
           ungroup: () => apply((d) => ungroup(d, gid)),
@@ -1618,10 +1658,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : busRows.length === ids.length ? busViewMenuItems({
           analog: busRows.every((r) => r.analog?.mode === 'step') ? 'step' : busRows.every((r) => r.analog?.mode === 'interp') ? 'interp' : null,
           colorByValue: busRows.every((r) => r.colorByValue === true),
-          onAnalog: (m) => apply((d) => ids.reduce((acc, rid) => setRowAnalog(acc, rid, m === null ? null : { mode: m }), d)),
+          onAnalog: (m) => vApply((d) => ids.reduce((acc, rid) => setRowAnalog(acc, rid, m === null ? null : { mode: m }), d)),
           onColorByValue: () => {
             const on = !busRows.every((r) => r.colorByValue === true)
-            apply((d) => ids.reduce((acc, rid) => setRowColorByValue(acc, rid, on), d))
+            vApply((d) => ids.reduce((acc, rid) => setRowColorByValue(acc, rid, on), d))
           },
           onNames: () => setMapDialog({ initial: busRows.find((r) => r.valueMap)?.valueMap ?? null }),
         }) : undefined,
@@ -1818,7 +1858,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (selMarker && (k === 'delete' || k === 'backspace')) {
       const id = selMarker
-      apply((d) => deleteMarker(d, id))
+      vApply((d) => deleteMarker(d, id))
       e.preventDefault()
       return
     }
@@ -1950,8 +1990,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!drag) return
     const d0 = drag
     setDrag(null)
-    if (d0.isGroup) apply((d) => moveGroup(d, d0.rowId, d0.target, d0.group))
-    else apply((d) => moveRow(d, d0.rowId, d0.target, d0.group))
+    if (d0.isGroup) vApply((d) => moveGroup(d, d0.rowId, d0.target, d0.group))
+    else vApply((d) => moveRow(d, d0.rowId, d0.target, d0.group))
   }
 
   /* ── 삽입 자리(행 사이의 + ───) ── */
@@ -2055,7 +2095,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     >
       <div className="edit-overlay edit-overlay-top">
         <FindBar find={find} width={NAME_W} />
-        {markupOn && <MarkupBar host={markupHost ?? null} tools={markupTools} doc={doc} layout={layout} apply={apply} begin={begin} end={end} onDone={finishMarkup} />}
+        {markupOn && <MarkupBar host={markupHost ?? null} tools={markupTools} doc={doc} layout={layout} apply={vApply} begin={vBegin} end={vEnd} onDone={finishMarkup} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
@@ -2190,7 +2230,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 >
                   {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : row.kind === 'clock' ? clockChipText(row.clock) : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
                 </button>
-                <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => apply((d) => deleteRow(d, row.id))}>
+                <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>
                 {analogOf(row) && <AnalogAxis row={row} layout={layout} domainId={it.domain.id} win={win} />}
@@ -2219,7 +2259,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 className="nm-chev"
                 aria-expanded={!g.collapsed}
                 title={g.collapsed ? tr('group.expandTip') : tr('group.collapseTip')}
-                onClick={() => apply((d) => setGroupCollapsed(d, g.group.id, !g.collapsed))}
+                onClick={() => vApply((d) => setGroupCollapsed(d, g.group.id, !g.collapsed))}
               >
                 {g.collapsed ? <CaretRight size={12} weight="bold" /> : <CaretDown size={12} weight="bold" />}
               </button>
@@ -2287,9 +2327,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             width={NAME_W}
             nameCol={nameColRef}
             names={doc.domains.flatMap((d) => d.rows.map((r) => r.name))}
-            begin={begin}
-            end={end}
-            onChange={(w) => apply((d) => setNameWidth(d, w))}
+            begin={vBegin}
+            end={vEnd}
+            onChange={(w) => vApply((d) => setNameWidth(d, w))}
           />
         </div>
 
@@ -2310,7 +2350,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
           <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
-          <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} />
+          <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} win={win} />
+          <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} />
           <GapsBody layout={shownLayout} pal={SCREEN_PAL} win={win} />
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
@@ -2330,8 +2371,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
-          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} />
-          <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={apply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
+          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} win={win} />
+          <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={vApply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
 
           {tool === 'link' &&
             anchors
@@ -2463,7 +2504,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           y={bulkColor.y}
           colors={ROW_COLORS}
           onPick={(c) => {
-            apply((d) => setRowsColor(d, bulkColor.ids, c))
+            vApply((d) => setRowsColor(d, bulkColor.ids, c))
             setBulkColor(null)
           }}
           onClose={() => setBulkColor(null)}
@@ -2479,7 +2520,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           onClose={() => setMapDialog(null)}
           onApply={(maps, assign) => {
             setMapDialog(null)
-            apply((d) => setValueMapsAndAssign(d, maps, assign))
+            vApply((d) => setValueMapsAndAssign(d, maps, assign))
           }}
         />
       )}
@@ -2511,7 +2552,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               className={`swatch swatch-default${popRow.color === null ? ' on' : ''}`}
               title={tr('color.default')}
               onClick={() => {
-                apply((d) => updateRow(d, popRow.id, { color: null }))
+                vApply((d) => updateRow(d, popRow.id, { color: null }))
                 setPop(null)
               }}
             />
@@ -2523,7 +2564,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 style={{ background: c }}
                 title={c}
                 onClick={() => {
-                  apply((d) => updateRow(d, popRow.id, { color: c }))
+                  vApply((d) => updateRow(d, popRow.id, { color: c }))
                   setPop(null)
                 }}
               />
@@ -2534,7 +2575,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             <input
               type="color"
               value={popRow.color ?? '#2f7be6'}
-              onChange={(e) => apply((d) => updateRow(d, popRow.id, { color: e.target.value }))}
+              onChange={(e) => vApply((d) => updateRow(d, popRow.id, { color: e.target.value }))}
             />
           </label>
         </Floating>
@@ -2576,7 +2617,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             <>
               <div className="pop-title pop-title-gap">{tr('rowType.valueDisplay')}</div>
               <div className="seg seg-wide seg-radix">
-                <button type="button" title={tr('rowType.asTypedTip')} className={!popRow.radix ? 'on' : ''} onClick={() => apply((d) => setBusRadix(d, popRow.id, null))}>
+                <button type="button" title={tr('rowType.asTypedTip')} className={!popRow.radix ? 'on' : ''} onClick={() => vApply((d) => setBusRadix(d, popRow.id, null))}>
                   {tr('rowType.asTyped')}
                 </button>
                 {(['hex', 'dec', 'bin'] as const).map((r) => (
@@ -2585,7 +2626,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     type="button"
                     title={tr(`radix.${r}.tip`)}
                     className={popRow.radix === r ? 'on' : ''}
-                    onClick={() => apply((d) => setBusRadix(d, popRow.id, r))}
+                    onClick={() => vApply((d) => setBusRadix(d, popRow.id, r))}
                   >
                     {r}
                   </button>
@@ -2598,7 +2639,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         </Floating>
       )}
     </div>
-    {overview ? <Overview doc={doc} api={nav.api} nameW={NAME_W} /> : <RangeChip api={nav.api} />}
+    {overview ? <Overview doc={doc} api={nav.api} nameW={NAME_W} feeds={feeds} /> : <RangeChip api={nav.api} />}
     </>
   )
 }

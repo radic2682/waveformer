@@ -7,7 +7,8 @@ import { screenRowColor } from '../core/laneColor'
 import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { rowStyleOf } from '../core/rowstyle'
-import { formatDelta, markerDelta, markerLabel } from '../core/markers'
+import { markerGapText, markerLabel } from '../core/markers'
+import { REGION_COLORS, type Region } from '../core/model'
 import { dimText, dimsOf } from '../core/annotations'
 import { lowerBound, transitionList } from '../core/lod'
 import { FS, FW, textWidthEst } from '../core/typography'
@@ -288,7 +289,7 @@ export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
   const out: Block[] = sorted.map((m) => ({ x0: xOf(m.t) - 10, x1: xOf(m.t) + 10 }))
   sorted.slice(1).forEach((m, i) => {
     const a = sorted[i]!
-    const text = formatDelta(markerDelta(doc, a, m))
+    const text = markerGapText(doc, a, m)
     const w = textWidth(text) + 16
     const x0 = xOf(a.t)
     const x1 = xOf(m.t)
@@ -300,13 +301,16 @@ export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
 }
 
 /** 시간 표지: 세로선, 머리줄의 이름표, 이웃한 표지 사이의 간격 */
-export function MarkersBody({ doc, layout, pal, selectedId }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null }) {
+export function MarkersBody({ doc, layout, pal, selectedId, win }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null; win?: { x0: number; x1: number } }) {
   if (doc.markers.length === 0) return null
-  const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
-  const xOf = (t: number) => t * layout.pxPerNs
-  const pills = markerBlocks(doc, layout).filter((b) => b.pill)
+  const all = doc.markers.slice().sort((a, b) => a.t - b.t)
+  // with a window (a long dump) the marks are drawn relative to its left edge, so far-out x stays a small number
+  const x0 = win ? win.x0 : 0
+  const xOf = (t: number) => t * layout.pxPerNs - x0
+  const sorted = win ? all.filter((m) => m.t * layout.pxPerNs >= win.x0 - 24 && m.t * layout.pxPerNs <= win.x1 + 24) : all
+  const pills = markerBlocks(doc, layout).filter((b) => b.pill && (!win || (b.pill.cx >= win.x0 - 200 && b.pill.cx <= win.x1 + 200))).map((b) => ({ pill: { ...b.pill!, cx: b.pill!.cx - x0 } }))
   return (
-    <g className="markers" pointerEvents="none">
+    <g className="markers" pointerEvents="none" transform={win ? `translate(${x0} 0)` : undefined}>
       {sorted.map((m) => {
         const x = xOf(m.t)
         const sel = m.id === selectedId
@@ -525,6 +529,36 @@ export function DimensionsBody({
                 onDoubleClick={(e) => handlers.onDoubleClick?.(dim.id, e)}
                 onContextMenu={(e) => handlers.onContextMenu?.(dim.id, e)}
               />
+            )}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/** Regions: named, coloured time ranges. A soft band behind the rows and a solid strip in the ruler, with the name. */
+export function RegionsBody({ regions, layout, pal, selectedId, win }: { regions: readonly Region[]; layout: Layout; pal: Pal; selectedId?: string | null; win: { x0: number; x1: number } }) {
+  if (regions.length === 0) return null
+  const px = layout.pxPerNs
+  const shown = regions.filter((r) => r.t1 * px >= win.x0 && r.t0 * px <= win.x1)
+  return (
+    <g className="regions" pointerEvents="none" transform={`translate(${win.x0} 0)`}>
+      {shown.map((r) => {
+        // clip to the window: a region can be wider than the number range that is safe to draw
+        const a = Math.max(r.t0 * px, win.x0 - 4) - win.x0
+        const b = Math.min(r.t1 * px, win.x1 + 4) - win.x0
+        const color = `var(--vcd-hl-${REGION_COLORS.includes(r.color) ? r.color : 'yellow'})`
+        const sel = r.id === selectedId
+        return (
+          <g key={r.id}>
+            <rect x={a} y={0} width={Math.max(1, b - a)} height={layout.height} fill={color} fillOpacity={sel ? 0.2 : 0.12} />
+            <rect x={a} y={0} width={Math.max(1, b - a)} height={5} fill={color} />
+            {sel && <path d={`M${a} 0V${layout.height}M${b} 0V${layout.height}`} stroke={color} strokeWidth={1} fill="none" />}
+            {r.label && b - a > 28 && (
+              <text x={Math.max(a, 0) + 5} y={17} fontSize={FS.sm} fontWeight={FW.strong} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
+                {r.label}
+              </text>
             )}
           </g>
         )

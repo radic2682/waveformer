@@ -70,7 +70,7 @@ export interface SessionTab {
   /** 없으면 diagram. VCD 탭의 doc 는 자리표시 문서다. */
   kind?: 'diagram' | 'vcd'
   viewMode?: boolean
-  vcd?: { name: string; size: number; path: string | null; session: string | null }
+  vcd?: { name: string; size: number; path: string | null; session: string | null; seeded?: boolean }
 }
 
 export interface Session {
@@ -94,13 +94,14 @@ function coerceFile(raw: unknown): { path: string | null; name: string } {
 }
 
 function coerceVcd(raw: unknown): SessionTab['vcd'] | undefined {
-  const v = raw as { name?: unknown; size?: unknown; path?: unknown; session?: unknown } | null | undefined
+  const v = raw as { name?: unknown; size?: unknown; path?: unknown; session?: unknown; seeded?: unknown } | null | undefined
   if (!v || typeof v.name !== 'string') return undefined
   return {
     name: v.name,
     size: typeof v.size === 'number' && Number.isFinite(v.size) ? v.size : 0,
     path: typeof v.path === 'string' ? v.path : null,
     session: typeof v.session === 'string' ? v.session : null,
+    ...(v.seeded === true ? { seeded: true } : {}),
   }
 }
 
@@ -124,9 +125,10 @@ export function parseSession(raw: string | null): Session | null {
         id: r.id,
         doc,
         file: coerceFile(r.file),
-        dirty: vcd ? false : r.dirty === true,
+        dirty: r.dirty === true,
         zoom: typeof r.zoom === 'number' && Number.isFinite(r.zoom) && r.zoom > 0 ? r.zoom : null,
-        ...(vcd ? { kind: 'vcd' as const, vcd } : r.viewMode === true ? { viewMode: true } : {}),
+        ...(vcd ? { kind: 'vcd' as const, vcd } : {}),
+        ...(r.viewMode === true ? { viewMode: true } : {}),
       })
     }
     const activeId = typeof o.activeId === 'string' && seen.has(o.activeId) ? o.activeId : (tabs[0]?.id ?? null)

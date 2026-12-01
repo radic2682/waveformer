@@ -4,8 +4,9 @@
  */
 import { t } from '../i18n'
 import { type Marker, type WaveDoc, baseDomain, duration, newId } from './model'
+import { formatTime } from './timefmt'
 
-export const MAX_MARKERS = 8
+export const MAX_MARKERS = 26
 const EPS = 1e-6
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
@@ -64,10 +65,16 @@ export function formatDelta(d: MarkerDelta): string {
   return t('delta.text', { ns: trimNumber(d.ns), cyc })
 }
 
+/** The gap between two markers as text: time of the dump, or ns and cycles of a diagram. */
+export function markerGapText(doc: WaveDoc, a: Marker, b: Marker): string {
+  if (doc.dump) return formatTime(Math.abs(b.t - a.t) / (doc.dump.tick * 1e9), doc.dump.tick)
+  return formatDelta(markerDelta(doc, a, b))
+}
+
 /** 상태 표시줄 글자: 가장 최근에 만든 두 표지의 간격. 표지가 둘 미만이면 null. */
 export function markerSummary(doc: WaveDoc): string | null {
   if (doc.markers.length < 2) return null
   const a = doc.markers[doc.markers.length - 2]!
   const b = doc.markers[doc.markers.length - 1]!
-  return `${markerLabel(doc, a.id)}↔${markerLabel(doc, b.id)} ${formatDelta(markerDelta(doc, a, b))}`
+  return `${markerLabel(doc, a.id)}↔${markerLabel(doc, b.id)} ${markerGapText(doc, a, b)}`
 }

@@ -32,6 +32,8 @@ export interface ImportResult {
   /** 사용자에게 보일 안내. 없으면 null */
   message: string | null
   truncated: boolean
+  /** tick of the first sample (cycle 0) */
+  origin: number
 }
 
 export const MAX_IMPORT_ROWS = 256
@@ -109,7 +111,7 @@ function uniqueRowName(taken: Set<string>, name: string): string {
 }
 
 export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackData | undefined, spec: ImportSpec): ImportResult {
-  const fail = (message: string): ImportResult => ({ doc: null, cycles: 0, periodNs: 0, message, truncated: false })
+  const fail = (message: string): ImportResult => ({ doc: null, cycles: 0, periodNs: 0, message, truncated: false, origin: 0 })
   const secondsPerTick = header.timescale.seconds
   const t0 = Math.min(spec.t0, spec.t1)
   const t1 = Math.max(spec.t0, spec.t1)
@@ -183,5 +185,5 @@ export function vcdToDoc(header: VcdHeader, trackOf: (store: number) => TrackDat
     .map((t) => ({ id: newId('m'), t: Math.round((t - origin) * secondsPerTick * 1e9 * 1000) / 1000 }))
   const doc: WaveDoc = { version: DOC_VERSION, cycles, domains: [domain], arrows: [], markers }
   const message = truncated ? t('vcd.import.truncated', { max: MAX_CYCLES }) : null
-  return { doc, cycles, periodNs, message, truncated }
+  return { doc, cycles, periodNs, message, truncated, origin }
 }
