@@ -1,7 +1,11 @@
 /**
  * Overview strip (minimap): the whole timeline in miniature with a rectangle for what the wave area shows.
  *
- *  - Rows are drawn as activity bars (little = dim, a lot = bright), time markers as thin lines.
+ *  - Few rows: one lane each (activity dim/bright, X/Z colour, short events as bars). Many rows: the lanes would be
+ *    thinner than ~3 px, so the strip shows all rows together: a log-scaled activity band, a strip of isolated short
+ *    events and a strip of X/Z. Regions and time markers go over either. Hover shows the time and the activity.
+ *  - The bins are computed once per row and cached on its data (src/core/overviewBins.ts), so a resize or one more
+ *    dump row loading does not redo the others.
  *  - Click: jump there. Drag the rectangle: pan. Drag its edges: zoom (the other edge stays). Wheel: zoom.
  *  - The picture is redrawn only when the document, the width or the theme changes; moving the rectangle is
  *    a cheap style update driven by the view store, so scrolling never redraws it.
@@ -9,9 +13,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type SignalRow, type WaveDoc, baseDomain, clockOf, clockValues, slotCount } from '../core/model'
 import type { RowFeeds } from '../core/feeds'
-import type { RowSource } from '../core/rowseries'
 import { formatTime } from '../core/timefmt'
-import { activityBins } from '../core/lod'
+import { type AggBins, type RowBins, aggregateBins, rowBinsFor } from '../core/overviewBins'
+import { drawOverview } from './overviewDraw'
 import { clampLeft, formatNs, leftForRectDrag, leftForTrackX, overviewRect, overviewToContent, viewForRectEdge, visibleCycleLabels, zoomAt } from '../core/viewport'
 import type { ViewControl } from './viewControl'
 import { useT } from '../i18n/react'
@@ -70,6 +74,8 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
   const drag = useRef<{ mode: 'pan' | 'left' | 'right'; startX: number; start: { zoom: number; left: number } } | null>(null)
   const [dragging, setDragging] = useState<'pan' | 'edge' | null>(null)
   const [hoverEdge, setHoverEdge] = useState(false)
+  const aggRef = useRef<AggBins | null>(null)
+  const [hover, setHover] = useState<{ x: number; tipX: number; text: string[] } | null>(null)
 
   useLayoutEffect(() => {
     const el = trackRef.current
@@ -100,80 +106,57 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     const host = trackRef.current
     if (!canvas || !host || trackW < 8) return
     const dpr = window.devicePixelRatio || 1
-    const W = Math.round(trackW * dpr)
-    const H = Math.round(host.clientHeight * dpr)
-    canvas.width = W
-    canvas.height = H
+    const H = host.clientHeight
+    canvas.width = Math.round(trackW * dpr)
+    canvas.height = Math.round(H * dpr)
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    ctx.clearRect(0, 0, W, H)
-    const ink = cssColor(host, '--accent', '#1f7ae0')
-    const markerColor = cssColor(host, '--marker', '#7a5cd6')
-    const rows: { values: RowSource | null; breaks?: readonly number[]; slots: number }[] = []
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // one bin per CSS pixel column; every row's bins are cached on its data, so only new rows cost anything
+    const bins = trackW
+    const rows: (RowBins | null)[] = []
     const rowIndex = new Map<string, number>()
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
       for (const r of d.rows) {
         rowIndex.set(r.id, rows.length)
-        // a dump row takes its data from the source (null while it loads: an empty lane)
-        const feed = r.src ? (feeds?.(r, slots) ?? null) : undefined
-        rows.push({ values: r.src ? (feed?.ser ?? null) : r.kind === 'clock' ? derivedClock(r, slots) : r.values, breaks: r.breaks, slots })
+        if (r.src) {
+          // a dump row takes its data from the source (null while it loads: an empty lane)
+          const feed = feeds?.(r, slots) ?? null
+          rows.push(feed ? rowBinsFor(feed.ser, feed.ser, slots, bins, r.kind === 'bit') : null)
+        } else {
+          const values = r.kind === 'clock' ? derivedClock(r, slots) : r.values
+          rows.push(rowBinsFor(values, values, slots, bins, r.kind === 'bit' || r.kind === 'clock', r.breaks))
+        }
       }
     }
-    const padY = Math.round(3 * dpr)
-    const usable = Math.max(1, H - 2 * padY)
-    const rowPx = Math.max(1, Math.min(usable / Math.max(1, rows.length), 6 * dpr))
-    const y0 = padY + (usable - rowPx * rows.length) / 2
-    rows.forEach((row, i) => {
-      if (!row.values) return
-      const bins = activityBins(row.values, row.slots, W, row.breaks)
-      const y = Math.round(y0 + i * rowPx)
-      const h = Math.max(1, Math.round(rowPx - (rowPx > 3 * dpr ? dpr : 0)))
-      let x = 0
-      while (x < W) {
-        const lv = bins[x]!
-        let e = x + 1
-        while (e < W && bins[e] === lv) e += 1
-        if (lv > 0) {
-          ctx.globalAlpha = lv === 1 ? 0.5 : 0.95
-          ctx.fillStyle = ink
-          ctx.fillRect(x, y, e - x, h)
-        }
-        x = e
-      }
-    })
-    ctx.globalAlpha = 1
-    // gap marks: a short tick at the top and bottom for a whole-domain gap, a tick across the row for a row gap
-    const gapColor = cssColor(host, '--text-dim', '#888')
-    ctx.fillStyle = gapColor
-    const tw = Math.max(1, Math.round(dpr))
-    const tick = Math.round(3 * dpr)
-    const seen = new Set<string>()
+    const agg = aggregateBins(rows, bins)
+    aggRef.current = agg
+    const total = baseDomain(doc).period * doc.cycles
+    const gaps: { f: number; row: number | null }[] = []
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
       for (const g of d.gaps ?? []) {
-        const x = Math.min(W - tw, Math.round((g.b / slots) * W))
-        if (g.row === null) {
-          const key = `${x}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          ctx.fillRect(x, 0, tw, tick)
-          ctx.fillRect(x, H - tick, tw, tick)
-        } else {
-          const i = rowIndex.get(g.row)
-          if (i === undefined) continue
-          const y = Math.round(y0 + i * rowPx)
-          ctx.fillRect(x, y, tw, Math.max(1, Math.round(rowPx)))
-        }
+        const i = g.row === null ? null : rowIndex.get(g.row)
+        if (i !== undefined) gaps.push({ f: g.b / slots, row: i })
       }
     }
-    // time markers
-    const total = baseDomain(doc).period * doc.cycles
-    ctx.fillStyle = markerColor
-    for (const m of doc.markers) {
-      const x = Math.round((m.t / total) * W)
-      ctx.fillRect(Math.min(W - Math.max(1, Math.round(dpr)), x), 0, Math.max(1, Math.round(dpr)), H)
-    }
+    drawOverview(ctx, {
+      W: trackW,
+      H,
+      rows,
+      agg,
+      colors: {
+        ink: cssColor(host, '--accent', '#1f7ae0'),
+        marker: cssColor(host, '--marker', '#7a5cd6'),
+        x: cssColor(host, '--vcd-x', '#cf4a3c'),
+        z: cssColor(host, '--vcd-z', '#e0a424'),
+        gap: cssColor(host, '--text-dim', '#888'),
+      },
+      regions: (doc.regions ?? []).map((r) => ({ a: r.t0 / total, b: r.t1 / total, color: cssColor(host, `--vcd-hl-${r.color}`, '#e0c424') })),
+      markers: doc.markers.map((m) => m.t / total),
+      gaps,
+    })
   }, [doc, trackW, themeTick, feeds])
 
   /* ── geometry ── */
@@ -189,6 +172,23 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     if (wide && Math.abs(x - rect.x) <= EDGE) return 'left'
     if (wide && Math.abs(x - (rect.x + rect.w)) <= EDGE) return 'right'
     return x >= rect.x && x <= rect.x + rect.w ? 'pan' : 'jump'
+  }
+
+  /** Time and activity under the pointer, for the tip. */
+  function hoverAt(x: number): { x: number; tipX: number; text: string[] } | null {
+    const agg = aggRef.current
+    if (!agg || trackW < 8) return null
+    const frac = Math.max(0, Math.min(1, x / trackW))
+    const i = Math.min(agg.bins - 1, Math.floor(frac * agg.bins))
+    const cyc = frac * snap.cycles
+    const time = snap.time ? formatTime(snap.time.start + cyc * 2, snap.time.tick) : formatNs(cyc * snap.periodNs)
+    const text = [time, agg.total[i] ? tr('ov.hoverChanges', { n: agg.total[i]!.toLocaleString('en-US') }) : tr('ov.hoverQuiet')]
+    if (agg.events[i]) text.push(tr('ov.hoverShort', { n: agg.events[i]! }))
+    if (agg.xRows[i]) text.push(tr('ov.hoverX', { n: agg.xRows[i]! }))
+    if (agg.zRows[i]) text.push(tr('ov.hoverZ', { n: agg.zRows[i]! }))
+    const left = trackRef.current?.offsetLeft ?? 0
+    const total = trackRef.current?.parentElement?.clientWidth ?? left + trackW
+    return { x, tipX: Math.max(80, Math.min(total - 80, left + x)), text }
   }
 
   function onPointerDown(e: React.PointerEvent) {
@@ -216,8 +216,10 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     if (!d) {
       const m = hitMode(x)
       setHoverEdge(m === 'left' || m === 'right')
+      setHover(hoverAt(x))
       return
     }
+    if (hover) setHover(null)
     if (d.mode === 'pan') {
       api.setLeft(leftForRectDrag(map, d.start.left, e.clientX - d.startX, snap.viewW))
       return
@@ -275,9 +277,13 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onPointerLeave={() => setHoverEdge(false)}
+        onPointerLeave={() => {
+          setHoverEdge(false)
+          setHover(null)
+        }}
       >
         <canvas ref={canvasRef} className="ov-canvas" />
+        {hover && !dragging && <div className="ov-cursor" style={{ left: hover.x }} />}
         {snap.viewW > 0 && (
           <div className="ov-rect" style={{ left: rect.x, width: rect.w }}>
             <span className="ov-grip l" />
@@ -285,6 +291,16 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
           </div>
         )}
       </div>
+      {hover && !dragging && (
+        <div className="ov-tip" role="tooltip" style={{ left: hover.tipX }}>
+          <div className="ov-tip-time">{hover.text[0]}</div>
+          {hover.text.slice(1).map((l, k) => (
+            <div key={k} className="ov-tip-line">
+              {l}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
