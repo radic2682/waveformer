@@ -47,9 +47,9 @@ describe_diagram (text), then walk through it cycle by cycle. render_png if a pi
 
 const VCD = `# VCD tabs
 
-A value change dump opens as a tab beside the diagrams, in the same layout (always view-only). The vcd_* tools act on the VCD tab that was in front last. Times are in ns.
+A value change dump opens as a tab beside the diagrams, in the same layout (a dump is always in view mode: view actions work, values cannot change; set_view_mode on:false converts the tab into an editable diagram, undo brings the dump back). The vcd_* tools act on the VCD tab that was in front last. Times are in ns.
 - vcd_open (path), vcd_state, vcd_list_signals (filter "clk", "top.cpu.*", "*valid*").
-- vcd_add_rows / vcd_remove_rows choose which signals are shown (they load from the file; keep the list small). vcd_set_radix for buses.
+- vcd_add_rows / vcd_remove_rows choose which signals are shown (they load from the file; keep the list small). vcd_set_radix for buses (per row, or all rows).
 - vcd_add_region (highlight a time range with color and label), vcd_add_marker, vcd_set_view (zoom to a range; no arguments fits everything).
 - vcd_save_session / vcd_load_session keep the view (rows, regions, markers, zoom) in a small JSON file.
 - vcd_import turns a time range (a region, the visible view, or from_ns/to_ns) into a NEW editable diagram tab: one row per shown signal, sampled once per clock cycle. Give clock (a signal) or period_ns.

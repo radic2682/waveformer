@@ -26,7 +26,6 @@ export interface VcdStateInfo {
   start_ns: number
   end_ns: number
   signals_total: number
-  radix: VcdRadix
   rows: VcdRowInfo[]
   regions: { id: string; t0_ns: number; t1_ns: number; color: string; label: string }[]
   markers: { id: string; t_ns: number }[]

@@ -44,8 +44,8 @@ Right-click menus: handlers stay on the svg (`onContextMenu`), `local(e)` alread
 
 - `src/core/density.ts` adds lossless layers on top of the summary: X stretches are a red band and Z stretches an amber band (`--vcd-x`, `--vcd-z`), sparse activity is drawn edge by edge at its true x (a pixel column with a change always has an edge), dense 1-bit activity is a duty band (share of time high per cell), and evenly spaced activity is a hatched periodic band labelled with its frequency.
 - `src/core/analog.ts`: a bus row can be a chart (`row.analog`: step or interpolated, scale `visible` = the render window or `all`, height 1..4, signed). Rows are `rowH x height` tall (`layoutDoc`), so culling needs nothing special. `rowChart` is the one place that picks the scale; the editor, the axis labels and the export all ask it.
-- `src/core/valuemap.ts`: `doc.valueMaps` (value to name) and `row.valueMap`; `row.colorByValue` hashes the value to a lane color (`valuecolor.ts`). The VCD viewer keeps the same in its session (`valueMaps`, row `analog`, `colorByValue`, `map`).
-- Hover readout: `core/readout.ts` for the editor, `WaveViewer.showReadout` for VCD, both through `app/HoverReadout.tsx` (own state, no editor re-render).
+- `src/core/valuemap.ts`: `doc.valueMaps` (value to name) and `row.valueMap`; `row.colorByValue` hashes the value to a lane color (`valuecolor.ts`). A dump tab keeps the same in its document (`doc.valueMaps`, row `analog`, `colorByValue`, `valueMap`).
+- Hover readout: `core/readout.ts` for diagrams and dumps (a dump row answers through its feed), shown through `app/HoverReadout.tsx` (own state, no editor re-render).
 - Dev check: `node scripts/dev/drive-zoomout.mjs` (needs the dev server, `gen-long.mjs` and `gen-vcd.mjs --features`).
 
 ## Limits and memory

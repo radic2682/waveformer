@@ -100,7 +100,6 @@ export function createDumpControl(d: DumpControlDeps): VcdControl {
         start_ns: ns(range.start),
         end_ns: ns(range.end),
         signals_total: h?.vars.length ?? 0,
-        radix: 'hex',
         rows: h
           ? rows().map((r) => ({
               path: pathOfRow(r),
