@@ -103,7 +103,7 @@ Arrows with an end inside a deleted cycle are removed. The last remaining cycle 
 ## Time markers
 
 Click the ruler to place a marker at that time (it snaps to the half-cycle grid of the domain). You can also right-click the ruler and choose `Add marker`, `Delete marker` or `Delete all markers`.
-Markers are named A, B, C in the order you place them. There can be up to 8, and two cannot share a time.
+Markers are named A, B, C in the order you place them. There can be up to 26 (A to Z), and two cannot share a time.
 
 - Drag to move a marker. Press Del to delete the selected one.
 - Between neighbouring markers the ruler shows the gap, such as `50 ns, 5 cycles`. It hides when there is no room.

@@ -2,11 +2,16 @@
 
 [한국어](README.ko.md)
 
-Draw digital timing diagrams with the mouse, the way you see them in a Verilog simulator.
+Draw digital timing diagrams with the mouse, the way you see them in a Verilog simulator,
+and open large VCD dumps in the same view.
 Files are saved as WaveJSON, so WaveDrom opens them as they are.
 
-<!-- Screenshot: docs/images/waveformer.png -->
-![Waveformer](docs/images/waveformer.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark-en.png">
+  <img alt="Waveformer editor with a handshake diagram" src="docs/images/editor-light-en.png">
+</picture>
+
+More about the app: [sunhong.dev/en/apps/waveformer](https://sunhong.dev/en/apps/waveformer/)
 
 ## Features
 
@@ -18,12 +23,22 @@ Files are saved as WaveJSON, so WaveDrom opens them as they are.
 - Square or slanted transitions (simulator style or datasheet style).
 - Group rows, add timing annotations (setup, hold and other spans), fill patterns, and edit many rows at once.
 - Export to PNG or SVG in document, screen or dark style, or copy a PNG to the clipboard.
-- Open large VCD dumps (hundreds of MB) in a fast viewer. Highlight regions, drop markers, and bring a time range into an editable diagram.
+- Open large VCD dumps (hundreds of MB) in the same view as diagrams. Pick signals from a tree, set the radix per row, and turn the window on screen into an editable diagram with one toggle.
+- Regions and markers: drag on the ruler for a region, click for a marker, and see the time between them. Zoom-box mode (R) zooms to the range you drag across.
+- Zoomed far out, very short pulses stay visible, dense bursts become an activity band, and the overview shows the whole file.
+- Markup on top of the waves: pen, highlighter, boxes, text, arrows and span brackets. It never changes the waveform and is included in exported images.
 - Tabs, find, a WaveJSON source pane, and a start screen with examples.
 - A built-in MCP server: AI assistants such as Claude Code can draw, edit, export and check diagrams in the open app, with every change undoable.
 - Undo and redo, zoom, light and dark theme, Korean and English UI, automatic updates.
 - Your work is kept on this computer while you edit, so closing the app does not lose it.
 - Opens plain WaveDrom files (JSON5 syntax too).
+
+| | |
+|---|---|
+| ![A VCD dump with two regions and a marker](docs/images/vcd-en.png) | ![Markup on a diagram](docs/images/markup-en.png) |
+| VCD dump with regions and a marker | Markup: circles, highlights, notes, brackets |
+| ![Two clock domains with a cross-domain arrow](docs/images/clock-domains-en.png) | ![A 120 ms dump zoomed out with the overview](docs/images/zoomed-out-en.png) |
+| Two clock domains, a cross-domain arrow, setup and hold | 120 ms zoomed out, with short pulses, X/Z and the overview |
 
 ## Install
 
@@ -52,11 +67,14 @@ npx tauri build       # installer (NSIS)
 | Edit unit | 1T (one cycle) / ½T (half cycle), switch with G |
 | Transition shape | Square (default, changes right at the edge, like a simulator) / slanted (changes just after the edge, like a datasheet). Affects the drawing and exported images only |
 | Bus values | Row badge `1-bit` on the right, choose Bus. Click or drag cells to enter a value, Enter moves to the next cell. The same popover sets the display radix (original, hex, dec, bin) and the width |
-| Select a range | Select tool (S) and drag, or Ctrl+drag with the draw tool. With the select tool, With the select tool, Shift+click extends it. Esc clears it |
+| Select a range | Select tool (S) and drag, or Ctrl+drag with the draw tool. With the select tool, Shift+click extends it. Esc clears it |
 | Copy, cut, paste | Ctrl+C / Ctrl+X / Ctrl+V on a range. Paste starts at the cell under the pointer |
 | Fill, invert, clear | 1, 0, X, Z fill the range. I inverts High and Low. Del clears. Auto-increment for bus values is in the right-click menu |
 | Insert / delete a cycle | Right-click a cell or the ruler. In the base domain markers and arrows move with the change |
-| Time markers | Click the ruler to add one, drag to move, Del to delete. The gap between markers shows on the ruler and in the status bar. Up to 8, saved only in the `waveformer` block |
+| Time markers | Click the ruler to add one (K adds one at the pointer), drag to move, Del to delete, double-click or F2 to rename. The gap between markers shows on the ruler and in the status bar. Up to 26, saved only in the `waveformer` block |
+| Regions | Drag on the ruler. Drag a region to move it or its edges to resize; it snaps to the grid and other edges (Alt turns snapping off) |
+| Zoom box | R or the toolbar toggle, then drag across the waves. Esc ends it |
+| Markup | Markup (M) in the toolbar: pen, highlighter, shapes, text, arrows, span brackets |
 | Arrows | Point tool (P): drag from a transition to another transition. Works across clock domains |
 | Edit an arrow | Double-click: label. Right-click: curved or straight. Del: delete |
 | Add a row | In the name column, hover the border between rows: `+ signal`, `+ bus`, `+ clock` (a clock toggles at the domain period; edit it to make a gated clock) |
