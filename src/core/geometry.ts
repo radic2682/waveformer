@@ -501,14 +501,21 @@ function roundedBox(L: number, R: number, top: number, bottom: number, radius: n
  * 문서의 처음과 끝은 평평하게 닫는다. text 행은 빈 값에서 상자를 그리지 않고, 빈 칸과 맞닿은 끝은 평평하다.
  */
 export function busShape(values: readonly Value[], slotW: number, top: number, bottom: number, style: EdgeStyle = 'square', opts: BusOpts = {}): BusSeg[] {
+  return busShapeFromSegments(segments(values, opts.breaks), values.length, slotW, top, bottom, style, opts)
+}
+
+/**
+ * The same outline from segments that are already known (runs of one value over n slots), so a far zoomed-out
+ * row can be drawn from the few segments it has instead of from one value per slot. `opts.breaks` is not used here:
+ * the segments already carry their starts.
+ */
+export function busShapeFromSegments(segs: readonly Segment[], n: number, slotW: number, top: number, bottom: number, style: EdgeStyle = 'square', opts: BusOpts = {}): BusSeg[] {
   const st = opts.style ?? STYLE_DEFAULTS.bus
   const text = opts.text === true
   const hex = st.shape === 'hex'
   const mid = (top + bottom) / 2
   const gap = hex ? 0 : st.shape === 'round' ? 1.5 : 1
   const off = dataOffset(slotW, 'bus', style)
-  const n = values.length
-  const segs = segments(values, opts.breaks)
   const isEmpty = (v: Value) => text && v === ''
   // 이웃이 상자를 가졌는가. 육각형은 Z 도 이웃으로 친다(가운데 선이 뾰족한 끝에 닿는다). 상자 모양은 상자끼리만 틈을 둔다.
   const boxed = (v: Value | undefined) => v !== undefined && !isEmpty(v) && (hex || text || v !== 'z')

@@ -17,7 +17,7 @@ import { type SignalRow, type ValueMap, clockOf, clockSlice, breaksWindow, clock
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
-import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
+import { HEADER_H, type BusSeg, type EdgeStyle, type Layout, anchorPoint, bitShape, busShapeFromSegments, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
 import { shiftView } from '../core/rowshift'
 import { DividerWave } from './WaveLayers'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
@@ -127,6 +127,15 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
     const [a, b] = slotWindow(x0, x1, slotW, slots, cell)
     const args = { slotA: a, slotB: b, n: slots, slotW, cell, top, bottom }
     const { originX, k0, k1 } = summaryOrigin(args)
+    // A bus whose segments are (nearly) all wide enough on screen (a fast domain next to a slow one, zoomed out) keeps its
+    // pointed ends and boxes: draw it from its segments, the same way the detail view and the export do.
+    if (row.kind === 'bus' || row.kind === 'text') {
+      const wide = segmentsIn(feed?.ser ?? row.values, slots, row.breaks, k0 * cell, Math.min(slots, k1 * cell), WIDE_CAP)
+      if (wide && wide.length > 0 && wide.filter((sg) => (sg.end - sg.start) * slotW < WIDE_SEG_PX).length <= WIDE_NARROW_MAX) {
+        const shapes = busShapeFromSegments(wide, slots, slotW, top, bottom, edgeStyle, { style: rowStyleOf(row), text: row.kind === 'text' })
+        return <BusBody row={row} shapes={shapes} map={map} color={color} pal={pal} hatch={hatch} top={top} bottom={bottom} transform={`translate(${f(-x0)} 0)`} />
+      }
+    }
     if (row.kind === 'text') {
       // a text row has no bit activity: draw a faint block over every stretch that holds text
       const blocks: string[] = []
@@ -234,9 +243,21 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
       </g>
     )
   }
+  const segs = busShape(values, slotW, top, bottom, edgeStyle, { style: rowStyleOf(row), text: row.kind === 'text', breaks: breaksWindow(row.breaks, a, b) })
+  return <BusBody row={row} shapes={segs} map={map} color={color} pal={pal} hatch={hatch} top={top} bottom={bottom} transform={move} />
+})
+
+/** Longest segment list a summary row turns into boxes, and the narrowest segment that still gets a box. */
+const WIDE_CAP = 4000
+const WIDE_SEG_PX = 3
+/** A few narrow stretches (a one-cycle blip, a short tail) do not stop the boxes; a dense stretch does, and the summary band takes over. */
+const WIDE_NARROW_MAX = 6
+
+/** Boxes, labels and the X and Z marks of one bus or text row, from its outline segments. */
+function BusBody({ row, shapes, map, color, pal, hatch, top, bottom, transform }: { row: SignalRow; shapes: BusSeg[]; map: ValueMap | undefined; color: string; pal: Pal; hatch: string; top: number; bottom: number; transform: string }) {
+  const segs = shapes
   const rs = rowStyleOf(row)
   const isText = row.kind === 'text'
-  const segs = busShape(values, slotW, top, bottom, edgeStyle, { style: rs, text: isText, breaks: breaksWindow(row.breaks, a, b) })
   const edgeStroke = rs.border ? color : 'none'
   const tint = rs.fill === 'none' ? 0 : rs.fill === 'solid' ? 0.2 : 0.09
   const solids: string[] = []
@@ -261,7 +282,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
     }
   }
   return (
-    <g transform={move}>
+    <g transform={transform}>
       {solids.length > 0 && <path d={solids.join('')} fill={pal.labelBg} stroke="none" />}
       {lanes.map((d, i) => d.length > 0 && <path key={i} d={d.join('')} fill={`var(--lane-${VALUE_LANES[i]})`} fillOpacity={Math.max(0.26, tint)} stroke={edgeStroke} strokeWidth={1.4} strokeLinejoin="round" />)}
       {fills.length > 0 && <path d={fills.join('')} fill={tint > 0 ? color : 'none'} fillOpacity={tint} stroke={edgeStroke} strokeWidth={1.4} strokeLinejoin="round" />}
@@ -275,7 +296,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
       ))}
     </g>
   )
-})
+}
 
 /** A dump row whose signal is still loading: a dashed line, so the row does not look empty. */
 function LoadingWave({ top, bottom, x0, x1, pal }: { top: number; bottom: number; x0: number; x1: number; pal: Pal }) {
