@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowCounterClockwise, Binary, Clock, Copy, Files, Folders, PencilSimple, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
+import { Minus, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowCounterClockwise, Binary, Clock, Copy, Files, Folders, PencilSimple, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
 import type { RowKind } from '../../core/model'
 import { Floating } from '../Floating'
 import { type MenuEntry, joinMenu } from '../menu/model'
@@ -14,6 +14,8 @@ export interface RowActions {
   onDelete: () => void
   /** 행 밀기: 반 사이클씩 옮기고, null 이면 되돌린다 */
   onShift?: (delta: number | null) => void
+  /** 고른 행 위나 아래에 칸막이를 끼운다 */
+  onDivider?: (where: 'above' | 'below') => void
 }
 
 /** 여러 행을 고르면 이름 열 아래에 뜨는 줄 */
@@ -153,15 +155,19 @@ export function rowMenuItems({
       { key: 'color', icon: Palette, label: t('rowMenu.color'), onSelect: onColor },
     ],
     [
-      kind !== 'bit' && { key: 'to-bit', icon: WaveSquare, label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
-      kind !== 'bus' && { key: 'to-bus', icon: Binary, label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
-      kind !== 'text' && { key: 'to-text', icon: TextT, label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
-      kind !== 'clock' && { key: 'to-clock', icon: Clock, label: t('rowMenu.toClock'), onSelect: () => actions.onKind('clock') },
+      kind !== 'divider' && kind !== 'bit' && { key: 'to-bit', icon: WaveSquare, label: t('rowMenu.toBit'), onSelect: () => actions.onKind('bit') },
+      kind !== 'divider' && kind !== 'bus' && { key: 'to-bus', icon: Binary, label: t('rowMenu.toBus'), onSelect: () => actions.onKind('bus') },
+      kind !== 'divider' && kind !== 'text' && { key: 'to-text', icon: TextT, label: t('rowMenu.toText'), onSelect: () => actions.onKind('text') },
+      kind !== 'divider' && kind !== 'clock' && { key: 'to-clock', icon: Clock, label: t('rowMenu.toClock'), onSelect: () => actions.onKind('clock') },
     ],
     [
       { key: 'up', icon: ArrowUp, label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
       { key: 'down', icon: ArrowDown, label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
       { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: onGroup },
+    ],
+    actions.onDivider && [
+      { key: 'divider-above', icon: Minus, label: t('rowMenu.dividerAbove'), onSelect: () => actions.onDivider?.('above') },
+      { key: 'divider-below', icon: Minus, label: t('rowMenu.dividerBelow'), onSelect: () => actions.onDivider?.('below') },
     ],
     actions.onShift && [
       { key: 'shift-left', icon: ArrowLeft, label: t('rowMenu.shiftLeft'), shortcut: 'Alt+Shift+←', onSelect: () => actions.onShift?.(-0.5) },

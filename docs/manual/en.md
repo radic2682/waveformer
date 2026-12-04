@@ -101,6 +101,15 @@ Right-click a cell or a ruler tick and choose `Insert cycle` or `Delete cycle`. 
 In the base clock domain the whole diagram grows or shrinks by one cycle, and markers and arrows move with it.
 Arrows with an end inside a deleted cycle are removed. The last remaining cycle cannot be deleted.
 
+## Dividers
+
+A divider is a full-width separator row between signals, or at the end of a domain to separate it from the next. Styles are solid, dashed, dotted, thick, double, blank (a spacer) and title (a section label with a line). Each has a colour and a small, normal or large height.
+
+- Hover the border between two rows and choose `+ Divider`, then pick a style. Or right-click a row and choose `Add divider above` or `Add divider below`.
+- Select a divider (click its name column) to set style, colour, height and title text in the format bar.
+- A divider has no cells. Drawing, selecting, arrows and markup skip it. You can drag it to reorder, copy and paste it, delete it and undo.
+- WaveJSON stores it as the WaveDrom spacer `{}`. The full divider stays in the `waveformer` block. A plain WaveDrom `{}` opens as a blank divider.
+
 ## Gaps
 
 A gap is the double wavy line for skipped time. Right-click a cell and choose `Add gap (row)` or `Add gap (domain)`, or open the menu beside `Draw`, choose `Add gap` and press a cycle boundary (hold Shift to cut the whole domain).

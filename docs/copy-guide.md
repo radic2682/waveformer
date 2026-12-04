@@ -40,6 +40,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 | range | 범위 | range | a selected block of cells |
 | markup | 마크업 | markup | shapes, text and strokes drawn over the waveform; the tool is `마크업` / Markup. Its kinds: 사각형 / Rectangle, 둥근 사각형 / Rounded rectangle, 타원 / Ellipse, 직선 / Line, 화살표 / Arrow, 글자 상자 / Text box, 범위 표시 / Range bracket |
 | row shift | 밀기 | shift | a row moved sideways by cycles (`+0.5T` is half a cycle right); menu `왼쪽으로 밀기` / `오른쪽으로 밀기` / `밀기 초기화` |
+| divider | 칸막이 | divider | a full-width separator row; styles 실선 / 파선 / 점선 / 굵은 선 / 이중선 / 빈 칸 / 제목 (Solid / Dashed / Dotted / Thick / Double / Blank / Title) |
 | time marker | 표지 | marker | named A, B, C on the ruler |
 | ruler | 눈금 | ruler | cycle numbers on the header row |
 | gap (time break) | 물결표 | gap | double wavy line for skipped time |

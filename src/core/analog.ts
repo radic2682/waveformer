@@ -24,7 +24,8 @@ export function analogOf(row: Pick<SignalRow, 'kind' | 'analog'>): AnalogSpec | 
 }
 
 /** How many times taller than a normal row this row is. */
-export function rowHeightMult(row: Pick<SignalRow, 'kind' | 'analog'>): number {
+export function rowHeightMult(row: Pick<SignalRow, 'kind' | 'analog'> & { divider?: { height: string } }): number {
+  if (row.kind === 'divider') return row.divider?.height === 'small' ? 0.4 : row.divider?.height === 'large' ? 1 : 0.7
   return analogOf(row)?.height ?? 1
 }
 

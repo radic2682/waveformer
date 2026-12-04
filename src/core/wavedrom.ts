@@ -28,6 +28,7 @@ import {
   MAX_CYCLES,
   newId,
   normalizeBreaks,
+  newRow,
   normalizeShift,
   packDoc,
   type RowGroup,
@@ -168,6 +169,8 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
     clock.wave = shorten(withGaps(clock.wave, domainGapBoundaries(d), true))
 
     const rows = d.rows.map((r) => {
+      // 칸막이는 WaveDrom 의 빈 줄 {} 로 쓴다(모양은 waveformer 블록에 남는다)
+      if (r.kind === 'divider') return {} as WaveSignal
       const cw = r.kind === 'clock' ? clockWave(r, cycles) : null
       if (cw) {
         const sig: WaveSignal = { name: r.name, wave: cw.wave }
@@ -355,11 +358,14 @@ interface RawSig {
   phase: number
   /** 속한 가장 안쪽 그룹의 id */
   group: string | null
+  /** WaveDrom 의 빈 줄 {} — 칸막이로 읽는다 */
+  divider?: boolean
 }
 
 function asSig(item: unknown, group: string | null = null): RawSig | null {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return null
   const o = item as Record<string, unknown>
+  if (Object.keys(o).length === 0) return { name: '', wave: '', data: [], node: '', period: 1, phase: 0, group, divider: true }
   if (typeof o.wave !== 'string') return null
   const data = Array.isArray(o.data) ? o.data.map(String) : typeof o.data === 'string' ? o.data.split(/\s+/).filter(Boolean) : []
   const name = typeof o.name === 'string' ? o.name : ''
@@ -524,6 +530,10 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
     const domainGaps = new Set<number>()
     const rowGaps: { b: number; row: string }[] = []
     g.sigs.forEach((s, si) => {
+      if (s.divider) {
+        domain.rows.push({ ...newRow('divider', '', 0), id: newId('r'), divider: { style: 'blank', height: 'normal' }, ...(s.group ? { group: s.group } : {}) })
+        return
+      }
       const charNs = s.period * NS_PER_UNIT
       // phase 는 파형을 옮기지 않고 행 밀기로 읽는다(밀기는 사이클 단위, 부호 반대)
       const offset = 0

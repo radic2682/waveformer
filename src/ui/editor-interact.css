@@ -72,3 +72,18 @@
 .gap-ghost { fill: var(--accent); fill-opacity: 0.8; pointer-events: none; }
 .wave-scroll.gap-hover .wave-svg { cursor: ew-resize; }
 .wave-scroll.gap-place .wave-svg { cursor: crosshair; }
+
+/* 칸막이: 이름 열에서는 글자(제목) 뒤로 선이 이어진다. 파형 영역의 선은 파형 층에서 그린다. */
+.nm-divider .nm-kind { display: none; }
+.nm-divline { flex: 1 1 24px; min-width: 12px; height: 0; margin-left: 6px; border-top: 1.3px solid var(--divc, var(--text-dim)); opacity: .75; }
+.nm-divider .nm-name { flex: 0 1 auto; min-width: 0; font-weight: 600; color: var(--text-muted); }
+.nm-divider[data-dstyle='dashed'] .nm-divline { border-top-style: dashed; }
+.nm-divider[data-dstyle='dotted'] .nm-divline { border-top: 2px dotted var(--divc, var(--text-dim)); }
+.nm-divider[data-dstyle='thick'] .nm-divline { border-top-width: 3px; }
+.nm-divider[data-dstyle='double'] .nm-divline { height: 4px; border-top-style: solid; border-bottom: 1.3px solid var(--divc, var(--text-dim)); }
+.nm-divider[data-dstyle='blank'] .nm-divline { border-top-color: transparent; }
+.nm-divider:not([data-dstyle='title']) .nm-name { display: none; }
+.nm-divider .nm-name { order: 1; flex: 0 1 auto; margin: 0 0 0 4px; text-align: left; }
+.nm-divider .nm-divline { order: 2; }
+.nm-divider .nm-handle, .nm-divider .nm-color { order: 0; }
+.nm-divider .nm-del { order: 3; }

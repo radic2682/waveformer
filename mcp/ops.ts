@@ -39,6 +39,8 @@ import {
   deleteArrow,
   deleteDomain,
   deleteRow,
+  insertDivider,
+  setDivider,
   duration,
   insertRow,
   mapDomain,
@@ -119,6 +121,8 @@ const unitArg = z
   .describe('What one character of the wave string means: "cycle" (default) or "half" (half a clock cycle).')
 const waveArg = z.string().optional().describe('Wave string, one character per unit: 0 1 x z . (hold) = (bus value) p n (clock pulse). Example "0011z.".')
 const valuesArg = z.array(z.string()).optional().describe('Bus values consumed in order by each "=" in the wave string, e.g. ["A5","3C"].')
+const dividerStyleArg = z.enum(['solid', 'dashed', 'dotted', 'thick', 'double', 'blank', 'title'])
+const dividerHeightArg = z.enum(['small', 'normal', 'large'])
 const colorArg = z.string().optional().describe('Row color: hex like "#d94f4f" or a CSS color name. Omit for the theme default.')
 const cycleNum = (what: string) => z.number().min(0).describe(what)
 
@@ -537,6 +541,41 @@ export const OPS: OpDef[] = [
       const domain = resolveDomain(doc, a.domain)
       const r = addRowSpec(doc, domain, { ...a, kind: 'text' })
       return { doc: r.doc, note: `Added text row "${a.name}" to domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'add_divider',
+    'Add a divider: a full-width separator row between signals (or as the last row of a domain, to separate it from the next). style: solid, dashed, dotted, thick, double, blank (a spacer, no line) or title (a section label with a line to its right). height: small, normal, large. label is the title text. A divider has no cells; it is addressed by its position (index) in the domain, not by name.',
+    { domain: domainArg, style: dividerStyleArg.optional(), height: dividerHeightArg.optional(), label: z.string().optional().describe('Title text, shown for style "title".'), color: colorArg, index: z.number().int().min(0).optional().describe('Position within the domain (0 = top). Default: bottom.') },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const at = Math.min(a.index ?? domain.rows.length, domain.rows.length)
+      const r = insertDivider(doc, domain.id, at, a.style ?? (a.label ? 'title' : 'solid'))
+      const next = setDivider(r.doc, r.rowId, { ...(a.height ? { height: a.height } : {}), ...(a.label !== undefined ? { label: a.label } : {}), ...(a.color ? { color: checkColor(a.color) } : {}) })
+      return { doc: next, note: `Added a divider at position ${at} of domain "${domain.name}".` }
+    },
+  ),
+  defineOp(
+    'set_divider',
+    'Change the divider at a position (index) of a domain: style, height, label and color (null or "default" for the theme line color).',
+    { domain: domainArg, index: z.number().int().min(0).describe('Position of the divider in the domain (see describe_diagram).'), style: dividerStyleArg.optional(), height: dividerHeightArg.optional(), label: z.string().optional(), color: z.string().nullable().optional() },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const row = domain.rows[a.index]
+      if (!row || row.kind !== 'divider') throw new ToolError(`Row ${a.index} of domain "${domain.name}" is not a divider.`)
+      const color = a.color === undefined ? undefined : a.color === null || a.color === 'default' ? null : checkColor(a.color)
+      return { doc: setDivider(doc, row.id, { ...(a.style ? { style: a.style } : {}), ...(a.height ? { height: a.height } : {}), ...(a.label !== undefined ? { label: a.label } : {}), ...(color !== undefined ? { color } : {}) }), note: `Changed the divider at position ${a.index}.` }
+    },
+  ),
+  defineOp(
+    'remove_divider',
+    'Remove the divider at a position (index) of a domain.',
+    { domain: domainArg, index: z.number().int().min(0).describe('Position of the divider in the domain.') },
+    (doc, a) => {
+      const domain = resolveDomain(doc, a.domain)
+      const row = domain.rows[a.index]
+      if (!row || row.kind !== 'divider') throw new ToolError(`Row ${a.index} of domain "${domain.name}" is not a divider.`)
+      return { doc: deleteRow(doc, row.id), note: `Removed the divider at position ${a.index}.` }
     },
   ),
   defineOp(

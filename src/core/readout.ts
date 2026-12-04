@@ -53,6 +53,7 @@ export function readoutAt(doc: WaveDoc, layout: Layout, x: number, y: number, fe
   const base = { time, cycle, row: null, value: null, name: null, radixes: null, changes: 0, duty: null } satisfies Readout
   if (it.kind === 'header' || it.kind === 'empty') return base
   if (it.kind === 'clock' || isClockRowId(it.id)) return { ...base, row: it.domain.name, value: null }
+  if (it.kind === 'row' && it.row.kind === 'divider') return base
   const row = it.row
   const feed = row.src ? feeds?.(row, slots) : undefined
   // a dump row whose signal is still loading has no value yet

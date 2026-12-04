@@ -21,6 +21,7 @@ import {
   arrowGeom,
   bitShape,
   busShape,
+  dividerStrokes,
   clockPath,
   clockRowShape,
   dataOffset,
@@ -93,6 +94,20 @@ export const EXPORT_PAL: Pal = {
   divider: '#d4d4d4',
   marker: '#7a5cd6',
   markerInk: '#ffffff',
+}
+
+/** 칸막이 한 줄: 파형 영역 전체 폭에 선을 긋는다. x0 는 그림 창의 왼쪽(창 좌표로 옮긴다). */
+export function DividerWave({ row, y, h, width, x0 = 0, pal }: { row: { color: string | null; divider?: { style: string } }; y: number; h: number; width: number; x0?: number; pal: Pal }) {
+  const strokes = dividerStrokes(row.divider?.style ?? 'solid', -x0, width - x0, y + h / 2)
+  if (strokes.length === 0) return null
+  const color = screenRowColor(row.color) ?? pal.textDim
+  return (
+    <g>
+      {strokes.map((s, i) => (
+        <path key={i} d={s.d} fill="none" stroke={color} strokeWidth={s.w} strokeDasharray={s.dash} strokeLinecap={s.round ? 'round' : 'butt'} opacity={0.75} />
+      ))}
+    </g>
+  )
 }
 
 export function WaveDefs({ pal, prefix }: { pal: Pal; prefix: string }) {
@@ -183,6 +198,7 @@ export function WaveBody({
         const sv = item.kind === 'row' ? shiftView(item.row, band.slots) : null
         const it = sv && item.kind === 'row' ? { ...item, row: sv.row } : item
         const nSlots = sv ? sv.slots : band.slots
+        if (it.kind === 'row' && it.row.kind === 'divider') return <DividerWave key={it.id} row={it.row} y={it.y} h={it.h} width={layout.width} pal={pal} />
         const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} pal={pal} />
         const color = screenRowColor(it.row.color) ?? pal.wave

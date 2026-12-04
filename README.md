@@ -17,7 +17,7 @@ More about the app: [sunhong.dev/en/apps/waveformer](https://sunhong.dev/en/apps
 
 - Draw signals by clicking or dragging cells: high, low, X, Z, and bus values.
 - Several clock domains, each with its own period. A domain can also be async (time grid only, no clock).
-- Rows are signals, buses, or clocks. Reorder them by dragging.
+- Rows are signals, buses, or clocks. Reorder them by dragging. Dividers (solid, dashed, dotted, thick, double, blank or titled) separate groups of rows and domains. A row can be shifted sideways by any number of cycles.
 - Arrows between transitions, also across clock domains, with labels and straight or curved shapes.
 - Square or slanted transitions (simulator style or datasheet style).
 - Group rows, add timing annotations (setup, hold and other spans), fill patterns, and edit many rows at once.

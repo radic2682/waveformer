@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
 import { canMergeSegments, mergeSegments, setSegmentValue } from '../../core/segments'
-import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, rowShift, setRowShift, shiftRowsBy, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
+import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, DIVIDER_HEIGHTS, DIVIDER_STYLES, type DividerHeight, type DividerStyle, setDivider, deleteArrow, rowShift, setRowShift, shiftRowsBy, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
 import { deleteDim, updateDim } from '../../core/annotations'
 import { groupRows, ungroup } from '../../core/groups'
 import { RADIUS_MAX, rowStyleOf, setRowStyle } from '../../core/rowstyle'
@@ -13,6 +13,7 @@ import type { AnalogMode, AnalogScale } from '../../core/model'
 import type { RowDensity } from '../../core/geometry'
 import { saveRowDensity, useRowDensity } from '../shell/settings'
 import { useT } from '../../i18n/react'
+import type { MessageKey } from '../../i18n'
 import { ColorPop } from './RowTools'
 import { Floating } from '../Floating'
 import { ROW_COLORS } from '../WaveEditor'
@@ -418,6 +419,48 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
   ]
 }
 
+/** 칸막이를 골랐을 때: 모양, 색, 높이, 제목 글자 */
+function dividerItems(rows: SignalRow[], ids: string[], { apply }: FormatBarProps, t: Tr): Item[] {
+  const style = common(rows, (r) => r.divider?.style ?? 'solid')
+  const height = common(rows, (r) => r.divider?.height ?? 'normal')
+  const color = common(rows, (r) => r.color)
+  const all = (patch: Parameters<typeof setDivider>[2]) => apply((d) => ids.reduce((acc, id) => setDivider(acc, id, patch), d))
+  return [
+    {
+      key: 'dstyle',
+      node: (
+        <>
+          <Label>{t('fb.dividerStyle')}</Label>
+          <Seg<DividerStyle> label={t('fb.dividerStyle')} value={style} onPick={(s) => all({ style: s })} options={DIVIDER_STYLES.map((s) => ({ value: s, label: t(`divider.${s}` as MessageKey) }))} />
+        </>
+      ),
+    },
+    { key: 'dcolor', node: <ColorButton t={t} color={color} onPick={(c) => all({ color: c })} /> },
+    {
+      key: 'dheight',
+      node: (
+        <>
+          <Label>{t('fb.dividerHeight')}</Label>
+          <Seg<DividerHeight> label={t('fb.dividerHeight')} value={height} onPick={(h) => all({ height: h })} options={DIVIDER_HEIGHTS.map((h) => ({ value: h, label: t(`divider.${h}` as MessageKey) }))} />
+        </>
+      ),
+    },
+    ...(rows.length === 1
+      ? [
+          {
+            key: 'dlabel',
+            node: (
+              <>
+                <Label>{t('fb.dividerLabel')}</Label>
+                <Field label={t('fb.dividerLabel')} value={rows[0]!.name} width={160} onCommit={(v) => all({ label: v.trim() })} />
+              </>
+            ),
+          },
+        ]
+      : []),
+  ]
+}
+
 /** 밀기 값을 "+0.5T" 꼴로 보인다 */
 function formatShift(v: number): string {
   return v === 0 ? '0T' : `${v > 0 ? '+' : '-'}${Math.abs(v)}T`
@@ -435,6 +478,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
   const { apply } = p
   const { domain, rows } = target
   const ids = rows.map((r) => r.id)
+  if (rows.length > 0 && rows.every((r) => r.kind === 'divider')) return dividerItems(rows, ids, p, t)
   const kind = common(rows, (r) => r.kind)
   const color = common(rows, (r) => r.color)
   const groupId = common(rows, (r) => r.group ?? null)

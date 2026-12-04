@@ -33,6 +33,7 @@ import {
   arrowGeom,
   bitShape,
   busShape,
+  dividerStrokes,
   rowShiftPx,
   clockPath,
   clockRowShape,
@@ -356,6 +357,21 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         const row = d.rows[r.idx]!
         const rowColor = themedRowColor(row.color, style.lanes)
         const color = rowColor ?? pal.wave
+        if (row.kind === 'divider') {
+          // 칸막이: 파형 폭 전체에 선을 긋고, 제목은 이름 열에 쓴다
+          const dmid = y + rh / 2
+          const lineColor = rowColor ?? pal.inkDim
+          const strokes = dividerStrokes(row.divider?.style ?? 'solid', 0, W, dmid)
+          if (strokes.length) {
+            waves.push(`<g>${strokes.map((s) => `<path d="${s.d}" fill="none" stroke="${lineColor}" stroke-width="${f(s.w)}" stroke-opacity="0.75"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} stroke-linecap="${s.round ? 'round' : 'butt'}"/>`).join('')}</g>`)
+          }
+          if (o.names && row.name) {
+            texts.push(`<text x="${f(X0 - 14)}" y="${f(dmid + 4.5)}" text-anchor="end" font-size="${FS.md}" font-weight="${FW.strong}" fill="${rowColor ?? pal.inkDim}">${esc(fitName(row.name))}</text>`)
+          }
+          y += rh
+          if (((tick += 1) & 7) === 0) yield
+          continue
+        }
         if (o.names) {
           const chipText = row.kind === 'bus' ? ` [${row.width - 1}:0]` : row.kind === 'clock' ? ` ${clockChipText(row.clock)}` : ''
           const suffixW = chipText ? measure(chipText, fDim) : 0

@@ -9,7 +9,7 @@ import { t } from '../i18n'
 import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 
 /** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸, clock: 도메인 클럭에서 만들어 내는 클럭 행 */
-export type RowKind = 'bit' | 'bus' | 'text' | 'clock'
+export type RowKind = 'bit' | 'bus' | 'text' | 'clock' | 'divider'
 export type Grain = 'full' | 'half'
 export type ArrowShape = 'curve' | 'straight'
 
@@ -67,6 +67,25 @@ export interface ValueMap {
   entries: { value: string; name: string }[]
 }
 
+/** 칸막이 모양: 실선·파선·점선·굵은 선·이중선·빈 칸(선 없음)·제목(왼쪽 글자와 오른쪽으로 이어지는 선) */
+export type DividerStyle = 'solid' | 'dashed' | 'dotted' | 'thick' | 'double' | 'blank' | 'title'
+export type DividerHeight = 'small' | 'normal' | 'large'
+export const DIVIDER_STYLES: readonly DividerStyle[] = ['solid', 'dashed', 'dotted', 'thick', 'double', 'blank', 'title']
+export const DIVIDER_HEIGHTS: readonly DividerHeight[] = ['small', 'normal', 'large']
+/** 칸막이 한 줄의 설정. 이름(name)이 제목 글자, color 가 선 색이다. */
+export interface DividerSpec {
+  style: DividerStyle
+  height: DividerHeight
+}
+
+export function normalizeDivider(raw: unknown): DividerSpec {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    style: DIVIDER_STYLES.includes(o.style as DividerStyle) ? (o.style as DividerStyle) : 'solid',
+    height: DIVIDER_HEIGHTS.includes(o.height as DividerHeight) ? (o.height as DividerHeight) : 'normal',
+  }
+}
+
 export interface SignalRow {
   id: string
   name: string
@@ -98,6 +117,8 @@ export interface SignalRow {
    * 클럭 행에는 쓰지 않는다. 0 이면 담지 않는다.
    */
   shift?: number
+  /** divider 행: 모양과 높이. 값도 칸도 없다. */
+  divider?: DividerSpec
   /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
   group?: string | null
   /** bus·text 행의 칸 꾸밈. 빠진 항목은 행 종류의 기본값을 쓴다. */
@@ -307,7 +328,7 @@ export function isClockRowId(rowId: string): boolean {
 }
 
 export function defaultValue(kind: RowKind): Value {
-  return kind === 'bit' || kind === 'clock' ? '0' : kind === 'text' ? '' : 'x'
+  return kind === 'bit' || kind === 'clock' ? '0' : kind === 'text' || kind === 'divider' ? '' : 'x'
 }
 
 export function baseDomain(doc: WaveDoc): Domain {
@@ -430,6 +451,7 @@ export function grainRange(slot: number, grain: Grain): [number, number] {
 
 export function newRow(kind: RowKind, name: string, slots: number): SignalRow {
   if (kind === 'clock') return { id: newId('r'), name, kind, width: 1, color: null, values: [], clock: { ...DEFAULT_CLOCK, gates: [] } }
+  if (kind === 'divider') return { id: newId('r'), name, kind, width: 1, color: null, values: [], divider: { style: 'solid', height: 'normal' } }
   return {
     id: newId('r'),
     name,
@@ -557,7 +579,7 @@ export function mapDomain(doc: WaveDoc, domainId: string, fn: (domain: Domain) =
 /** [start, end) 칸에 값을 넣는다. 배열이 짧으면 이어지는 값으로 채워 늘린다. */
 export function setRange(doc: WaveDoc, rowId: string, start: number, end: number, value: Value): WaveDoc {
   return mapRow(doc, rowId, (row) => {
-    if (row.kind === 'clock') return row
+    if (row.kind === 'clock' || row.kind === 'divider') return row
     const n = Math.max(end, row.values.length)
     let same = true
     for (let i = start; i < end; i += 1) if (valueAt(row, i) !== value) same = false
@@ -610,6 +632,24 @@ export function shiftRowsBy(doc: WaveDoc, rowIds: readonly string[], delta: numb
     const f = findRow(acc, id)
     return f ? setRowShift(acc, [id], rowShift(f.row) + delta) : acc
   }, doc)
+}
+
+/** 칸막이 행의 모양·높이를 고치고 제목 글자와 색은 name·color 로 둔다. 칸막이가 아니면 그대로. */
+export function setDivider(doc: WaveDoc, rowId: string, patch: Partial<DividerSpec> & { label?: string; color?: string | null }): WaveDoc {
+  return mapRow(doc, rowId, (row) => {
+    if (row.kind !== 'divider') return row
+    const cur = normalizeDivider(row.divider)
+    const next: SignalRow = { ...row, divider: normalizeDivider({ ...cur, ...patch }) }
+    if (patch.label !== undefined) next.name = patch.label
+    if (patch.color !== undefined) next.color = patch.color
+    return JSON.stringify(next) === JSON.stringify(row) ? row : next
+  })
+}
+
+/** 행 index 자리에 칸막이를 끼운다. */
+export function insertDivider(doc: WaveDoc, domainId: string, index: number, style: DividerStyle = 'solid', id = newId('r'), group?: string | null): { doc: WaveDoc; rowId: string } {
+  const r = insertRow(doc, domainId, index, 'divider', id, group)
+  return r.rowId ? { doc: setDivider(r.doc, r.rowId, { style }), rowId: r.rowId } : r
 }
 
 /** 클럭 행의 분주·위상·게이트를 바꾼다. 클럭 행이 아니면 그대로. */
@@ -675,7 +715,7 @@ function convertRowKind(doc: WaveDoc, row: SignalRow, domain: Domain, kind: RowK
 }
 
 /** 새 행의 종류. clock 은 도메인 주기로 토글하는 1-bit 행(이후 손으로 고칠 수 있다 — gated clock 등). */
-export type RowPreset = 'bit' | 'bus' | 'text' | 'clock' | 'paintedClock'
+export type RowPreset = 'bit' | 'bus' | 'text' | 'clock' | 'paintedClock' | 'divider'
 
 export function insertRow(
   doc: WaveDoc,
@@ -689,7 +729,7 @@ export function insertRow(
   if (!domain) return { doc, rowId: '' }
   const slots = slotCount(doc, domain)
   const prefix = preset === 'clock' || preset === 'paintedClock' ? 'clk' : preset === 'bus' ? 'data' : preset === 'text' ? 'phase' : 'sig'
-  const base = newRow(preset === 'bus' ? 'bus' : preset === 'text' ? 'text' : preset === 'clock' ? 'clock' : 'bit', uniqueName(doc, prefix), slots)
+  const base = preset === 'divider' ? newRow('divider', '', slots) : newRow(preset === 'bus' ? 'bus' : preset === 'text' ? 'text' : preset === 'clock' ? 'clock' : 'bit', uniqueName(doc, prefix), slots)
   const row: SignalRow =
     preset === 'paintedClock' ? { ...base, id, values: Array.from({ length: slots }, (_, i) => (i % 2 === 0 ? '1' : '0')) } : { ...base, id }
   const next = mapDomain(doc, domainId, (d) => {
@@ -945,15 +985,16 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
     for (const rRaw of d.rows) {
       if (!rRaw || typeof rRaw !== 'object') return null
       const r = rRaw as Record<string, unknown>
-      const kind: RowKind = r.kind === 'bus' ? 'bus' : r.kind === 'text' ? 'text' : r.kind === 'clock' ? 'clock' : 'bit'
+      const kind: RowKind = r.kind === 'bus' ? 'bus' : r.kind === 'text' ? 'text' : r.kind === 'clock' ? 'clock' : r.kind === 'divider' ? 'divider' : 'bit'
       rows.push({
         id: typeof r.id === 'string' ? r.id : newId('r'),
         name: typeof r.name === 'string' ? r.name : '',
         kind,
         width: kind === 'text' ? 1 : typeof r.width === 'number' ? r.width : kind === 'bit' ? 1 : 8,
         color: typeof r.color === 'string' ? r.color : null,
-        values: kind === 'clock' ? [] : Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
+        values: kind === 'clock' || kind === 'divider' ? [] : Array.isArray(r.runs) ? unrun(r.runs) : Array.isArray(r.values) ? r.values.map((v) => String(v)) : [defaultValue(kind)],
         ...(kind === 'bus' || kind === 'text' ? coerceBreaks(r) : {}),
+        ...(kind === 'divider' ? { divider: normalizeDivider(r.divider) } : {}),
         ...(kind === 'clock' ? { clock: normalizeClock(r.clock as Partial<ClockSpec> | undefined) } : {}),
         ...(kind === 'bus' && (r.radix === 'hex' || r.radix === 'dec' || r.radix === 'bin') ? { radix: r.radix } : {}),
         ...(kind === 'bus' && coerceAnalog(r.analog) ? { analog: coerceAnalog(r.analog)! } : {}),

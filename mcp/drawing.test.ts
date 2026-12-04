@@ -18,6 +18,19 @@ const rowOf = (doc: ReturnType<typeof buildDoc>, name: string) => viewDoc(trimDo
 const raw = (doc: ReturnType<typeof buildDoc>, name: string) => doc.domains.flatMap((d) => d.rows).find((r) => r.name === name)!
 
 describe('gap ops', () => {
+  it('adds, changes and removes dividers by position', () => {
+    let doc = run(base(), { op: 'add_divider', domain: 'clk', style: 'title', label: 'Setup', index: 1 })
+    expect(doc.domains[0]!.rows[1]).toMatchObject({ kind: 'divider', name: 'Setup', divider: { style: 'title', height: 'normal' } })
+    doc = run(doc, { op: 'set_divider', domain: 'clk', index: 1, style: 'dashed', height: 'large', color: '#336699' })
+    expect(doc.domains[0]!.rows[1]).toMatchObject({ color: '#336699', divider: { style: 'dashed', height: 'large' } })
+    expect(() => run(doc, { op: 'set_divider', domain: 'clk', index: 0, style: 'solid' })).toThrow(/not a divider/)
+    // the description and the picture cope with divider rows
+    expect(() => describeDoc(doc)).not.toThrow()
+    expect(() => renderSvg(doc, {} as never)).not.toThrow()
+    doc = run(doc, { op: 'remove_divider', domain: 'clk', index: 1 })
+    expect(doc.domains[0]!.rows.some((r) => r.kind === 'divider')).toBe(false)
+  })
+
   it('shifts a row and refuses a clock row', () => {
     const doc = run(base(), { op: 'set_row_shift', row: 'req', shift: 0.25 })
     expect(raw(doc, 'req').shift).toBe(0.25)

@@ -245,10 +245,37 @@ export function rowShiftPx(row: { kind: string; shift?: number }, slotW: number)
   return row.kind === 'clock' || !row.shift ? 0 : row.shift * 2 * slotW
 }
 
+export interface DividerStroke {
+  d: string
+  w: number
+  dash?: string
+  round?: boolean
+}
+
+/** 칸막이 선 하나(또는 두 줄)의 획. x0..x1 에 걸쳐 높이 mid 에 긋는다. blank 는 선이 없다. */
+export function dividerStrokes(style: string, x0: number, x1: number, mid: number): DividerStroke[] {
+  const h = (y: number) => `M${f(x0)} ${f(y)}H${f(x1)}`
+  switch (style) {
+    case 'blank':
+      return []
+    case 'dashed':
+      return [{ d: h(mid), w: 1.3, dash: '7 4' }]
+    case 'dotted':
+      return [{ d: h(mid), w: 1.8, dash: '0.1 4.2', round: true }]
+    case 'thick':
+      return [{ d: h(mid), w: 3.2 }]
+    case 'double':
+      return [{ d: h(mid - 2.2), w: 1.1 }, { d: h(mid + 2.2), w: 1.1 }]
+    default:
+      return [{ d: h(mid), w: 1.3 }]
+  }
+}
+
 export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): AnchorPoint[] {
   const out: AnchorPoint[] = []
   for (const it of layout.items) {
     if (it.kind === 'header' || it.kind === 'empty') continue
+    if (it.kind === 'row' && it.row.kind === 'divider') continue
     const band = bandOf(layout, it.domain.id)
     if (!band) continue
     const cy = it.y + it.h / 2

@@ -120,6 +120,12 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
       for (const r of d.rows) {
+        // 칸막이는 칸이 없으니 얇은 빈 줄로 둔다
+        if (r.kind === 'divider') {
+          rowIndex.set(r.id, rows.length)
+          rows.push(null)
+          continue
+        }
         rowIndex.set(r.id, rows.length)
         if (r.src) {
           // a dump row takes its data from the source (null while it loads: an empty lane)

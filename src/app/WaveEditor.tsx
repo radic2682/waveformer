@@ -11,7 +11,7 @@ import {
 import type { SignalRow } from '../core/model'
 import type { Layout } from '../core/geometry'
 import { DOC_SOURCE, type RowFeeds, type WaveSource } from '../core/feeds'
-import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Minus, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
 import {
   type Grain,
   type Value,
@@ -34,6 +34,8 @@ import {
   setRange,
   setDomainClock,
   setRowKind,
+  insertDivider,
+  DIVIDER_STYLES,
   setRowShift,
   shiftRowsBy,
   rowShift,
@@ -403,7 +405,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
   const bulkPad = rowPick.ids.length > 1 ? 56 : 0
   /** 마지막 행 아래: 행 추가 칩과 도메인 추가 단추 자리. 이름 열이 좁으면 칩이 두 줄이 된다. */
-  const endPad = NAME_W < 200 ? CONTENT_PAD + 26 : CONTENT_PAD
+  const endPad = CONTENT_PAD + 26
 
 
   /** 이름 열의 "+ 신호/버스/텍스트/클럭" 칩: 고른 행 바로 아래에, 고른 행이 없으면 도메인 맨 끝에 넣는다. */
@@ -536,6 +538,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     (rowId: string, domainId: string, x: number): Cell | null => {
       const band = bandOf(layout, domainId)
       if (!band) return null
+      // 칸막이에는 칸이 없다
+      const hitRow = itemById(layout, rowId)
+      if (hitRow && hitRow.kind === 'row' && hitRow.row.kind === 'divider') return null
       const slot = Math.max(0, Math.min(band.slots - 1, Math.floor((x - rowDx(rowId)) / band.slotW)))
       const [start, e] = grainRange(slot, grain)
       return { rowId, domainId, start, end: Math.min(e, band.slots) }
@@ -1313,7 +1318,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       e.clientY,
       'ctx.t.cell',
       cellMenuItems({
-        kind: it.row.kind,
+        kind: it.row.kind === 'divider' ? 'bit' : it.row.kind,
         extra: gapItems,
         onSelection: !!target,
         canPaste: !!clip,
@@ -1828,6 +1833,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       onDuplicate: () => duplicateIds(ids),
       onDelete: () => listApply((d) => deleteRows(d, ids)),
       onShift: (delta) => shiftRows(ids, delta),
+      onDivider: (where) => {
+        const f = findRow(doc, ids[0]!)
+        const last = findRow(doc, ids[ids.length - 1]!)
+        if (!f || !last) return
+        const at = where === 'above' ? f.index : last.index + 1
+        const id = newId('r')
+        apply((d) => insertDivider(d, f.domain.id, at, 'solid', id, f.row.group ?? null).doc)
+        setRowPick({ ids: [id], anchor: id })
+      },
     }
   }
   /** Ctrl+D: 고른 행, 없으면 범위 선택이 걸친 행을 복제한다 */
@@ -2407,7 +2421,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const id = newId('r')
     apply((d) => insertRow(d, domainId, index, preset, id, group).doc)
     setInsertHover(null)
-    setEditName(id)
+    if (preset !== 'divider') setEditName(id)
+    else setRowPick({ ids: [id], anchor: id })
+  }
+  /** 칸막이를 끼운다. 모양은 작은 메뉴에서 고른다. */
+  function dividerMenu(x: number, y: number, domainId: string, index: number, group?: string | null) {
+    const items: MenuEntry[] = DIVIDER_STYLES.map((s) => ({
+      key: `divider-${s}`,
+      icon: Minus,
+      label: tr(`divider.${s}` as MessageKey),
+      onSelect: () => {
+        const id = newId('r')
+        apply((d) => insertDivider(d, domainId, index, s, id, group).doc)
+        setInsertHover(null)
+        setRowPick({ ids: [id], anchor: id })
+      },
+    }))
+    showMenu(x, y, 'ctx.t.row', items)
   }
 
   // 편집기가 바뀐 문서에서 사라진 행을 가리키면 닫는다
@@ -2584,8 +2614,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             return (
               <div
                 key={it.id}
-                className={`nm-row${drag?.rowId === it.id ? ' nm-dragging' : ''}${it.depth ? ' nm-grouped' : ''}${rowMarks(it.id)}`}
-                style={{ top: it.y, height: it.h, '--depth': it.depth ?? 0 } as React.CSSProperties}
+                className={`nm-row${row.kind === 'divider' ? ' nm-divider' : ''}${drag?.rowId === it.id ? ' nm-dragging' : ''}${it.depth ? ' nm-grouped' : ''}${rowMarks(it.id)}`}
+                data-dstyle={row.kind === 'divider' ? (row.divider?.style ?? 'solid') : undefined}
+                style={{ top: it.y, height: it.h, '--depth': it.depth ?? 0, ...(row.kind === 'divider' && row.color ? { '--divc': screenRowColor(row.color) } : {}) } as React.CSSProperties}
                 onClickCapture={(e) => onRowClick(e, it.id)}
                 onDoubleClick={() => tool !== 'painter' && setRowPick({ ids: [it.id], anchor: it.id })}
                 onContextMenu={(e) => onRowMenu(e, it.id)}
@@ -2603,7 +2634,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   type="button"
                   className="nm-color"
                   title={tr('row.colorTip')}
-                  style={{ background: screenRowColor(row.color) ?? 'var(--wave)' }}
+                  style={{ background: screenRowColor(row.color) ?? (row.kind === 'divider' ? 'var(--text-dim)' : 'var(--wave)') }}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setPop({ kind: 'color', rowId: row.id, x: r.left, y: r.bottom + 4 })
@@ -2614,7 +2645,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   startOn="dblclick"
                   title={tr('ed.row.renameTip')}
                   value={row.name}
-                  placeholder={tr('row.namePlaceholder')}
+                  placeholder={row.kind === 'divider' ? tr('divider.labelPlaceholder') : tr('row.namePlaceholder')}
                   editing={editName === row.id}
                   onEditingChange={(v) => !v && setEditName(null)}
                   onCommit={(v) => apply((d) => updateRow(d, row.id, { name: v }))}
@@ -2623,7 +2654,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     if (it.index === it.domain.rows.length - 1) insertAt(it.domain.id, it.index + 1, row.kind, row.group ?? null)
                   }}
                 />
-                <button
+                {row.kind === 'divider' && <span className="nm-divline" aria-hidden />}
+                {row.kind !== 'divider' && <button
                   type="button"
                   className="nm-kind"
                   title={tr('row.kindTip')}
@@ -2633,7 +2665,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   }}
                 >
                   {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : row.kind === 'clock' ? clockChipText(row.clock) : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
-                </button>
+                </button>}
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>
@@ -2703,6 +2735,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   <button type="button" title={tr('domain.addClockTip')} onClick={() => insertAt(z.domainId, z.index, 'clock', z.group)}>
                     <Plus size={10} weight="bold" /> {tr('domain.clockBtn')}
                   </button>
+                  <button type="button" title={tr('divider.addTip')} onClick={(e) => dividerMenu(e.clientX, e.clientY + 8, z.domainId, z.index, z.group)}>
+                    <Plus size={10} weight="bold" /> {tr('divider.add')}
+                  </button>
                 </span>
               </div>
             ))}
@@ -2733,6 +2768,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 ['bus', 'domain.addBusTip', 'bulk.bus'],
                 ['text', 'add.textTip', 'bulk.text'],
                 ['clock', 'domain.addClockTip', 'domain.clockBtn'],
+                ['divider', 'divider.addTip', 'divider.add'],
               ] as const
             ).map(([preset, tip, label]) => (
               <button key={preset} type="button" className="add-chip" title={tr(tip)} onClick={() => addRowAfterSelection(preset)}>

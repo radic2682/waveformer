@@ -146,6 +146,7 @@ Errors say what is wrong and how to fix the call, for example `No row named "rqe
 | `set_bus_radix` | `row`, `radix: hex/dec/bin/none` (numeric values are reformatted) |
 | `set_bus_width` | `row`, `width` |
 | `set_row_kind` | `row`, `kind: bit/bus` |
+| `add_divider` / `set_divider` / `remove_divider` | `domain?`, `index` (position in the domain; dividers have no name), `style?` (solid, dashed, dotted, thick, double, blank, title), `height?` (small, normal, large), `label?`, `color?` |
 | `set_row_shift` | `row`, `shift` (cycles, decimals such as 0.25 allowed, + is right), `relative?` (add to the current shift; `0` resets; written as the WaveDrom `phase` with the opposite sign) |
 | `add_gap` / `move_gap` / `remove_gap` | `cycle` (or `from_cycle`, `to_cycle`), `row?` (omit for the whole domain), `domain?` |
 
