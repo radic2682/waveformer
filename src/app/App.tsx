@@ -62,6 +62,7 @@ import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } f
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
 import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { FormatBar } from './edit/FormatBar'
+import type { EditMode } from './edit/EditStrip'
 import { type EditorCommands, type EditorTool, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
 import { VIEW_MODE_SHORTCUT, canStepInViewMode, effectiveTool, guardValueEdit, toggledViewMode, toolAllowed, viewModeOf } from './edit/viewMode'
 import '../ui/vcd.css'
@@ -145,6 +146,7 @@ export function App() {
   const commandsRef = useRef<EditorCommands | null>(null)
   const [selInfo, setSelInfo] = useState<SelectionInfo>({ kind: 'none', domainId: null })
   const [pinNone, setPinNone] = useState(false)
+  const [gapPlaceOn, setGapPlaceOn] = useState(false)
   const onSelectionInfo = useCallback((info: SelectionInfo) => {
     setPinNone(false)
     setSelInfo(info)
@@ -1212,6 +1214,16 @@ export function App() {
   const hint = viewMode ? t('hint.viewMode') : hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
   const painterOn = shownTool === 'painter'
   const editActive = shownTool === 'draw' || shownTool === 'link' || painterOn
+  const pickEditMode = (m: EditMode, sticky?: boolean) => {
+    if (m === 'gap') {
+      setTool('draw')
+      commandsRef.current?.placeGap?.()
+      return
+    }
+    commandsRef.current?.cancelGap?.()
+    if (m === 'painter') setTool('painter', sticky ? { sticky: true } : undefined)
+    else setTool('draw')
+  }
   const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
 
   return (
@@ -1419,7 +1431,7 @@ export function App() {
       </div>
 
       {tool !== 'markup' ? (
-        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} dump={isVcd ? { onAddRegion: () => setSelRegion(dumpActions.addRegionAtView()), onTogglePane: () => setRegionPane((v) => !v), paneOpen: regionPane } : undefined} />
+        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} editStrip={editActive && !viewMode && !isVcd ? { mode: gapPlaceOn ? 'gap' : painterOn ? 'painter' : 'values', onPick: pickEditMode } : undefined} dump={isVcd ? { onAddRegion: () => setSelRegion(dumpActions.addRegionAtView()), onTogglePane: () => setRegionPane((v) => !v), paneOpen: regionPane } : undefined} />
       ) : (
         // 마크업 도구 줄이 WaveEditor 에서 이 자리로 들어온다(높이는 서식 줄과 같다)
         <div className="fmtbar-slot" ref={setMkHost} />
@@ -1463,6 +1475,7 @@ export function App() {
           overview={ovShown}
           onToggleOverview={toggleOverview}
           onSelectionInfo={onSelectionInfo}
+          onGapPlace={setGapPlaceOn}
           commandsRef={commandsRef}
           onTool={setTool}
           markup={shownTool === 'markup'}

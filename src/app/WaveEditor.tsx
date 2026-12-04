@@ -167,6 +167,8 @@ interface Props {
   onToggleOverview?: () => void
   /** Reports the selection on every change (format bar). */
   onSelectionInfo?: (info: SelectionInfo) => void
+  /** Tells the app while the gap placing mode is on (the edit strip shows it). */
+  onGapPlace?: (on: boolean) => void
   /** Filled with the editor's command handle while mounted. */
   commandsRef?: { current: EditorCommands | null }
   /** The editor asks the shell to change tool (Esc ends the painter). */
@@ -267,7 +269,7 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
-export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion, onSelectRegion, selectedMarker, onSelectMarker, zoomBox = false, onZoomBoxChange }: Props) {
+export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, onGapPlace, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion, onSelectRegion, selectedMarker, onSelectMarker, zoomBox = false, onZoomBoxChange }: Props) {
   const tr = useT()
   const src = source ?? DOC_SOURCE
   const srcVersion = useSyncExternalStore(src.subscribe, src.getVersion)
@@ -335,6 +337,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const gapDrag = useRef<{ domainId: string; id: string; b: number; began: boolean; dx: number } | null>(null)
   /** 물결표 넣기: 켜면 경계를 눌러(끌어 맞춰) 놓는다 */
   const [gapPlace, setGapPlace] = useState(false)
+  useEffect(() => onGapPlace?.(gapPlace), [gapPlace, onGapPlace])
+  useEffect(() => () => onGapPlace?.(false), [onGapPlace])
   const [gapGhost, setGapGhost] = useState<{ x: number; y0: number; y1: number; b: number; domainId: string; rowId: string | null } | null>(null)
   const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
@@ -1761,6 +1765,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     commandsRef.current = {
       splitSegment: splitAtCursor,
       insertGapAtSelection,
+      cancelGap: () => setGapPlace(false),
       placeGap: () => {
         clearAllSelection()
         setGapPlace(true)

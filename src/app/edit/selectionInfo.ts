@@ -29,6 +29,8 @@ export interface EditorCommands {
   insertGapAtSelection(): void
   /** Start placing a time gap: press (and drag) on a cycle boundary. */
   placeGap?(): void
+  /** Leave the gap placing mode. */
+  cancelGap?(): void
   /** Split the segment at the cursor cell (bus and text rows): the cell becomes the start of a new segment. */
   splitSegment?(): void
   /** Open the value editor for the selected segment, or the first selected bus cell. */

@@ -15,6 +15,7 @@ import { saveRowDensity, useRowDensity } from '../shell/settings'
 import { useT } from '../../i18n/react'
 import type { MessageKey } from '../../i18n'
 import { ColorPop } from './RowTools'
+import { EditStrip, type EditMode } from './EditStrip'
 import { Floating } from '../Floating'
 import { ROW_COLORS } from '../WaveEditor'
 import type { EditorCommands } from './editorCommands'
@@ -31,12 +32,15 @@ export interface FormatBarProps {
   commands: EditorCommands | null
   /** View mode: only the controls that do not change the document stay (the row height). */
   viewMode?: boolean
+  /** Edit tool: the sub-mode strip that starts the row. */
+  editStrip?: { mode: EditMode; onPick: (m: EditMode, sticky?: boolean) => void }
   /** A dump tab: add a region, show or hide the list of regions and markers. */
   dump?: { onAddRegion: () => void; onTogglePane: () => void; paneOpen: boolean }
 }
 
 export interface Item {
   key: string
+  className?: string
   node: ReactNode
 }
 
@@ -92,7 +96,13 @@ export function FormatBar(props: FormatBarProps) {
     return <Bar items={items} resetKey="view" label={t('fb.bar')} />
   }
   const target = resolveFormat(props.doc, props.info)
-  const items = itemsFor(target, props, t)
+  let items = itemsFor(target, props, t)
+  const strip = props.editStrip
+  if (strip) {
+    const lead = <EditStrip mode={strip.mode} onPick={strip.onPick} />
+    // the strip is always there; after it comes a separator and the selection's controls, or the muted hint
+    items = target.mode === 'none' ? [{ key: 'strip', node: lead }, ...items] : [{ key: 'strip', className: 'fb-lead', node: <>{lead}<Sep /></> }, ...items]
+  }
   return <Bar items={items} resetKey={`${target.mode}`} label={t('fb.bar')} />
 }
 
@@ -123,7 +133,7 @@ export function Bar({ items, resetKey, label, className = '' }: { items: Item[];
   return (
     <div className={`fmtbar ${className}`.trim()} ref={ref} role="toolbar" aria-label={label}>
       {shown.map((it) => (
-        <div className="fb-item" key={it.key}>
+        <div className={`fb-item${it.className ? ` ${it.className}` : ''}`} key={it.key}>
           {it.node}
         </div>
       ))}

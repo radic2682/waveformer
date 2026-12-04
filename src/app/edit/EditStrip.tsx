@@ -1,0 +1,28 @@
+import { useT } from '../../i18n/react'
+import { MODE_COPY_FORMAT, MODE_GAP, MODE_VALUES, type ToolDef } from '../toolDefs'
+
+export type EditMode = 'values' | 'painter' | 'gap'
+
+const MODES: { mode: EditMode; def: ToolDef; tip: 'tb.editValuesTip' | 'tb.painterTip' | 'tb.gapTip' }[] = [
+  { mode: 'values', def: MODE_VALUES, tip: 'tb.editValuesTip' },
+  { mode: 'painter', def: MODE_COPY_FORMAT, tip: 'tb.painterTip' },
+  { mode: 'gap', def: MODE_GAP, tip: 'tb.gapTip' },
+]
+
+/** The sub-modes of the Edit tool, at the start of the second row. */
+export function EditStrip({ mode, onPick }: { mode: EditMode; onPick: (m: EditMode, sticky?: boolean) => void }) {
+  const t = useT()
+  return (
+    <div className="seg fb-seg edit-strip" role="group" aria-label={t('tb.editModes')}>
+      {MODES.map(({ mode: m, def, tip }) => {
+        const Icon = def.icon
+        return (
+          <button key={m} type="button" className={mode === m ? 'on' : ''} aria-pressed={mode === m} title={t(tip)} onClick={() => onPick(m)} onDoubleClick={m === 'painter' ? () => onPick(m, true) : undefined}>
+            <Icon size={14} />
+            <span>{t(def.label)}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

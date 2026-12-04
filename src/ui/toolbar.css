@@ -112,3 +112,7 @@
   white-space: nowrap;
 }
 .add-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Edit tool: sub-mode strip at the start of the format bar ─────── */
+.fb-item.fb-lead { gap: 12px; }
+.edit-strip button svg { flex: 0 0 auto; }
