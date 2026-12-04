@@ -11,6 +11,7 @@ const LANES: Record<string, { name: string; dark: string }> = {
   '#d6487f': { name: 'pink', dark: '#ff7aa8' },
   '#7a5cd6': { name: 'violet', dark: '#b48cff' },
   '#cf4a3c': { name: 'red', dark: '#f2776b' },
+  '#5f9a1e': { name: 'olive', dark: '#9bcf5a' },
   '#757575': { name: 'grey', dark: '#a8a8a8' },
 }
 
@@ -28,8 +29,8 @@ export function exportRowColor(color: string | null | undefined, dark: boolean):
   return l && dark ? l.dark : color
 }
 
-/** The eight built-in lane names, in palette order. */
-export const LANE_NAMES = ['blue', 'teal', 'green', 'orange', 'pink', 'violet', 'red', 'grey'] as const
+/** The built-in lane names. Grey stays for documents that already use it; the picker offers the other eight. */
+export const LANE_NAMES = ['blue', 'teal', 'green', 'orange', 'pink', 'violet', 'olive', 'red', 'grey'] as const
 export type LaneName = (typeof LANE_NAMES)[number]
 /** A theme's colors for the built-in lanes. `'ink'` paints every row with the wave color (monochrome print). */
 export type LaneSet = Record<LaneName, string> | 'ink'

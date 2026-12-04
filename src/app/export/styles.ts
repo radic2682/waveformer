@@ -146,7 +146,7 @@ const ENTRIES = [
     waveW: 2,
     arrowW: 1.5,
     layout: 'screen',
-    lanes: { blue: '#5fb4ff', teal: '#22e0d2', green: '#46f06c', orange: '#ffa73a', pink: '#ff74bd', violet: '#c9a2ff', red: '#ff7468', grey: '#d4d4d4' },
+    lanes: { blue: '#5fb4ff', teal: '#22e0d2', green: '#46f06c', orange: '#ffa73a', pink: '#ff74bd', violet: '#c9a2ff', olive: '#b4f04a', red: '#ff7468', grey: '#d4d4d4' },
     pal: {
       bg: '#000000',
       ink: '#ffffff',
@@ -169,7 +169,7 @@ const ENTRIES = [
     waveW: 1.5,
     arrowW: 1.2,
     layout: 'paper',
-    lanes: { blue: '#8ec7ff', teal: '#6fe8e0', green: '#9cec9f', orange: '#ffc47e', pink: '#ffa6cc', violet: '#cdb8ff', red: '#ffa093', grey: '#c6d3e6' },
+    lanes: { blue: '#8ec7ff', teal: '#6fe8e0', green: '#9cec9f', orange: '#ffc47e', pink: '#ffa6cc', violet: '#cdb8ff', olive: '#c5e48e', red: '#ffa093', grey: '#c6d3e6' },
     pal: {
       bg: '#12356a',
       ink: '#f4f8ff',
@@ -192,7 +192,7 @@ const ENTRIES = [
     waveW: 1.5,
     arrowW: 1.2,
     layout: 'screen',
-    lanes: { blue: '#1d68b0', teal: '#13796f', green: '#5a6f00', orange: '#a8530a', pink: '#bb2f69', violet: '#5558b3', red: '#bb2d28', grey: '#586e75' },
+    lanes: { blue: '#1d68b0', teal: '#13796f', green: '#5a6f00', orange: '#a8530a', pink: '#bb2f69', violet: '#5558b3', olive: '#806000', red: '#bb2d28', grey: '#586e75' },
     pal: {
       bg: '#fdf6e3',
       ink: '#073642',
@@ -215,7 +215,7 @@ const ENTRIES = [
     waveW: 1.5,
     arrowW: 1.2,
     layout: 'paper',
-    lanes: { blue: '#78a0d8', teal: '#8fbcbb', green: '#a3be8c', orange: '#ebb17a', pink: '#e592cb', violet: '#c4a0bd', red: '#ea8590', grey: '#c3cad8' },
+    lanes: { blue: '#78a0d8', teal: '#8fbcbb', green: '#a3be8c', orange: '#ebb17a', pink: '#e592cb', violet: '#c4a0bd', olive: '#dfe27a', red: '#ea8590', grey: '#c3cad8' },
     pal: {
       bg: '#2e3440',
       ink: '#eceff4',
@@ -238,7 +238,7 @@ const ENTRIES = [
     waveW: 1.5,
     arrowW: 1.2,
     layout: 'screen',
-    lanes: { blue: '#4263c4', teal: '#237a72', green: '#2f7a3b', orange: '#a85a16', pink: '#b83f7a', violet: '#7050c0', red: '#b84040', grey: '#6a6880' },
+    lanes: { blue: '#4263c4', teal: '#237a72', green: '#2f7a3b', orange: '#a85a16', pink: '#b83f7a', violet: '#7050c0', olive: '#6a5f00', red: '#b84040', grey: '#6a6880' },
     pal: {
       bg: '#f8f5ff',
       ink: '#2f2c47',
@@ -261,7 +261,7 @@ const ENTRIES = [
     waveW: 1.5,
     arrowW: 1.2,
     layout: 'paper',
-    lanes: { blue: '#5ec8ff', teal: '#34e6c6', green: '#3dff7a', orange: '#ffb347', pink: '#ff80b3', violet: '#b9a0ff', red: '#ff6e60', grey: '#8db59a' },
+    lanes: { blue: '#5ec8ff', teal: '#34e6c6', green: '#3dff7a', orange: '#ffb347', pink: '#ff80b3', violet: '#b9a0ff', olive: '#a8ff5a', red: '#ff6e60', grey: '#8db59a' },
     pal: {
       bg: '#0a100b',
       ink: '#b8f7c4',

@@ -136,7 +136,8 @@ export const ZOOM_MIN = ZOOM_FLOOR
 export const ZOOM_MAX = ZOOM_CEIL
 
 /** 두 테마 모두에서 읽히는 중간 밝기 색 */
-export const ROW_COLORS = ['#2f7be6', '#1293a8', '#1e9e69', '#e07a24', '#d6487f', '#7a5cd6', '#cf4a3c', '#757575']
+/** The default palette: Ratatosk's eight signal hues. Rows already coloured grey keep it. */
+export const ROW_COLORS = ['#2f7be6', '#7a5cd6', '#1e9e69', '#e07a24', '#d6487f', '#1293a8', '#5f9a1e', '#cf4a3c']
 
 export const RIGHT_PAD = 12
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
