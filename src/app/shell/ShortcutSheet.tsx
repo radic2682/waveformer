@@ -1,11 +1,12 @@
 import type { MessageKey } from '../../i18n'
 import { useT } from '../../i18n/react'
 import { Dialog } from './Dialog'
+import { SHORTCUTS, getBinding, splitCombo } from '../shortcuts'
 
 /** A key cap is either a literal key or the key of a translated word (Drag, Click, Wheel). */
-type Cap = string | { key: MessageKey }
+export type Cap = string | { key: MessageKey }
 
-const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
+export const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
   {
     title: 'sc.file',
     rows: [
@@ -114,10 +115,47 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
   },
 ]
 
-export function ShortcutSheet({ onClose }: { onClose: () => void }) {
+const BY_KEYS = new Map(SHORTCUTS.map((d) => [d.keys, d.id]))
+
+/** The shortcut id a row stands for when its caps are exactly the default keys of a rebindable shortcut. */
+export function rowShortcutId(keys: Cap[]): string | null {
+  if (!keys.every((k) => typeof k === 'string')) return null
+  const combo = (keys as string[]).join('+').replace('Ctrl++', 'Ctrl+=')
+  return BY_KEYS.get(combo) ?? null
+}
+
+export function KeyCaps({ keys }: { keys: Cap[] }) {
+  const t = useT()
+  const id = rowShortcutId(keys)
+  const caps: string[] = id ? splitCombo(getBinding(id)) : keys.map((k) => (typeof k === 'string' ? k : t(k.key)))
+  if (caps.length === 0) return <span className="sc-keys none">{t('st.sc.none')}</span>
+  return (
+    <span className="sc-keys">
+      {caps.map((text, i) => (
+        <kbd key={i}>{text}</kbd>
+      ))}
+    </span>
+  )
+}
+
+export function ShortcutSheet({ onClose, onEdit }: { onClose: () => void; onEdit?: () => void }) {
   const t = useT()
   return (
-    <Dialog title={t('status.shortcuts')} width={560} onClose={onClose}>
+    <Dialog
+      title={t('status.shortcuts')}
+      width={560}
+      onClose={onClose}
+      footer={
+        onEdit && (
+          <>
+            <span className="dialog-spacer" />
+            <button type="button" className="btn" onClick={onEdit}>
+              {t('st.sc.edit')}
+            </button>
+          </>
+        )
+      }
+    >
       <div className="sc-grid">
         {GROUPS.map((g) => (
           <section key={g.title} className="sc-group">
@@ -125,12 +163,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
             {g.rows.map(([keys, label]) => (
               <div key={label} className="sc-row">
                 <span>{t(label)}</span>
-                <span className="sc-keys">
-                  {keys.map((k) => {
-                    const text = typeof k === 'string' ? k : t(k.key)
-                    return <kbd key={text}>{text}</kbd>
-                  })}
-                </span>
+                <KeyCaps keys={keys} />
               </div>
             ))}
           </section>

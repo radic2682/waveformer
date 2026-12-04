@@ -88,6 +88,7 @@ import { type Format, type FormatTarget, type FormatPatch, applyFormat, applyRow
 import { setRowBits } from '../core/rowbits'
 import { type EditorCommands, type EditorTool, type SegmentSelection, deriveSelectionInfo, sameSelectionInfo, type SelectionInfo } from './edit/selectionInfo'
 import { BitsField } from './edit/BitsField'
+import { matches } from './shortcuts'
 import { deleteCycle, insertCycle } from '../core/cycles'
 import { addGap, gapById, moveGap, nearestGapBoundary, removeGapById } from '../core/gaps'
 import { gapMenuItems } from './edit/gapMenu'
@@ -268,7 +269,7 @@ export { freqLabel }
  * Everything else would edit (values, delete, paste, duplicate, rename, group).
  */
 function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
-  if (e.ctrlKey || e.metaKey) return !e.altKey && !e.shiftKey && (k === 'c' || k === 'a' || k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown')
+  if (e.ctrlKey || e.metaKey) return matches('edit.copy', e) || matches('edit.selectAll', e) || (!e.altKey && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown'))
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
@@ -2191,7 +2192,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         e.preventDefault()
         return
       }
-      if (k === 'k' && !e.shiftKey) {
+      if (matches('tool.marker', e)) {
         const base = doc.domains[0]
         const t = lastT.current ?? (nav.leftNow() + nav.viewW / 2) / layout.pxPerNs
         const id = newId('m')
@@ -2231,19 +2232,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     if (e.ctrlKey || e.metaKey) {
       if (e.altKey) return
-      if (e.shiftKey) {
-        if (k === 'v' && clip) doPaste(undefined, 'insert')
-        else return
-        e.preventDefault()
-        return
-      }
-      if (k === 'c' && (hasCells || rowPick.ids.length)) doCopy()
-      else if (k === 'x' && (hasCells || rowPick.ids.length)) doCut()
-      else if (k === 'v' && clip) doPaste()
-      else if (k === 'a') selectAll()
-      else if (k === 'd') doDuplicate()
-      else if (k === 'g') doGroup()
-      else if (arrow && canMove) moveCursor(k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0, k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0, false, true)
+      if (matches('edit.insertPaste', e) && clip) doPaste(undefined, 'insert')
+      else if (matches('edit.copy', e) && (hasCells || rowPick.ids.length)) doCopy()
+      else if (matches('edit.cut', e) && (hasCells || rowPick.ids.length)) doCut()
+      else if (matches('edit.paste', e) && clip) doPaste()
+      else if (matches('edit.selectAll', e)) selectAll()
+      else if (matches('edit.duplicate', e)) doDuplicate()
+      else if (matches('edit.group', e)) doGroup()
+      else if (arrow && canMove && !e.shiftKey) moveCursor(k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0, k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0, false, true)
       else return
       e.preventDefault()
       return
@@ -2311,7 +2307,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!hasCells) return
     if (k === 'delete' || k === 'backspace') doClear()
     else if (k === '1' || k === '0' || k === 'x' || k === 'z') doFill(k)
-    else if (k === 'i') doInvert()
+    else if (matches('edit.invert', e)) doInvert()
     else return
     e.preventDefault()
   }
@@ -3232,6 +3228,8 @@ function PeriodInput({ value, title, onCommit }: { value: number; title: string;
       <input
         value={draft}
         inputMode="decimal"
+        // grows with the text: up to 7 digits and a decimal point stay visible
+        style={{ width: `calc(${Math.max(5, draft.length + 1)}ch + 10px)` }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

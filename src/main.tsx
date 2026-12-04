@@ -16,6 +16,7 @@ import './ui/overview.css'
 import './ui/toolbar.css'
 import './ui/markup.css'
 import './ui/zoomout.css'
+import './ui/settings.css'
 
 installContextBlocker()
 const root = document.getElementById('root')

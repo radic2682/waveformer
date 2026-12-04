@@ -7,6 +7,7 @@ import { ContextMenu } from '../menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../menu/model'
 import { recentMenuItems } from '../edit/contextMenus'
 import { useT } from '../../i18n/react'
+import { getBinding as keysOf } from '../shortcuts'
 
 function parentName(path: string): string {
   const parts = path.split(/[\\/]/)
@@ -49,12 +50,12 @@ export function StartView({
             <button type="button" className="start-act primary" onClick={onNew} title={t('start.newTip')}>
               <FilePlus size={18} />
               <span>{t('start.new')}</span>
-              <kbd>Ctrl+N</kbd>
+              <kbd>{keysOf('file.new')}</kbd>
             </button>
             <button type="button" className="start-act" onClick={onOpen} title={t('start.openTip')}>
               <FolderOpen size={18} />
               <span>{t('start.open')}</span>
-              <kbd>Ctrl+O</kbd>
+              <kbd>{keysOf('file.open')}</kbd>
             </button>
             <button type="button" className="start-act" onClick={onOpenVcd} title={t('start.openVcdTip')}>
               <Pulse size={18} />

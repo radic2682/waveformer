@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowClockwise, Copy, ShieldCheck } from '@phosphor-icons/react'
 import { type McpStatus, mcpRegenerateToken, mcpSetEnabled, mcpSetPort, mcpStatus } from '../../bridge/mcp'
 import { useT } from '../../i18n/react'
+import { Button, Group, NumberField, Row, Toggle } from '../settings/controls'
 
 export const MCP_HOST = '127.0.0.1'
 
@@ -32,19 +33,11 @@ export function stdioCommand(exe?: string): string {
 
 export const portIsValid = (n: number) => Number.isInteger(n) && n >= 1024 && n <= 65535
 
-function CodeBlock({ label, text, onCopy }: { label: string; text: string; onCopy: () => void }) {
-  const t = useT()
+function CodeBlock({ label, text }: { label: string; text: string }) {
   return (
-    <>
-      <pre className="ai-set-code" tabIndex={0} aria-label={label}>
-        {text}
-      </pre>
-      <div className="ai-set-actions">
-        <button type="button" className="btn sm" onClick={onCopy}>
-          <Copy size={13} /> {t('ai.set.copy')}
-        </button>
-      </div>
-    </>
+    <pre className="st-code" tabIndex={0} aria-label={label}>
+      {text}
+    </pre>
   )
 }
 
@@ -54,15 +47,11 @@ export function AiSettings({ onNotify }: { onNotify: (msg: string) => void }) {
   const [status, setStatus] = useState<McpStatus | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const [portText, setPortText] = useState('')
   const [client, setClient] = useState<JsonClient>('cursor')
 
   const refresh = useCallback(() => {
     void mcpStatus().then(
-      (s) => {
-        setStatus(s)
-        if (s) setPortText((cur) => (cur === '' ? String(s.port) : cur))
-      },
+      (s) => setStatus(s),
       () => setStatus(null),
     )
   }, [])
@@ -75,10 +64,9 @@ export function AiSettings({ onNotify }: { onNotify: (msg: string) => void }) {
 
   if (status === undefined) {
     return (
-      <section className="set-section">
-        <h3>{t('ai.set.title')}</h3>
-        <div className="set-desc">{t('ai.set.loading')}</div>
-      </section>
+      <Group>
+        <Row title={t('ai.set.loading')} />
+      </Group>
     )
   }
   if (status === null) return null
@@ -88,10 +76,7 @@ export function AiSettings({ onNotify }: { onNotify: (msg: string) => void }) {
     setFailure(null)
     try {
       const next = await job()
-      if (next) {
-        setStatus(next)
-        setPortText(String(next.port))
-      }
+      if (next) setStatus(next)
     } catch (cause) {
       setFailure(t('ai.set.failed', { detail: cause instanceof Error ? cause.message : String(cause) }))
     } finally {
@@ -100,105 +85,78 @@ export function AiSettings({ onNotify }: { onNotify: (msg: string) => void }) {
   }
   const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => onNotify(t('ai.set.copied')), () => undefined)
 
-  const port = Number(portText)
-  const portOk = portText.trim() !== '' && portIsValid(port)
-  const commitPort = () => {
-    if (!portOk) {
-      setPortText(String(status.port))
-      setFailure(t('ai.set.portInvalid'))
-      return
-    }
-    if (port !== status.port) void run(() => mcpSetPort(port))
-  }
   const statusText = busy && status.enabled !== status.running ? t('ai.set.starting') : status.running ? t('ai.set.running', { port: status.port }) : t('ai.set.off', { port: status.port })
   const problem = status.error ?? failure
+  const copyBtn = (text: string) => (
+    <Button icon={<Copy size={13} />} onClick={() => copy(text)}>
+      {t('ai.set.copy')}
+    </Button>
+  )
 
   return (
-    <section className="set-section">
-      <h3>{t('ai.set.title')}</h3>
-      <div className="set-row">
-        <div className="set-text">
-          <div className="set-title">{t('ai.set.toggle')}</div>
-          <div className={`set-desc ai-set-status${status.running ? ' on' : ''}`} role="status">
-            {statusText}
-          </div>
-        </div>
-        <div className="set-ctl">
-          <div className="seg" role="group" aria-label={t('ai.set.toggle')}>
-            <button type="button" className={status.enabled ? 'on' : ''} aria-pressed={status.enabled} disabled={busy} onClick={() => void run(() => mcpSetEnabled(true))}>
-              {t('common.on')}
-            </button>
-            <button type="button" className={!status.enabled ? 'on' : ''} aria-pressed={!status.enabled} disabled={busy} onClick={() => void run(() => mcpSetEnabled(false))}>
-              {t('common.off')}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="set-row">
-        <div className="set-text">
-          <div className="set-title">{t('ai.set.port')}</div>
-          <div className="set-desc">{t('ai.set.portDesc')}</div>
-        </div>
-        <div className="set-ctl">
-          <label className="set-num">
-            <input
-              value={portText}
-              aria-label={t('ai.set.portLabel')}
-              inputMode="numeric"
-              disabled={busy}
-              onChange={(e) => setPortText(e.target.value)}
-              onBlur={commitPort}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-              }}
-            />
-          </label>
-        </div>
-      </div>
-      {problem && (
-        <p className="ai-set-err" role="alert">
-          {problem}
-        </p>
-      )}
+    <>
+      <Group>
+        <Row title={t('ai.set.toggle')} desc={<span className={'ai-state' + (status.running ? ' on' : '')}>{statusText}</span>} status>
+          <Toggle on={status.enabled} label={t('ai.set.toggle')} disabled={busy} onChange={(on) => void run(() => mcpSetEnabled(on))} />
+        </Row>
+        <Row title={t('ai.set.port')} desc={t('ai.set.portDesc')}>
+          <NumberField
+            value={status.port}
+            min={1024}
+            max={65535}
+            parse={Math.round}
+            label={t('ai.set.portLabel')}
+            width={88}
+            onCommit={(p) => {
+              if (portIsValid(p) && p !== status.port) void run(() => mcpSetPort(p))
+            }}
+          />
+        </Row>
+        {problem && (
+          <Row title={<span className="st-err">{problem}</span>} />
+        )}
+      </Group>
 
-      <div className="ai-set-block">
-        <div className="set-title">{t('ai.set.claudeCode')}</div>
-        <CodeBlock label={t('ai.set.claudeCodeLabel')} text={claudeCodeCommand(status.port, status.token)} onCopy={() => copy(claudeCodeCommand(status.port, status.token))} />
-      </div>
-
-      <div className="ai-set-block">
-        <div className="ai-set-block-head">
-          <div className="set-text">
-            <div className="set-title">{t('ai.set.json')}</div>
-            <div className="set-desc">{t('ai.set.jsonDesc')}</div>
+      <Group title={t('st.ai.connect')}>
+        <Row title={t('ai.set.claudeCode')} stack={<CodeBlock label={t('ai.set.claudeCodeLabel')} text={claudeCodeCommand(status.port, status.token)} />}>
+          {copyBtn(claudeCodeCommand(status.port, status.token))}
+        </Row>
+        <Row
+          title={t('ai.set.json')}
+          desc={t('ai.set.jsonDesc')}
+          stack={<CodeBlock label={t('ai.set.jsonLabel')} text={clientJson(client, status.port, status.token)} />}
+        >
+          <div className="st-ctl-group">
+            <div className="seg" role="group" aria-label={t('ai.set.json')}>
+              <button type="button" className={client === 'cursor' ? 'on' : ''} aria-pressed={client === 'cursor'} onClick={() => setClient('cursor')}>
+                Cursor
+              </button>
+              <button type="button" className={client === 'desktop' ? 'on' : ''} aria-pressed={client === 'desktop'} onClick={() => setClient('desktop')}>
+                Claude Desktop
+              </button>
+            </div>
+            {copyBtn(clientJson(client, status.port, status.token))}
           </div>
-          <div className="seg" role="group" aria-label={t('ai.set.json')}>
-            <button type="button" className={client === 'cursor' ? 'on' : ''} aria-pressed={client === 'cursor'} onClick={() => setClient('cursor')}>
-              Cursor
-            </button>
-            <button type="button" className={client === 'desktop' ? 'on' : ''} aria-pressed={client === 'desktop'} onClick={() => setClient('desktop')}>
-              Claude Desktop
-            </button>
-          </div>
-        </div>
-        <CodeBlock label={t('ai.set.jsonLabel')} text={clientJson(client, status.port, status.token)} onCopy={() => copy(clientJson(client, status.port, status.token))} />
-      </div>
+        </Row>
+        <Row title={t('ai.set.stdio')} desc={t('ai.set.stdioDesc')} stack={<CodeBlock label={t('ai.set.stdioLabel')} text={stdioCommand(status.exe)} />}>
+          {copyBtn(stdioCommand(status.exe))}
+        </Row>
+      </Group>
 
-      <div className="ai-set-block">
-        <div className="set-title">{t('ai.set.stdio')}</div>
-        <div className="set-desc">{t('ai.set.stdioDesc')}</div>
-        <CodeBlock label={t('ai.set.stdioLabel')} text={stdioCommand(status.exe)} onCopy={() => copy(stdioCommand(status.exe))} />
-      </div>
-
-      <div className="ai-set-actions">
-        <button type="button" className="btn sm" title={t('ai.set.newTokenTip')} disabled={busy} onClick={() => void run(mcpRegenerateToken)}>
-          <ArrowClockwise size={13} /> {t('ai.set.newToken')}
-        </button>
-      </div>
-      <p className="ai-set-note">
-        <ShieldCheck size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
-        {t('ai.set.note')}
-      </p>
-    </section>
+      <Group title={t('st.ai.token')}>
+        <Row title={t('ai.set.newToken')} desc={t('ai.set.newTokenTip')}>
+          <Button icon={<ArrowClockwise size={13} />} disabled={busy} onClick={() => void run(mcpRegenerateToken)}>
+            {t('ai.set.newToken')}
+          </Button>
+        </Row>
+        <Row
+          title={
+            <span className="st-note">
+              <ShieldCheck size={14} aria-hidden="true" /> {t('ai.set.note')}
+            </span>
+          }
+        />
+      </Group>
+    </>
   )
 }

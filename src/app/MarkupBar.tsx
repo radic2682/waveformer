@@ -15,6 +15,7 @@ import { useT } from '../i18n/react'
 import type { MessageKey } from '../i18n/ko'
 import type { MarkupMode, MarkupTools } from './MarkupLayer'
 import { type Item, Bar } from './edit/FormatBar'
+import { getBinding as keysOf } from './shortcuts'
 
 const ico = (children: ReactNode) => (
   <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -363,7 +364,7 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
         node: (
           <>
             <Group label={tr('mk.menu.duplicate')} icons>
-              <button type="button" title={`${tr('mk.menu.duplicate')} (Ctrl+D)`} aria-label={tr('mk.menu.duplicate')} onClick={act.duplicate}>
+              <button type="button" title={`${tr('mk.menu.duplicate')} (${keysOf('edit.duplicate')})`} aria-label={tr('mk.menu.duplicate')} onClick={act.duplicate}>
                 <CopySimple size={16} />
               </button>
             </Group>

@@ -5,6 +5,7 @@ import { Floating } from '../Floating'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { useT } from '../../i18n/react'
 import { t } from '../../i18n'
+import { getBinding as keysOf } from '../shortcuts'
 
 export interface RowActions {
   onColor: (color: string | null) => void
@@ -151,7 +152,7 @@ export function rowMenuItems({
   return joinMenu(
     [
       onRename && { key: 'rename', icon: PencilSimple, label: t('cm.rename'), shortcut: 'F2', onSelect: onRename },
-      { key: 'duplicate', icon: Files, label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), shortcut: 'Ctrl+D', onSelect: actions.onDuplicate },
+      { key: 'duplicate', icon: Files, label: many ? t('rowMenu.duplicateN', { count }) : t('rowMenu.duplicate'), shortcut: keysOf('edit.duplicate'), onSelect: actions.onDuplicate },
       { key: 'color', icon: Palette, label: t('rowMenu.color'), onSelect: onColor },
     ],
     [
@@ -163,7 +164,7 @@ export function rowMenuItems({
     [
       { key: 'up', icon: ArrowUp, label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
       { key: 'down', icon: ArrowDown, label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
-      { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: onGroup },
+      { key: 'group', icon: Folders, label: t('edit.group'), shortcut: keysOf('edit.group'), onSelect: onGroup },
     ],
     actions.onDivider && [
       { key: 'divider-above', icon: Minus, label: t('rowMenu.dividerAbove'), onSelect: () => actions.onDivider?.('above') },

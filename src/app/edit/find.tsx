@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CaretDown, CaretUp, Funnel, X } from '@phosphor-icons/react'
 import type { WaveDoc } from '../../core/model'
 import { useT } from '../../i18n/react'
+import { matches as keyMatches } from '../shortcuts'
 
 /** 이름에 query 가 들어 있는(대소문자 무시) 신호 행 id, 문서 순서 */
 export function findRows(doc: WaveDoc, query: string): string[] {
@@ -52,7 +53,7 @@ export function useFind(doc: WaveDoc): FindState {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return
+      if (!keyMatches('edit.find', e)) return
       e.preventDefault()
       setOpen(true)
       setFocusToken((n) => n + 1)

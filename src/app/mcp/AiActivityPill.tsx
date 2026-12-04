@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowCounterClockwise, Robot, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, GearSix, Robot, X } from '@phosphor-icons/react'
 import { useT } from '../../i18n/react'
 import { aiUndo, hasRevertable, useAiActivity, useAiChanges, viewChanges } from './aiLog'
 import type { McpHost } from './types'
@@ -8,7 +8,7 @@ import type { McpHost } from './types'
  * Bottom-right pill that shows an outside AI is working ("AI가 읽는 중…" / "AI가 <문서>를 고치는 중 (n개 변경)").
  * It lingers 3 seconds after the last request. Clicking it opens the list of AI changes with "모두 되돌리기".
  */
-export function AiActivityPill({ host }: { host: McpHost }) {
+export function AiActivityPill({ host, onSettings }: { host: McpHost; onSettings?: () => void }) {
   const t = useT()
   const act = useAiActivity()
   useAiChanges()
@@ -53,6 +53,11 @@ export function AiActivityPill({ host }: { host: McpHost }) {
         <div className="ai-list" role="dialog" aria-label={t('ai.list.title')}>
           <div className="ai-list-head">
             <strong>{t('ai.list.title')}</strong>
+            {onSettings && (
+              <button type="button" className="icon-btn ai-list-gear" title={t('st.sec.ai')} aria-label={t('st.sec.ai')} onClick={onSettings}>
+                <GearSix size={13} />
+              </button>
+            )}
             <button type="button" className="icon-btn" title={t('common.close')} aria-label={t('common.close')} onClick={() => setOpen(false)}>
               <X size={13} />
             </button>

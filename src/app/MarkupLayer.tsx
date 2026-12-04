@@ -40,6 +40,7 @@ import {
 import { useT } from '../i18n/react'
 import { markupMenuItems } from './edit/markupMenu'
 import type { MenuEntry } from './menu/model'
+import { matches } from './shortcuts'
 
 export type MarkupMode = 'select' | 'eraser' | MarkupKind
 
@@ -507,13 +508,13 @@ export function MarkupLayer({ doc, layout, active, tools, apply, scrollRef, name
     const k = e.key.toLowerCase()
     if (e.ctrlKey || e.metaKey) {
       if (e.altKey) return
-      if (k === 'a') tools.setSelected(items.map((i) => i.id))
-      else if (k === 'd') doDuplicate()
-      else if (k === 'c' && selItems.length) doCopy()
-      else if (k === 'x' && selItems.length) {
+      if (matches('edit.selectAll', e)) tools.setSelected(items.map((i) => i.id))
+      else if (matches('edit.duplicate', e)) doDuplicate()
+      else if (matches('edit.copy', e) && selItems.length) doCopy()
+      else if (matches('edit.cut', e) && selItems.length) {
         doCopy()
         doDelete()
-      } else if (k === 'v') doPaste()
+      } else if (matches('edit.paste', e)) doPaste()
       else return
       e.preventDefault()
       return

@@ -42,10 +42,12 @@ import {
 import { interceptWindowClose, isDesktop, setWindowTitle, watchFileDrop } from '../bridge/window'
 import { resolveDiscard } from './tabs/closeFlow'
 import { Dialog, UnsavedDialog, UnsavedManyDialog, type UnsavedChoice } from './shell/Dialog'
-import { SettingsDialog } from './shell/SettingsDialog'
+import { SettingsModal, type SectionId } from './settings/SettingsModal'
+import { AboutDialog } from './shell/AboutDialog'
+import { matches, useShortcutVersion } from './shortcuts'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, resetStoredSettings, useCopyTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
 import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
@@ -103,10 +105,11 @@ function autoFitZoom(doc: WaveDoc): number {
   return Math.max(28, Math.min(160, Math.floor(z)))
 }
 
-type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'unsavedMany'; names: string[]; resolve: (c: UnsavedChoice) => void } | { k: 'settings' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
+type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'unsavedMany'; names: string[]; resolve: (c: UnsavedChoice) => void } | { k: 'settings'; section?: SectionId } | { k: 'about' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
 export function App() {
   const t = useT()
+  useShortcutVersion()
   // 임시 저장본이 있으면 그 상태로 시작한다(앱 재시작·화면 새로 고침 뒤에도 작업 유지)
   // 지난번에 열어 둔 탭을 되살린다(앱 재시작·화면 새로 고침 뒤에도 작업 유지). 저장 안 한 변경이 있던 탭은
   // "저장한 문서"를 다른 객체로 두어 ● 표시가 남게 한다.
@@ -1052,38 +1055,42 @@ export function App() {
       if (dlgRef.current) return
       const k = e.key.toLowerCase()
       const a = actionsRef.current
+      const is = (id: string) => matches(id, e)
       if (e.ctrlKey || e.metaKey) {
         if (k === 'h' && e.shiftKey) a.toggleViewMode()
-        else if (k === 'z' && !e.shiftKey) stepRef.current.undo()
-        else if (k === 'y' || (k === 'z' && e.shiftKey)) stepRef.current.redo()
-        else if (k === 's') void a.saveDoc(e.shiftKey)
-        else if (k === 'o') void a.openDoc()
-        else if (k === 'n' || k === 't') void a.newDoc()
-        else if (k === 'w') (e.shiftKey ? a.closeAll() : a.closeTab())
-        else if (k === 'tab') a.cycleTab(e.shiftKey ? -1 : 1)
-        else if (k === 'c' && e.shiftKey) void a.copyImage()
-        else if (k === 'e' && e.shiftKey) a.openExport()
-        else if (k === 'j' && e.shiftKey) viewModeRef.current || setSourceOpen((v) => !v)
-        else if (k === ',') setDlg({ k: 'settings' })
-        else if (k === 'm' && e.shiftKey) a.toggleOverview()
-        else if (e.code === 'Digit0' && e.shiftKey) a.zoomSelection()
-        else if (k === '=' || k === '+') a.zoomBy(1.2)
-        else if (k === '-') a.zoomBy(1 / 1.2)
-        else if (k === '0') a.fitZoom()
-        else if (k === '1') a.zoomActual()
+        else if (is('edit.undo')) stepRef.current.undo()
+        else if (is('edit.redo') || (k === 'z' && e.shiftKey)) stepRef.current.redo()
+        else if (is('file.saveAs')) void a.saveDoc(true)
+        else if (is('file.save')) void a.saveDoc(false)
+        else if (is('file.open')) void a.openDoc()
+        else if (is('file.new') || is('file.newTab')) void a.newDoc()
+        else if (is('file.closeAll')) a.closeAll()
+        else if (is('file.closeTab')) a.closeTab()
+        else if (is('file.nextTab')) a.cycleTab(1)
+        else if (is('file.prevTab')) a.cycleTab(-1)
+        else if (is('file.copyImage')) void a.copyImage()
+        else if (is('file.export')) a.openExport()
+        else if (is('edit.source')) viewModeRef.current || setSourceOpen((v) => !v)
+        else if (is('file.settings')) setDlg({ k: 'settings' })
+        else if (is('view.overview')) a.toggleOverview()
+        else if (is('view.zoomSelection')) a.zoomSelection()
+        else if (is('view.zoomIn')) a.zoomBy(1.2)
+        else if (is('view.zoomOut')) a.zoomBy(1 / 1.2)
+        else if (is('view.fit')) a.fitZoom()
+        else if (is('view.actual')) a.zoomActual()
         else return
         e.preventDefault()
         return
       }
       // 보기 모드에서는 선택 도구만 쓴다. VCD 탭에서는 도구 키가 아무 일도 하지 않는다.
       const locked = viewModeRef.current
-      if (k === 'v') setTool('select')
-      else if (k === 'b') locked || setTool('draw')
-      else if (k === 'l') locked || setTool('draw')
-      else if (k === 'p') locked || setTool('painter', { sticky: tool === 'painter' })
-      else if (k === 'm') setTool('markup')
-      else if (k === 'r') a.toggleZoomBox()
-      else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
+      const toolKey = is('tool.edit') || is('tool.painter')
+      if (is('tool.select')) setTool('select')
+      else if (is('tool.edit')) locked || setTool('draw')
+      else if (is('tool.painter')) locked || setTool('painter', { sticky: tool === 'painter' })
+      else if (is('tool.markup')) setTool('markup')
+      else if (is('tool.zoomBox')) a.toggleZoomBox()
+      else if (is('view.shortcuts') || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow && !locked) {
         const id = selectedArrow
         history.apply((d) => deleteArrow(d, id))
@@ -1094,7 +1101,7 @@ export function App() {
       }
       else return
       // 도구 키를 눌러도 보기 모드에서는 아무 일도 없으므로 키는 그대로 다른 곳으로 간다
-      if (locked && 'blp'.includes(k) && k.length === 1) return
+      if (locked && toolKey) return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -1118,6 +1125,15 @@ export function App() {
   const setTheme = (t: ThemePreference) => {
     setThemePref(t)
     saveThemePreference(t)
+  }
+  const resetAllSettings = () => {
+    resetStoredSettings()
+    setThemePref(loadThemePreference())
+    setEdgeStyleState(loadEdgeStyle())
+    setDefaultsState(loadDefaults())
+    setOvPref(loadOverviewPref())
+    setUpdatePrefs(loadUpdatePrefs())
+    flash(t('st.data.resetDone'))
   }
   const setDefaults = (d: DocDefaults) => {
     setDefaultsState(d)
@@ -1649,16 +1665,26 @@ export function App() {
           onClose={() => setDlg(null)}
         />
       )}
-      {dlg?.k === 'shortcuts' && <ShortcutSheet onClose={() => setDlg(null)} />}
+      {dlg?.k === 'shortcuts' && <ShortcutSheet onClose={() => setDlg(null)} onEdit={() => setDlg({ k: 'settings', section: 'shortcuts' })} />}
+      {dlg?.k === 'about' && <AboutDialog onNotify={flash} onClose={() => setDlg({ k: 'settings', section: 'updates' })} />}
       {dlg?.k === 'settings' && (
-        <SettingsDialog
+        <SettingsModal
+          initialSection={dlg.section}
           theme={themePref}
           onTheme={setTheme}
           edgeStyle={edgeStyle}
           onEdgeStyle={setEdgeStyle}
           defaults={defaults}
           onDefaults={setDefaults}
+          ovPref={ovPref}
+          onOvPref={(p) => {
+            setOvPref(p)
+            saveOverviewPref(p)
+          }}
           onNotify={flash}
+          recentCount={recent.length}
+          onClearRecent={() => setRecent(clearRecent())}
+          onResetAll={resetAllSettings}
           updates={
             isDesktop()
               ? {
@@ -1666,8 +1692,10 @@ export function App() {
                   onAuto: setAutoUpdate,
                   state: updateState,
                   version: update?.version ?? null,
+                  lastCheck: updatePrefs.lastCheck,
                   onCheck: () => void runUpdateCheck(true),
                   onInstall: () => setDlg({ k: 'update' }),
+                  onAbout: () => setDlg({ k: 'about' }),
                 }
               : undefined
           }
@@ -1679,7 +1707,7 @@ export function App() {
           <div className="drop-card">{t('app.drop')}</div>
         </div>
       )}
-      <AiActivityPill host={mcpHost} />
+      <AiActivityPill host={mcpHost} onSettings={() => setDlg({ k: 'settings', section: 'ai' })} />
       {toast && <div className="toast">{toast}</div>}
     </div>
   )

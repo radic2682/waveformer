@@ -63,6 +63,7 @@ import { t } from '../../i18n'
 import type { RegionColor, RowPreset } from '../../core/model'
 import { colorRow } from '../../vcd/menus'
 import { type MenuChoice, type MenuEntry, type MenuGroup, joinMenu, tidyMenu } from '../menu/model'
+import { getBinding as keysOf } from '../shortcuts'
 
 export { joinMenu, tidyMenu }
 export type { MenuEntry, MenuGroup }
@@ -104,13 +105,13 @@ export interface ZoomMenuCtx {
 
 export function zoomMenuItems(z: ZoomMenuCtx): MenuEntry[] {
   const items: MenuEntry[] = []
-  if (z.onFit) items.push({ key: 'fit', icon: ArrowsHorizontal, label: t('sc.fitWidth'), shortcut: 'Ctrl+0', onSelect: z.onFit })
-  if (z.onActual) items.push({ key: 'actual', icon: CornersOut, label: t('sc.actualSize'), shortcut: 'Ctrl+1', onSelect: z.onActual })
-  if (z.onIn) items.push({ key: 'zoom-in', icon: MagnifyingGlassPlus, label: t('sc.zoomIn'), shortcut: 'Ctrl+=', onSelect: z.onIn })
-  if (z.onOut) items.push({ key: 'zoom-out', icon: MagnifyingGlassMinus, label: t('sc.zoomOut'), shortcut: 'Ctrl+-', onSelect: z.onOut })
-  if (z.onSelection) items.push({ key: 'zoom-selection', icon: FrameCorners, label: t('sc.zoomSelection'), shortcut: 'Ctrl+Shift+0', onSelect: z.onSelection })
+  if (z.onFit) items.push({ key: 'fit', icon: ArrowsHorizontal, label: t('sc.fitWidth'), shortcut: keysOf('view.fit'), onSelect: z.onFit })
+  if (z.onActual) items.push({ key: 'actual', icon: CornersOut, label: t('sc.actualSize'), shortcut: keysOf('view.actual'), onSelect: z.onActual })
+  if (z.onIn) items.push({ key: 'zoom-in', icon: MagnifyingGlassPlus, label: t('sc.zoomIn'), shortcut: keysOf('view.zoomIn'), onSelect: z.onIn })
+  if (z.onOut) items.push({ key: 'zoom-out', icon: MagnifyingGlassMinus, label: t('sc.zoomOut'), shortcut: keysOf('view.zoomOut'), onSelect: z.onOut })
+  if (z.onSelection) items.push({ key: 'zoom-selection', icon: FrameCorners, label: t('sc.zoomSelection'), shortcut: keysOf('view.zoomSelection'), onSelect: z.onSelection })
   if (z.onOverview) {
-    items.push({ key: 'overview', icon: MapTrifold, label: z.overviewShown ? t('ctx.overviewHide') : t('ctx.overviewShow'), shortcut: 'Ctrl+Shift+M', onSelect: z.onOverview })
+    items.push({ key: 'overview', icon: MapTrifold, label: z.overviewShown ? t('ctx.overviewHide') : t('ctx.overviewShow'), shortcut: keysOf('view.overview'), onSelect: z.onOverview })
   }
   return items
 }
@@ -175,14 +176,14 @@ function fillRow(values: readonly Value[], pick: (v: Value) => void): MenuEntry 
 export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
   const a = c.act
   const sel = c.onSelection
-  const paste: MenuEntry = { key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: 'Ctrl+V', disabled: !c.canPaste, onSelect: a.paste }
+  const paste: MenuEntry = { key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: keysOf('edit.paste'), disabled: !c.canPaste, onSelect: a.paste }
   const selectRow: MenuEntry = { key: 'select-row', icon: Rows, label: t('cm.selectRow'), onSelect: a.selectRow }
   const all: Value[] = ['1', '0', 'x', 'z']
 
   const value: MenuGroup = sel
     ? [
         fillRow(all, a.fill),
-        { key: 'invert', icon: ArrowsLeftRight, label: t('edit.invert'), shortcut: 'I', onSelect: a.invert },
+        { key: 'invert', icon: ArrowsLeftRight, label: t('edit.invert'), shortcut: keysOf('edit.invert'), onSelect: a.invert },
         c.hasBus && { key: 'increment', icon: ListNumbers, label: t('edit.increment'), onSelect: a.increment },
         { key: 'pattern', icon: GridFour, label: t('edit.pattern'), onSelect: a.pattern },
       ]
@@ -205,14 +206,14 @@ export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
 
   const clip: MenuGroup = sel
     ? [
-        { key: 'copy', icon: Copy, label: t('edit.copy'), shortcut: 'Ctrl+C', onSelect: a.copy },
-        { key: 'cut', icon: Scissors, label: t('edit.cut'), shortcut: 'Ctrl+X', onSelect: a.cut },
+        { key: 'copy', icon: Copy, label: t('edit.copy'), shortcut: keysOf('edit.copy'), onSelect: a.copy },
+        { key: 'cut', icon: Scissors, label: t('edit.cut'), shortcut: keysOf('edit.cut'), onSelect: a.cut },
         paste,
         { key: 'clear', icon: Eraser, label: t('edit.clear'), shortcut: 'Del', onSelect: a.clear },
       ]
     : [paste, selectRow, { key: 'select-cycle', icon: Columns, label: t('cm.selectCycle'), onSelect: a.selectCycle }]
 
-  const pick: MenuGroup = sel ? [selectRow, { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: a.group }] : null
+  const pick: MenuGroup = sel ? [selectRow, { key: 'group', icon: Folders, label: t('edit.group'), shortcut: keysOf('edit.group'), onSelect: a.group }] : null
 
   const structure: MenuGroup = [
     ...(sel ? [] : [{ key: 'marker-add', icon: BookmarkSimple, label: t('marker.add'), disabled: !c.canAddMarker, onSelect: a.addMarker } as MenuEntry, cycleInsertItem(c.cycles)]),
@@ -411,7 +412,7 @@ export interface CanvasMenuCtx {
 
 export function canvasMenuItems(c: CanvasMenuCtx): MenuEntry[] {
   return joinMenu(
-    [{ key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: 'Ctrl+V', disabled: !c.canPaste, onSelect: c.act.paste }],
+    [{ key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: keysOf('edit.paste'), disabled: !c.canPaste, onSelect: c.act.paste }],
     [
       c.canAddRow && { key: 'add-signal', icon: WaveSquare, label: t('cm.addSignal'), onSelect: () => c.act.addRow('bit') },
       c.canAddRow && { key: 'add-bus', icon: Binary, label: t('cm.addBus'), onSelect: () => c.act.addRow('bus') },
@@ -436,10 +437,10 @@ export function tabMenuItems(c: {
 }): MenuEntry[] {
   return joinMenu(
     [
-      { key: 'close', icon: X, label: t('sc.closeTab'), shortcut: 'Ctrl+W', onSelect: c.act.close },
+      { key: 'close', icon: X, label: t('sc.closeTab'), shortcut: keysOf('file.closeTab'), onSelect: c.act.close },
       c.count > 1 && { key: 'close-others', icon: XCircle, label: t('cm.closeOthers'), onSelect: c.act.closeOthers },
       c.index < c.count - 1 && { key: 'close-right', icon: CaretLineRight, label: t('cm.closeRight'), onSelect: c.act.closeRight },
-      c.count > 1 && { key: 'close-all', icon: XSquare, label: t('cm.closeAll'), shortcut: 'Ctrl+Shift+W', onSelect: c.act.closeAll },
+      c.count > 1 && { key: 'close-all', icon: XSquare, label: t('cm.closeAll'), shortcut: keysOf('file.closeAll'), onSelect: c.act.closeAll },
     ],
     [c.openSource && { key: 'open-source', icon: Waveform, label: t('tab.openSourceVcd'), onSelect: c.openSource }, c.hasPath && { key: 'copy-path', icon: LinkSimple, label: t('cm.copyPath'), onSelect: c.act.copyPath }],
   )

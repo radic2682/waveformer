@@ -10,6 +10,7 @@ import { type MarkupItem, type MarkupDash, type MarkupFill, type WaveDoc, reorde
 import { MARKUP_COLORS, MARKUP_COLOR_NAMES, calloutDefaultTip } from '../../core/markup'
 import { screenRowColor } from '../../core/laneColor'
 import { type MenuEntry, type MenuGroup, joinMenu } from '../menu/model'
+import { getBinding as keysOf } from '../shortcuts'
 
 export interface MarkupMenuArgs {
   /** 가리킨 항목(여럿이면 선택한 것 모두). 비면 빈 곳 메뉴. */
@@ -39,8 +40,8 @@ export function markupMenuItems(a: MarkupMenuArgs): MenuEntry[] {
 
   if (items.length === 0) {
     const group: MenuGroup = [
-      a.canPaste && { key: 'mk-paste', icon: ClipboardText, label: t('mk.menu.paste'), shortcut: 'Ctrl+V', onSelect: act.paste },
-      a.total > 0 && { key: 'mk-select-all', icon: SelectionAll, label: t('mk.menu.selectAll'), shortcut: 'Ctrl+A', onSelect: act.selectAll },
+      a.canPaste && { key: 'mk-paste', icon: ClipboardText, label: t('mk.menu.paste'), shortcut: keysOf('edit.paste'), onSelect: act.paste },
+      a.total > 0 && { key: 'mk-select-all', icon: SelectionAll, label: t('mk.menu.selectAll'), shortcut: keysOf('edit.selectAll'), onSelect: act.selectAll },
     ]
     return joinMenu(group, a.total > 0 && [{ key: 'mk-clear-all', icon: Trash, label: t('mk.menu.clearAll'), danger: true, onSelect: act.clearAll }], [{ note: t('mk.menu.hint') }])
   }
@@ -54,7 +55,7 @@ export function markupMenuItems(a: MarkupMenuArgs): MenuEntry[] {
       label: one.points.length > 1 ? t('mk.menu.removePointer') : t('mk.menu.addPointer'),
       onSelect: () => patch((m) => ({ points: m.points.length > 1 ? [m.points[0]!] : [m.points[0]!, calloutDefaultTip(m)], head: m.points.length > 1 ? m.head : 'end' })),
     },
-    { key: 'mk-duplicate', icon: CopySimple, label: t('mk.menu.duplicate'), shortcut: 'Ctrl+D', onSelect: act.duplicate },
+    { key: 'mk-duplicate', icon: CopySimple, label: t('mk.menu.duplicate'), shortcut: keysOf('edit.duplicate'), onSelect: act.duplicate },
   ]
 
   const colorOf = items.every((i) => i.color === items[0]!.color) ? items[0]!.color : null
@@ -105,8 +106,8 @@ export function markupMenuItems(a: MarkupMenuArgs): MenuEntry[] {
     { key: 'mk-back', icon: ArrowLineDown, label: t('mk.menu.back'), onSelect: () => apply((d) => reorderMarkup(d, ids, 'back')) },
   ]
   const copy: MenuGroup = [
-    { key: 'mk-copy', icon: Copy, label: t('mk.menu.copy'), shortcut: 'Ctrl+C', onSelect: act.copy },
-    a.canPaste && { key: 'mk-paste', icon: ClipboardText, label: t('mk.menu.paste'), shortcut: 'Ctrl+V', onSelect: act.paste },
+    { key: 'mk-copy', icon: Copy, label: t('mk.menu.copy'), shortcut: keysOf('edit.copy'), onSelect: act.copy },
+    a.canPaste && { key: 'mk-paste', icon: ClipboardText, label: t('mk.menu.paste'), shortcut: keysOf('edit.paste'), onSelect: act.paste },
   ]
   const danger: MenuGroup = [{ key: 'mk-delete', icon: Trash, label: items.length > 1 ? t('mk.menu.deleteMany') : t('mk.menu.delete'), shortcut: 'Del', danger: true, onSelect: act.remove }]
   return joinMenu(editGroup, styleGroup, arrange, copy, danger)

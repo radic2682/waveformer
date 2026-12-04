@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_DEFAULT, type WaveDoc, clampNameWidth, createDoc, setCycles, setNameWidth, updateDomain } from '../../core/model'
 import { ROW_HEIGHTS, type RowDensity } from '../../core/geometry'
 import { type ExportStyleId, isStyleId } from '../export/styles'
+import { setLangSetting } from '../../i18n'
+import { reloadShortcuts } from '../shortcuts'
 
 export interface DocDefaults {
   cycles: number
@@ -165,4 +167,34 @@ function subscribeSaveFolder(fn: () => void): () => void {
 
 export function useSaveFolder(): string | null {
   return useSyncExternalStore(subscribeSaveFolder, loadSaveFolder, () => null)
+}
+
+/* ── 모든 설정 되돌리기 ── 문서, 임시 저장, 최근 파일은 건드리지 않는다. */
+const SETTING_KEYS = [
+  'waveformer.theme',
+  'waveformer.edgeStyle',
+  'waveformer.language',
+  KEY,
+  DENSITY_KEY,
+  ROW_PX_KEY,
+  COPY_THEME_KEY,
+  SAVE_FOLDER_KEY,
+  'waveformer.overview',
+  'waveformer.overviewH',
+  'waveformer.update',
+  'waveformer.shortcuts',
+  'waveformer.sourcePane',
+  'waveformer.export',
+]
+
+/** Removes every stored setting and tells the live hooks. The caller reloads the settings it keeps in React state. */
+export function resetStoredSettings(): void {
+  try {
+    for (const k of SETTING_KEYS) localStorage.removeItem(k)
+  } catch {}
+  densityListeners.forEach((fn) => fn())
+  copyThemeListeners.forEach((fn) => fn())
+  saveFolderListeners.forEach((fn) => fn())
+  setLangSetting('system')
+  reloadShortcuts()
 }

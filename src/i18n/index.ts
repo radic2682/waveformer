@@ -40,7 +40,25 @@ export function josa(word: string, pair: string): string {
   return b === 0 ? withoutB : (withB ?? '')
 }
 
-function format(msg: string, params?: Params): string {
+let shortcutLabel: (id: string) => string = () => ''
+/** The shortcut registry tells the catalog how to print the current keys of a shortcut id. */
+export function setShortcutLabelResolver(fn: (id: string) => string): void {
+  shortcutLabel = fn
+}
+
+/** `{sc:file.save}` becomes the current keys; inside " ({sc:id})" the whole parenthesis goes when the shortcut is unbound. */
+function withShortcuts(msg: string): string {
+  if (!msg.includes('{sc:')) return msg
+  return msg
+    .replace(/(\s?)\(\{sc:([\w.]+)\}\)/g, (_w, sp: string, id: string) => {
+      const keys = shortcutLabel(id)
+      return keys ? `${sp}(${keys})` : ''
+    })
+    .replace(/\{sc:([\w.]+)\}/g, (_w, id: string) => shortcutLabel(id))
+}
+
+function format(raw: string, params?: Params): string {
+  const msg = withShortcuts(raw)
   if (!params) return msg
   return msg.replace(/\{(\w+)(?:@([^}]+)|#([^}]+))?\}/g, (whole, name: string, pair?: string, plural?: string) => {
     const v = params[name]

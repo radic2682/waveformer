@@ -3,6 +3,7 @@ import { Eye, EyeSlash, WarningCircle, X } from '@phosphor-icons/react'
 import type { WaveDoc } from '../../core/model'
 import { mapCursor, parseSource, sourceText } from '../../core/source'
 import { useT } from '../../i18n/react'
+import { matches } from '../shortcuts'
 
 const KEY = 'waveformer.sourcePane'
 const MIN_W = 260
@@ -230,7 +231,7 @@ export function SourcePane({
           onBlur={closeBurst}
           onKeyDown={(e) => {
             e.stopPropagation()
-            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'j') {
+            if (matches('edit.source', e)) {
               e.preventDefault()
               onClose()
             }

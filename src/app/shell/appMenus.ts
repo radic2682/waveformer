@@ -5,23 +5,24 @@ import { FolderOpen, FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, 
 import { t } from '../../i18n'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
+import { getBinding as keysOf } from '../shortcuts'
 
 export function newMenuItems(c: { onNew: () => void; onStartScreen: () => void }): MenuEntry[] {
   return [
-    { key: 'new', icon: FilePlus, label: t('menu.newDiagram'), shortcut: 'Ctrl+N', onSelect: c.onNew },
+    { key: 'new', icon: FilePlus, label: t('menu.newDiagram'), shortcut: keysOf('file.new'), onSelect: c.onNew },
     { key: 'start', icon: House, label: t('menu.startScreen'), onSelect: c.onStartScreen },
   ]
 }
 
 export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; onSvg: () => void; onCopy: () => void; onCopyTheme: () => void }): MenuEntry[] {
   return joinMenu(
-    [{ key: 'options', icon: SlidersHorizontal, label: t('menu.exportOptions'), shortcut: 'Ctrl+Shift+E', onSelect: c.onOptions }],
+    [{ key: 'options', icon: SlidersHorizontal, label: t('menu.exportOptions'), shortcut: keysOf('file.export'), onSelect: c.onOptions }],
     [
       { key: 'png', icon: FileImage, label: t('ctx.savePng'), onSelect: c.onPng },
       { key: 'svg', icon: FileSvg, label: t('ctx.saveSvg'), onSelect: c.onSvg },
     ],
     [
-      { key: 'copy', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: 'Ctrl+Shift+C', onSelect: c.onCopy },
+      { key: 'copy', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: keysOf('file.copyImage'), onSelect: c.onCopy },
       { key: 'copy-theme', icon: Palette, label: t('menu.copyTheme'), onSelect: c.onCopyTheme },
     ],
   )
@@ -37,15 +38,15 @@ export function recentFilesMenuItems(c: { files: { key: string; name: string; fo
 
 export function saveMenuItems(c: { onSave: () => void; onSaveAs: () => void }): MenuEntry[] {
   return [
-    { key: 'save', icon: FloppyDisk, label: t('tb.save'), shortcut: 'Ctrl+S', onSelect: c.onSave },
-    { key: 'save-as', icon: FloppyDiskBack, label: t('tb.saveAs'), shortcut: 'Ctrl+Shift+S', onSelect: c.onSaveAs },
+    { key: 'save', icon: FloppyDisk, label: t('tb.save'), shortcut: keysOf('file.save'), onSelect: c.onSave },
+    { key: 'save-as', icon: FloppyDiskBack, label: t('tb.saveAs'), shortcut: keysOf('file.saveAs'), onSelect: c.onSaveAs },
   ]
 }
 
 /** VCD 탭의 파일 메뉴: 보기 상태(신호, 구간, 표지, 진법, 확대)를 파일로 남기고 불러온다 */
 export function vcdSaveMenuItems(c: { onSave: () => void; onLoad: () => void }): MenuEntry[] {
   return [
-    { key: 'save', icon: FloppyDisk, label: t('vcd.saveView'), shortcut: 'Ctrl+S', onSelect: c.onSave },
+    { key: 'save', icon: FloppyDisk, label: t('vcd.saveView'), shortcut: keysOf('file.save'), onSelect: c.onSave },
     { key: 'load', icon: FolderOpen, label: t('vcd.loadView'), onSelect: c.onLoad },
   ]
 }
@@ -68,6 +69,6 @@ export function moreMenuItems(c: {
     ],
     c.tiny && zoomMenuItems(c.zoom),
     c.tiny && [{ key: 'add-domain', icon: Plus, label: t('menu.addDomain'), onSelect: c.onAddDomain }],
-    c.compact && [{ key: 'copy-image', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: 'Ctrl+Shift+C', onSelect: c.onCopyImage }],
+    c.compact && [{ key: 'copy-image', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: keysOf('file.copyImage'), onSelect: c.onCopyImage }],
   )
 }

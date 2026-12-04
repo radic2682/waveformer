@@ -10,7 +10,7 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 - Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
 - Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Edit` with its `Copy format` mode, `Markup`), transition shape, zoom box, overview, view mode, `+ clock`, image export and copy.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
-- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: the cycle count (`-`, a number field, `+`), a row height slider (hover for the value in px; choosing Settings > row height resets it to a preset) and the zoom (`-`, a slider on a log scale, `+`, the percentage, which resets to 100%, and `Fit`). `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way. Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
+- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: the cycle count (`-`, a number field, `+`), a row height slider (hover for the value in px; choosing Settings > Editing > row height resets it to a preset) and the zoom (`-`, a slider on a log scale, `+`, the percentage, which resets to 100%, and `Fit`). `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way. Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
 - When the window is narrow (below about 1040 px), transition shape, zoom and `+ clock` move into a `...` menu.
 
 ## Files
@@ -176,16 +176,31 @@ For a long diagram the export starts with the cycles on screen (use `Visible par
 
 ## Settings
 
-Open them with the gear button in the top bar (Ctrl+,).
+Open them with the gear button in the top bar (Ctrl+,). Pick a section in the list on the left. Changes apply at once and there is no Save button. Esc or a click outside closes the window. In a narrow window the section list becomes one row on top.
 
-- Display: choose the language, `System`, `한국어` or `English`. System follows the computer's language (Korean if it starts with `ko`, English otherwise). The change applies at once and is remembered.
-- Display: choose the theme, `System`, `Dark` or `Light`. System follows Windows. The chosen theme applies on start without a flash.
-- New document: the cycle count and base clock period used by New, and the transition shape.
-- About: version, license, and the GitHub and blog addresses. In the desktop app clicking an address copies it, in the browser it opens a new tab.
+- Appearance: theme (`System`, `Dark`, `Light`), language (`System`, `한국어`, `English`) and a preview of the row colors. System theme follows Windows and system language follows the computer.
+- New documents: cycle count, clock period, transition shape and name column width used by New.
+- Editing: row height, overview (`Auto`, `Always show`, `Hide`) and the theme the Copy image button uses.
+- Shortcuts: see below.
+- External AI: switch the built-in MCP server on or off and manage the port, connect commands and token. Desktop app only.
+- Updates: current version, last check time, `Check for updates`, the auto-check switch and the release notes of each version. The notes are bundled with the app, so they work offline. `About` opens a small window with the version, license, and the GitHub and blog addresses. The Updates section is desktop only.
+- Data: how the draft is kept, the default save folder, clearing the recent files list and resetting all settings. Clearing and resetting ask once more. Documents and the draft are not touched.
+
+### Changing shortcuts
+
+`Settings > Shortcuts` rebinds the file, tool, edit and view shortcuts. The `Edit shortcuts` button of the shortcut sheet (? key) opens it too.
+
+- Click a key cell and press the new keys. Esc cancels and Backspace clears.
+- The tool keys (V, B, P, M, R, K) and I can be a single letter. All others must be a chord with Ctrl. Alt is used by drag actions and cannot be assigned.
+- A key that is already taken tells you who uses it and offers `Swap`.
+- Keys the editor itself needs cannot be assigned: arrows, Enter, Esc, Del, F2, Home, End, Space, 0, 1, X, Z, + and -.
+- Each row has `Reset`, the top has `Reset all`, and `Find shortcut` filters by name or keys.
+- Fixed shortcuts such as mouse actions and arrow keys are listed below as read-only rows.
+- Menus and tooltips show the keys you set.
 
 ## Shortcut sheet
 
-The `Shortcuts` button in the status bar, or the ? key (F1), opens the list of shortcuts. Esc closes it.
+The `Shortcuts` button in the status bar, or the ? key (F1), opens the list of shortcuts with the keys currently set. Its `Edit shortcuts` button opens the Shortcuts section of Settings. Esc closes it.
 
 ## Repeat syntax
 
