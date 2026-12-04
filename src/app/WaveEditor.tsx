@@ -113,7 +113,7 @@ import { DUMP_MENU_KEYS, hasPickable, viewOnlyEntries } from './edit/viewMode'
 import { isEditableTarget } from './contextBlock'
 import { type CycleMenuCtx, type ZoomMenuCtx, arrowMenuItems, canvasMenuItems, joinMenu, cellMenuItems, clockRowMenuItems, derivedClockMenuItems, cycleMenuItems, dimMenuItems, domainMenuItems, groupMenuItems, rulerMenuItems } from './edit/contextMenus'
 import { useRowHeight } from './shell/settings'
-import { type RowPick, canMoveRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
+import { type RowPick, canMoveRows, chipInsertSlot, slotAroundRows, deleteRows, duplicateRows, moveRowsBy, orderedRowIds, pickRow, pruneRowPick, setRowsColor, setRowsKind } from '../core/rowops'
 import { type PatternSpec, applyPattern } from '../core/patterns'
 import { FindBar, findRows, revealRow, useFind } from './edit/find'
 import { registerEditorControl } from './mcp/editorControl'
@@ -430,13 +430,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
 
   /** 이름 열의 "+ 신호/버스/텍스트/클럭" 칩: 고른 행 바로 아래에, 고른 행이 없으면 도메인 맨 끝에 넣는다. */
   function addRowAfterSelection(preset: RowPreset) {
-    const lastPick = rowPick.ids[rowPick.ids.length - 1]
-    const found = lastPick ? findRow(doc, lastPick) : null
-    if (found) return insertAt(found.domain.id, found.index + 1, preset)
-    const selDomain = sel ? doc.domains.find((d) => d.id === sel.domainId) : undefined
-    if (selDomain && sel) return insertAt(selDomain.id, Math.min(sel.r1 + 1, selDomain.rows.length), preset)
-    const last = doc.domains[doc.domains.length - 1]
-    if (last) insertAt(last.id, last.rows.length, preset)
+    const slot = chipInsertSlot(doc, rowPick.ids, sel)
+    if (slot) insertAt(slot.domainId, slot.index, preset)
   }
 
   const setClip = (c: Clip) => {
@@ -1855,12 +1850,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       onDelete: () => listApply((d) => deleteRows(d, ids)),
       onShift: (delta) => shiftRows(ids, delta),
       onDivider: (where) => {
-        const f = findRow(doc, ids[0]!)
-        const last = findRow(doc, ids[ids.length - 1]!)
-        if (!f || !last) return
-        const at = where === 'above' ? f.index : last.index + 1
+        const slot = slotAroundRows(doc, ids, where)
+        if (!slot) return
         const id = newId('r')
-        apply((d) => insertDivider(d, f.domain.id, at, 'solid', id, f.row.group ?? null).doc)
+        apply((d) => insertDivider(d, slot.domainId, slot.index, 'solid', id, slot.group).doc)
         setRowPick({ ids: [id], anchor: id })
       },
     }

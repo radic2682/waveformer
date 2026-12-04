@@ -175,3 +175,36 @@ export function pruneRowPick(doc: WaveDoc, cur: RowPick): RowPick {
   const anchor = cur.anchor && findRow(doc, cur.anchor) ? cur.anchor : null
   return keep.length === cur.ids.length && anchor === cur.anchor ? cur : { ids: keep, anchor }
 }
+
+/**
+ * 고른 행(고른 순서와 상관없이 문서 안의 맨 위·맨 아래 행)의 위나 아래에 새 행을 넣을 자리.
+ * 맨 아래 행의 아래는 그 도메인 끝이고, 그룹은 기준이 된 행의 그룹을 따른다.
+ */
+export function slotAroundRows(doc: WaveDoc, ids: readonly string[], where: 'above' | 'below'): { domainId: string; index: number; group: string | null } | null {
+  const found = orderedRowIds(doc, ids)
+    .map((id) => findRow(doc, id))
+    .filter((f): f is NonNullable<ReturnType<typeof findRow>> => !!f)
+  const first = found[0]
+  if (!first) return null
+  const same = found.filter((f) => f.domain.id === first.domain.id)
+  const edge = where === 'above' ? same[0]! : same[same.length - 1]!
+  return { domainId: edge.domain.id, index: where === 'above' ? edge.index : edge.index + 1, group: edge.row.group ?? null }
+}
+
+/**
+ * 이름 열 아래의 "+ 신호 / 버스 / 칸막이" 칩이 새 행을 넣을 자리: 고른 행이 있으면 그 맨 아래 행의 바로 아래,
+ * 범위를 골랐으면 그 범위의 맨 아래 행의 아래, 아무것도 없으면 마지막 도메인의 맨 끝.
+ */
+export function chipInsertSlot(
+  doc: WaveDoc,
+  pickedIds: readonly string[],
+  sel: { domainId: string; r0: number; r1: number } | null,
+): { domainId: string; index: number; group?: undefined } | null {
+  const last = doc.domains[doc.domains.length - 1]
+  if (!last) return null
+  const below = slotAroundRows(doc, pickedIds, 'below')
+  if (below) return { domainId: below.domainId, index: below.index }
+  const selDomain = sel ? doc.domains.find((d) => d.id === sel.domainId) : undefined
+  if (selDomain && sel) return { domainId: selDomain.id, index: Math.min(Math.max(sel.r0, sel.r1) + 1, selDomain.rows.length) }
+  return { domainId: last.id, index: last.rows.length }
+}
