@@ -1013,6 +1013,8 @@ export function App() {
     commitTabs({ type: 'update', id: tab.id, patch: { viewMode: next } })
     flash(next ? t('tb.viewModeOn') : t('tb.viewModeOff'))
   }, [commitTabs, flash])
+  // 도구를 바꾸면 확대 상자는 꺼진다
+  useEffect(() => setZoomBox(false), [tool])
   const toggleZoomBox = useCallback(() => {
     const next = !zoomBoxRef.current
     setZoomBox(next)

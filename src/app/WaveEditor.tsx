@@ -1771,6 +1771,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const at = slot
     apply((d) => splitSegment(d, id, at))
   }
+  // 다른 도구나 편집 방식으로 넘어가면 물결표 놓기와 서식 붓은 끝난다. 확대 상자를 켜도 물결표 놓기는 끝난다.
+  useEffect(() => {
+    if (tool !== 'draw' || markup || viewMode || zoomBox) {
+      setGapPlace(false)
+      setGapGhost(null)
+    }
+    if (tool !== 'painter') setPainterFmt(null)
+  }, [tool, markup, viewMode, zoomBox])
   if (commandsRef) {
     commandsRef.current = {
       splitSegment: splitAtCursor,
