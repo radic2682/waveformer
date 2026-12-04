@@ -313,7 +313,9 @@ img { -webkit-user-drag: none; }
 .nm-period input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); background: var(--paper); }
 .nm-head .nm-del { margin-left: auto; }
 
-.nm-clock { padding-left: 26px; gap: 7px; }
+.nm-row.nm-clock { padding-left: 26px; gap: 6px; }
+/* The clock label starts where the badge cells of the other rows start. */
+.nm-clock .clk-glyph { margin-right: -4px; }
 .clk-glyph { width: 16px; height: 10px; flex: 0 0 auto; fill: none; stroke: var(--clock); stroke-width: 1.6; stroke-linejoin: round; }
 .nm-clkfreq { color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .nm-clock .nm-del { margin-left: auto; }
@@ -347,13 +349,15 @@ img { -webkit-user-drag: none; }
   border-radius: 50%;
 }
 .nm-color:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent); }
-/* Names sit right-aligned against their chip, like the name column of an exported image. */
-.nm-name { flex: 1 1 0; min-width: 0; margin-right: 4px; text-align: right; }
-/* Chips sit against the right end of the name column; the fixed minimum width keeps every right edge on one line. */
+/* The name sits right-aligned against the wave area; a name that is too long loses its start (ellipsis on the left). */
+.nm-name { flex: 1 1 0; min-width: 0; margin-right: 0; text-align: right; }
+.nm-row:not(.nm-divider) .nm-name.inline-text { direction: rtl; }
+.nm-row:not(.nm-divider) .nm-name.inline-text bdi { direction: ltr; unicode-bidi: isolate; }
+/* Badge cells follow the colour dot in fixed-width columns, so every row lines up vertically. */
 .nm-kind {
   flex: 0 0 auto;
   min-width: 42px;
-  margin-left: auto;
+  margin-left: 0;
   height: 18px;
   padding: 0 5px;
   text-align: center;
@@ -379,11 +383,10 @@ img { -webkit-user-drag: none; }
 }
 .icon-btn:hover { background: var(--chrome-hover); color: var(--danger); }
 .nm-del { opacity: 0; }
-/* The delete button sits right after the color dot, in the empty space left of the right-aligned name,
-   so the width chips can end flush with the column edge. */
-.nm-row .nm-del { order: 1; }
+/* Order: handle, colour dot, badge cells, name. The delete button floats over the right end on hover. */
+.nm-row .nm-kind { order: 1; }
 .nm-row .nm-name { order: 2; }
-.nm-row .nm-kind { order: 3; }
+.nm-row:not(.nm-divider) .nm-del { order: 3; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); background: inherit; }
 .nm-row:hover .nm-del, .nm-head:hover .nm-del { opacity: 1; }
 
 .inline-text {
@@ -767,7 +770,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 이름 열 배지: 폭 칸과 종류 칸이 각각 고정 폭이라 모든 행의 칸이 세로로 줄을 맞춘다 */
 .nm-kind { display: inline-flex; align-items: stretch; height: 20px; padding: 0; border: 1px solid var(--divider); border-radius: var(--radius); overflow: hidden; min-width: 0; background: var(--paper); }
 .nm-kind button { height: 100%; margin: 0; padding: 0 5px; border: 0; background: none; color: var(--text-dim); font: var(--fs-sm)/18px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
-.nm-kind .nm-kw { width: var(--bw, 0px); min-width: var(--bw, 0px); text-align: right; border-right: 1px solid var(--divider); }
+.nm-kind .nm-kw { width: var(--bw, 0px); min-width: var(--bw, 0px); text-align: left; border-right: 1px solid var(--divider); }
 .nm-kind .nm-kt { width: var(--bt, 0px); min-width: var(--bt, 0px); }
 .nm-kind:hover { border-color: var(--accent); }
 .nm-kind button:hover { color: var(--accent); }

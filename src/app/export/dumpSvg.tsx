@@ -223,6 +223,8 @@ export function buildDumpSvg(doc0: WaveDoc, o: ExportOptions, ctx: DumpBuildCont
       )
     }
   }
+  let chipColW = 0
+  if (o.names) for (const it of layout.items) if (it.kind === 'row' && it.row.kind === 'bus') chipColW = Math.max(chipColW, measure(`[${it.row.width - 1}:0]`, fDim))
   for (const it of layout.items) {
     if (it.kind !== 'row') continue
     rows += 1
@@ -230,12 +232,12 @@ export function buildDumpSvg(doc0: WaveDoc, o: ExportOptions, ctx: DumpBuildCont
     const row: SignalRow = it.row
     const cy = oy + it.y + it.h / 2
     const rowColor = themedRowColor(row.color, style.lanes)
-    const chip = row.kind === 'bus' ? ` [${row.width - 1}:0]` : ''
-    const chipW = chip ? measure(chip, fDim) : 0
-    const label = ellipsize(row.name, nameW - 28 - chipW - (it.depth ?? 0) * 12, fName, measure)
+    const chip = row.kind === 'bus' ? `[${row.width - 1}:0]` : ''
+    const label = ellipsize(row.name, nameW - 28 - chipColW - (chipColW ? 8 : 0) - (it.depth ?? 0) * 12, fName, measure)
     names.push(
-      `<text x="${f(X0 - 14)}" y="${f(cy + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(label)}${chip ? `<tspan font-size="${FS.sm}" fill="${pal.inkDim}">${esc(chip)}</tspan>` : ''}</text>`,
+      `${chip ? `<text x="${f(ox + 10 + (it.depth ?? 0) * 12)}" y="${f(cy + 4)}" font-size="${FS.sm}" fill="${pal.inkDim}">${esc(chip)}</text>` : ''}<text x="${f(X0 - 14)}" y="${f(cy + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(label)}</text>`,
     )
+
   }
 
   // markup (shapes, text boxes, pen) in the picture's own coordinates

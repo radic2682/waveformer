@@ -187,6 +187,11 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   // 이름 열 폭
   const rowsOf = (d: (typeof doc.domains)[number]) => d.rows
   let nameW = 0
+  /** 배지 글자(버스 폭, 클럭 분주)는 이름 앞 왼쪽에 놓고, 모든 행이 같은 열을 쓴다 */
+  const chipOf = (r: (typeof doc.domains)[number]['rows'][number]) => (r.kind === 'bus' ? `[${r.width - 1}:0]` : r.kind === 'clock' ? clockChipText(r.clock) : '')
+  let chipColW = 0
+  if (o.names) for (const d of doc.domains) for (const r of rowsOf(d)) chipColW = Math.max(chipColW, chipOf(r) ? measure(chipOf(r), fDim) : 0)
+  const chipGap = chipColW ? 8 : 0
   if (o.names) {
     let longest = 0
     for (const d of doc.domains) {
@@ -197,8 +202,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         longest = Math.max(longest, measure(`${cl.name ? `${cl.name} ` : ''}${cl.freq}`, fName) + CLOCK_GLYPH_W)
       }
       for (const r of rowsOf(d)) {
-        const suffix = r.kind === 'bus' ? ` [${r.width - 1}:0]` : r.kind === 'clock' ? ` ${clockChipText(r.clock)}` : ''
-        longest = Math.max(longest, measure(r.name, fName) + (suffix ? measure(suffix, fDim) : 0))
+        longest = Math.max(longest, measure(r.name, fName) + (chipColW ? chipColW + chipGap : 0))
       }
     }
     nameW = onScreen ? nameWidthOf(doc0) : Math.ceil(longest) + 28
@@ -373,11 +377,10 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           continue
         }
         if (o.names) {
-          const chipText = row.kind === 'bus' ? ` [${row.width - 1}:0]` : row.kind === 'clock' ? ` ${clockChipText(row.clock)}` : ''
-          const suffixW = chipText ? measure(chipText, fDim) : 0
-          const suffix = chipText ? `<tspan font-size="${FS.sm}" fill="${pal.inkDim}">${esc(chipText)}</tspan>` : ''
+          const chipText = chipOf(row)
+          const chip = chipText ? `<text x="${f(ox + 10)}" y="${f(mid + 4)}" font-size="${FS.sm}" fill="${pal.inkDim}">${esc(chipText)}</text>` : ''
           texts.push(
-            `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
+            `${chip}<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, chipColW + chipGap))}</text>`,
           )
         }
         // 행 밀기: 앞뒤 끝을 늘인 행을 그리고 마지막에 문서 끝에서 자른다(아날로그 행은 늘이지 않고 옮기기만 한다)

@@ -2674,21 +2674,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     setPop({ kind: 'color', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
                 />}
-                <InlineText
-                  className="nm-name"
-                  startOn="dblclick"
-                  title={tr('ed.row.renameTip')}
-                  value={row.name}
-                  placeholder={row.kind === 'divider' ? tr('divider.labelPlaceholder') : tr('row.namePlaceholder')}
-                  editing={editName === row.id}
-                  onEditingChange={(v) => !v && setEditName(null)}
-                  onCommit={(v) => apply((d) => updateRow(d, row.id, { name: v }))}
-                  onEnter={() => {
-                    // 마지막 행에서 Enter 를 치면 같은 종류의 행을 이어서 추가한다
-                    if (it.index === it.domain.rows.length - 1) insertAt(it.domain.id, it.index + 1, row.kind, row.group ?? null)
-                  }}
-                />
-                {row.kind === 'divider' && <span className="nm-divline" aria-hidden />}
                 {row.kind !== 'divider' && (
                   <span className="nm-kind">
                     {/* 폭 칸과 종류 칸은 문서에서 가장 긴 글자에 맞춘 고정 폭이라 모든 행에서 세로로 줄이 맞는다 */}
@@ -2708,6 +2693,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     ))}
                   </span>
                 )}
+                <InlineText
+                  className="nm-name"
+                  startOn="dblclick"
+                  title={tr('ed.row.renameTip')}
+                  value={row.name}
+                  placeholder={row.kind === 'divider' ? tr('divider.labelPlaceholder') : tr('row.namePlaceholder')}
+                  editing={editName === row.id}
+                  onEditingChange={(v) => !v && setEditName(null)}
+                  onCommit={(v) => apply((d) => updateRow(d, row.id, { name: v }))}
+                  onEnter={() => {
+                    // 마지막 행에서 Enter 를 치면 같은 종류의 행을 이어서 추가한다
+                    if (it.index === it.domain.rows.length - 1) insertAt(it.domain.id, it.index + 1, row.kind, row.group ?? null)
+                  }}
+                />
+                {row.kind === 'divider' && <span className="nm-divline" aria-hidden />}
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>

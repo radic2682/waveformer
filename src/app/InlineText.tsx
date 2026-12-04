@@ -88,7 +88,7 @@ export function InlineText({
   }
   return (
     <span className={`inline-text ${className}${value ? '' : ' inline-empty'}`} title={title ?? (value.length > 14 ? value : t('inline.edit'))} onClick={startOn === 'click' ? start : undefined} onDoubleClick={startOn === 'dblclick' ? start : undefined}>
-      {value || placeholder}
+      {className.includes('nm-name') && value ? <bdi>{value}</bdi> : value || placeholder}
     </span>
   )
 }
