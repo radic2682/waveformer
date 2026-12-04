@@ -257,7 +257,9 @@ img { -webkit-user-drag: none; }
 
 .arrow-hit { cursor: pointer; pointer-events: stroke; }
 .anchor-dot { fill: var(--paper); stroke: var(--arrow); stroke-width: 1.4; pointer-events: none; }
-.anchor-hot { fill: var(--arrow); fill-opacity: .25; stroke: var(--arrow); stroke-width: 1.6; pointer-events: none; }
+.anchor-dot.anchor-faint { opacity: .4; }
+.anchor-halo { fill: var(--arrow); fill-opacity: .14; pointer-events: none; }
+.anchor-hot { fill: var(--arrow); fill-opacity: .4; stroke: var(--arrow); stroke-width: 2; pointer-events: none; }
 .connect-preview { pointer-events: none; }
 .connect-preview path { stroke: var(--arrow); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .connect-preview polygon, .connect-preview circle { fill: var(--arrow); }

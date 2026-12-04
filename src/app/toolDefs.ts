@@ -1,4 +1,4 @@
-import { Cursor, PaintBrush, HandPointing, PencilSimple, Shapes, WaveSine } from '@phosphor-icons/react'
+import { ArrowUpRight, Cursor, PaintBrush, HandPointing, PencilSimple, Shapes, WaveSine } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import type { MessageKey } from '../i18n'
 
@@ -18,5 +18,6 @@ export const TOOL_MARKUP: ToolDef = { label: 'tool.markup', icon: Shapes }
 
 /** Sub-modes of the edit tool (the strip on the second row) */
 export const MODE_VALUES: ToolDef = { label: 'tool.drawValues', icon: HandPointing }
+export const MODE_ARROW: ToolDef = { label: 'tool.arrow', icon: ArrowUpRight }
 export const MODE_COPY_FORMAT: ToolDef = { label: 'tool.copyFormat', icon: PaintBrush }
 export const MODE_GAP: ToolDef = { label: 'tool.gap', icon: WaveSine }

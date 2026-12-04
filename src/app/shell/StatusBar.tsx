@@ -1,6 +1,6 @@
 import { Eye, Keyboard } from '@phosphor-icons/react'
 import type { ToolDef } from '../toolDefs'
-import { MODE_COPY_FORMAT, TOOL_EDIT, TOOL_MARKUP, TOOL_SELECT } from '../toolDefs'
+import { MODE_ARROW, MODE_COPY_FORMAT, TOOL_EDIT, TOOL_MARKUP, TOOL_SELECT } from '../toolDefs'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
@@ -114,7 +114,7 @@ export function StatusBar({
   return (
     <footer className="statusbar">
       <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'select' ? t('status.toEditTip') : t('status.toSelectTip')} onClick={onToggleTool}>
-        <ToolChipBody def={tool === 'select' ? TOOL_SELECT : tool === 'painter' ? MODE_COPY_FORMAT : tool === 'markup' ? TOOL_MARKUP : TOOL_EDIT} />
+        <ToolChipBody def={tool === 'select' ? TOOL_SELECT : tool === 'painter' ? MODE_COPY_FORMAT : tool === 'link' ? MODE_ARROW : tool === 'markup' ? TOOL_MARKUP : TOOL_EDIT} />
       </button>
       <span className="status-hint" title={hint}>
         {hint}

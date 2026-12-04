@@ -1086,9 +1086,10 @@ export function App() {
       }
       // 보기 모드에서는 선택 도구만 쓴다. VCD 탭에서는 도구 키가 아무 일도 하지 않는다.
       const locked = viewModeRef.current
-      const toolKey = is('tool.edit') || is('tool.painter')
+      const toolKey = is('tool.edit') || is('tool.painter') || is('tool.arrow')
       if (is('tool.select')) setTool('select')
       else if (is('tool.edit')) locked || setTool('draw')
+      else if (is('tool.arrow')) locked || setTool('link')
       else if (is('tool.painter')) locked || setTool('painter', { sticky: tool === 'painter' })
       else if (is('tool.markup')) setTool('markup')
       else if (is('tool.zoomBox')) a.toggleZoomBox()
@@ -1239,7 +1240,8 @@ export function App() {
       return
     }
     commandsRef.current?.cancelGap?.()
-    if (m === 'painter') setTool('painter', sticky ? { sticky: true } : undefined)
+    if (m === 'arrow') setTool('link')
+    else if (m === 'painter') setTool('painter', sticky ? { sticky: true } : undefined)
     else setTool('draw')
   }
   const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
@@ -1335,7 +1337,7 @@ export function App() {
         <div className="tb-sep" />
         <div className={`seg tools${tiny ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
           <ToolButton def={TOOL_SELECT} on={shownTool === 'select'} tiny={tiny} title={t('tb.selectTip')} onClick={() => setTool('select')} />
-          <ToolButton def={TOOL_EDIT} on={editActive} tiny={tiny} title={t('tb.editTip')} disabled={!toolAllowed('draw', viewMode)} onClick={() => setTool(painterOn ? 'painter' : 'draw')} />
+          <ToolButton def={TOOL_EDIT} on={editActive} tiny={tiny} title={t('tb.editTip')} disabled={!toolAllowed('draw', viewMode)} onClick={() => setTool(painterOn ? 'painter' : tool === 'link' ? 'link' : 'draw')} />
           <ToolButton def={TOOL_MARKUP} on={shownTool === 'markup'} tiny={tiny} title={t('tb.markupTip')} onClick={() => setTool('markup')} />
         </div>
         {!narrow && (
@@ -1449,7 +1451,7 @@ export function App() {
       </div>
 
       {tool !== 'markup' ? (
-        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} editStrip={editActive && !viewMode && !isVcd ? { mode: gapPlaceOn ? 'gap' : painterOn ? 'painter' : 'values', onPick: pickEditMode } : undefined} dump={isVcd ? { onAddRegion: () => setSelRegion(dumpActions.addRegionAtView()), onTogglePane: () => setRegionPane((v) => !v), paneOpen: regionPane } : undefined} />
+        <FormatBar doc={doc} info={pinNone ? { kind: 'none', domainId: null } : selInfo} grain={grain} apply={editApply} commands={commandsRef.current} viewMode={viewMode} editStrip={editActive && !viewMode && !isVcd ? { mode: gapPlaceOn ? 'gap' : painterOn ? 'painter' : shownTool === 'link' ? 'arrow' : 'values', onPick: pickEditMode } : undefined} dump={isVcd ? { onAddRegion: () => setSelRegion(dumpActions.addRegionAtView()), onTogglePane: () => setRegionPane((v) => !v), paneOpen: regionPane } : undefined} />
       ) : (
         // 마크업 도구 줄이 WaveEditor 에서 이 자리로 들어온다(높이는 서식 줄과 같다)
         <div className="fmtbar-slot" ref={setMkHost} />

@@ -1,10 +1,11 @@
 import { useT } from '../../i18n/react'
-import { MODE_COPY_FORMAT, MODE_GAP, MODE_VALUES, type ToolDef } from '../toolDefs'
+import { MODE_ARROW, MODE_COPY_FORMAT, MODE_GAP, MODE_VALUES, type ToolDef } from '../toolDefs'
 
-export type EditMode = 'values' | 'painter' | 'gap'
+export type EditMode = 'values' | 'arrow' | 'painter' | 'gap'
 
-const MODES: { mode: EditMode; def: ToolDef; tip: 'tb.editValuesTip' | 'tb.painterTip' | 'tb.gapTip' }[] = [
+const MODES: { mode: EditMode; def: ToolDef; tip: 'tb.editValuesTip' | 'tb.arrowTip' | 'tb.painterTip' | 'tb.gapTip' }[] = [
   { mode: 'values', def: MODE_VALUES, tip: 'tb.editValuesTip' },
+  { mode: 'arrow', def: MODE_ARROW, tip: 'tb.arrowTip' },
   { mode: 'painter', def: MODE_COPY_FORMAT, tip: 'tb.painterTip' },
   { mode: 'gap', def: MODE_GAP, tip: 'tb.gapTip' },
 ]

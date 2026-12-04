@@ -2900,10 +2900,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={vApply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
 
           {tool === 'link' &&
-            anchors
-              .filter((a) => a.rowId === hoverRow || a.rowId === connect?.from.rowId)
-              .map((a) => <circle key={`${a.rowId}@${a.b}`} className="anchor-dot" cx={a.x} cy={a.y} r={3} />)}
-          {(tool === 'link' || tool === 'draw') && hoverAnchor && <circle className="anchor-hot" cx={hoverAnchor.x} cy={hoverAnchor.y} r={5.5} />}
+            anchors.length <= 2500 &&
+            anchors.map((a) => {
+              const near = a.rowId === hoverRow || a.rowId === connect?.from.rowId
+              return <circle key={`${a.rowId}@${a.b}`} className={near ? 'anchor-dot' : 'anchor-dot anchor-faint'} cx={a.x} cy={a.y} r={near ? 3.5 : 2.5} />
+            })}
+          {(tool === 'link' || tool === 'draw') && hoverAnchor && (
+            <g className="anchor-hover" pointerEvents="none">
+              <circle className="anchor-halo" cx={hoverAnchor.x} cy={hoverAnchor.y} r={10} />
+              <circle className="anchor-hot" cx={hoverAnchor.x} cy={hoverAnchor.y} r={6} />
+            </g>
+          )}
           {connect && (
             <ConnectPreview from={connect.from} to={hoverAnchor ?? { x: connect.x, y: connect.y }} dim={connect.dim} />
           )}

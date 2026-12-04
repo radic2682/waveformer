@@ -29,6 +29,7 @@ export const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [['V'], 'sc.select'],
       [['B'], 'sc.editTool'],
       [[{ key: 'sc.drag' }], 'sc.link'],
+      [['L'], 'sc.arrowTool'],
       [['P'], 'sc.painter'],
       [['M'], 'sc.markup'],
       [['R'], 'sc.zoomBox'],

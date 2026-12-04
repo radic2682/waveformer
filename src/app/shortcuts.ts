@@ -36,6 +36,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 
   { id: 'tool.select', keys: 'V', label: 'sc.select', scope: 'tools' },
   { id: 'tool.edit', keys: 'B', label: 'sc.editTool', scope: 'tools' },
+  { id: 'tool.arrow', keys: 'L', label: 'sc.arrowTool', scope: 'tools' },
   { id: 'tool.painter', keys: 'P', label: 'sc.painter', scope: 'tools' },
   { id: 'tool.markup', keys: 'M', label: 'sc.markup', scope: 'tools' },
   { id: 'tool.zoomBox', keys: 'R', label: 'sc.zoomBox', scope: 'tools' },
