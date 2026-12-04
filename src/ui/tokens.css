@@ -22,7 +22,8 @@
   --h-icon-btn: 28px;
   --h-row: 24px;
   --h-chip: 20px;
-  --h-status: 28px;
+  /* the format bar (second row) and the status bar share this height */
+  --h-bar2: 36px;
   --pane-gap: 6px;
   --topbar-h: var(--h-titlebar);
   --tabbar-h: var(--h-titlebar);
@@ -97,7 +98,6 @@
   --shadow-pane: 0 1px 3px rgb(18 24 33 / 6%);
   --shadow-page: var(--shadow-pane);
   --shadow-menu: 0 10px 28px rgb(0 0 0 / 12%);
-  --shadow-status: 0 6px 18px rgb(0 0 0 / 12%);
   --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 18%);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 28%);
   --scrim: rgb(20 22 26 / 28%);
@@ -194,7 +194,6 @@
   --shadow-floating: rgb(0 0 0 / 45%);
   --shadow-pane: 0 1px 3px rgb(0 0 0 / 30%);
   --shadow-menu: 0 10px 28px rgb(0 0 0 / 45%);
-  --shadow-status: 0 6px 18px rgb(0 0 0 / 45%);
   --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 40%);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 55%);
   --scrim: rgb(0 0 0 / 45%);
@@ -275,7 +274,6 @@
     --shadow-floating: rgb(0 0 0 / 45%);
     --shadow-pane: 0 1px 3px rgb(0 0 0 / 30%);
     --shadow-menu: 0 10px 28px rgb(0 0 0 / 45%);
-    --shadow-status: 0 6px 18px rgb(0 0 0 / 45%);
     --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 40%);
     --shadow-dialog: 0 24px 64px rgb(0 0 0 / 55%);
     --scrim: rgb(0 0 0 / 45%);

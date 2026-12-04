@@ -18,7 +18,7 @@
   align-items: center;
   gap: 12px;
   flex: 0 0 auto;
-  height: 36px;
+  height: var(--h-bar2);
   padding: 0 10px;
   overflow: hidden;
   background: var(--chrome);

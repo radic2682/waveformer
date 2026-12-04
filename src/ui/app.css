@@ -146,16 +146,9 @@ img { -webkit-user-drag: none; }
   background: var(--chrome);
   border-bottom: 1px solid var(--hairline);
 }
-/* Main card: toolbar, format bar and editor are one paper card (8px radius, hairline) on the workspace, 6px gap */
-.toolbar, .fmtbar, .editor, .start {
-  margin-left: var(--pane-gap);
-  margin-right: var(--pane-gap);
-  border-left: 1px solid var(--hairline);
-  border-right: 1px solid var(--hairline);
-}
-.toolbar { border-top: 1px solid var(--hairline); border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: var(--shadow-pane); }
-.topbar + .start { border-top: 1px solid var(--hairline); border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.editor, .start { margin-bottom: var(--pane-gap); border-bottom: 1px solid var(--hairline); border-radius: 0 0 var(--radius-md) var(--radius-md); overflow: clip; box-shadow: var(--shadow-pane); }
+/* Full-bleed bars: toolbar, format bar, editor and status bar run edge to edge, split by 1px hairlines */
+.toolbar { border-top: 1px solid var(--hairline); }
+.editor, .start { overflow: clip; }
 .tb-group { display: flex; align-items: center; gap: 2px; }
 .toolbar .seg { height: var(--h-frame); box-sizing: border-box; align-items: center; }
 .tb-sep { flex: 0 0 auto; width: 1px; height: 20px; background: var(--divider); margin: 0 3px; }
@@ -461,17 +454,15 @@ img { -webkit-user-drag: none; }
 /* 행 목록 맨 끝의 한 줄. 마지막 행 바로 밑에서 행처럼 왼쪽 정렬한다 */
 .add-domain {
   position: absolute;
-  left: 6px;
-  right: 8px;
-  margin-top: -11px;
+  left: 10px;
   display: flex;
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 8px;
-  border: 0;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--divider);
   border-radius: 6px;
-  background: none;
+  background: var(--paper);
   color: var(--text-muted);
   font-size: 12px;
   text-align: left;
@@ -543,15 +534,11 @@ img { -webkit-user-drag: none; }
   display: flex;
   align-items: center;
   gap: 2px;
-  height: var(--h-status);
+  height: var(--h-bar2);
   flex: 0 0 auto;
-  margin: 0 var(--pane-gap) var(--pane-gap);
-  padding: 0 6px;
-  border: 1px solid var(--float-border);
-  border-radius: var(--radius-md);
-  background: var(--float-bg);
-  backdrop-filter: blur(6px);
-  box-shadow: var(--shadow-status);
+  padding: 0 10px;
+  border-top: 1px solid var(--hairline);
+  background: var(--chrome);
   color: var(--text-muted);
   font-size: var(--fs-status);
   white-space: nowrap;
@@ -789,3 +776,19 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .status-tool + .status-hint { margin-left: 8px; }
 .status-hint { padding-right: 8px; }
+
+/* ── Domain blocks: each clock domain is its own paper block on the workspace ── */
+.editor { background: var(--workspace); }
+.name-col { background: transparent; border-right: 0; }
+.nm-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--paper);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  border-right: 1px solid var(--divider);
+  pointer-events: none;
+}
+.blk-bg rect { fill: var(--paper); }
+.blk-bg line { stroke: var(--divider); }

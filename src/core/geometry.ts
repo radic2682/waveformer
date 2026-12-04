@@ -86,6 +86,10 @@ export interface HiddenRow {
 
 export interface DomainBand {
   domain: Domain
+  /** Top of the domain's block (its header row) */
+  top: number
+  /** Bottom of the block: the rows' end, plus the tail under the last domain */
+  bottom: number
   /** 머리줄 아래(클럭 행 위)부터 */
   y0: number
   /** 첫 신호 행의 위 — async 면 y0 과 같다 */
@@ -110,15 +114,36 @@ export interface Layout {
   rowH: number
 }
 
+/** Space the screen leaves around domain blocks. Export keeps the default (none). */
+export interface BlockGaps {
+  /** above the first block */
+  top: number
+  /** between two blocks */
+  between: number
+  /** room inside the last block, under its rows (the add-row chips) */
+  tail: number
+}
+export const NO_GAPS: BlockGaps = { top: 0, between: 0, tail: 0 }
+/** The editor puts each clock domain in its own block with this much workspace between them. */
+export const BLOCK_GAP = 12
+/** Default room for the add-row chips under the last domain (the editor measures the real height). */
+export const CHIPS_TAIL = 52
+export const SCREEN_GAPS: BlockGaps = { top: BLOCK_GAP, between: BLOCK_GAP, tail: CHIPS_TAIL }
+/** Below the last block: the gap, the add-domain button and some air. */
+export const ADD_DOMAIN_H = 28
+export const END_PAD = BLOCK_GAP + ADD_DOMAIN_H + 16
+
 /** zoom = 기준 도메인 한 사이클의 px 폭 */
-export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'square', rowH: number = ROW_H): Layout {
+export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'square', rowH: number = ROW_H, gaps: BlockGaps = NO_GAPS): Layout {
   const pxPerNs = zoom / baseDomain(doc).period
   const items: LayoutItem[] = []
   const bands: DomainBand[] = []
   const groups: GroupItem[] = []
   const hidden: Record<string, HiddenRow> = {}
-  let y = 0
-  for (const domain of doc.domains) {
+  let y = gaps.top
+  for (const [di, domain] of doc.domains.entries()) {
+    if (di > 0) y += gaps.between
+    const top = y
     items.push({ kind: 'header', id: `hdr:${domain.id}`, domain, y, h: HEADER_H })
     y += HEADER_H
     const y0 = y
@@ -148,7 +173,10 @@ export function layoutDoc(doc: WaveDoc, zoom: number, edgeStyle: EdgeStyle = 'sq
       items.push({ kind: 'row', id: e.row.id, domain, row: e.row, index: e.index, y, h: rh, depth: e.depth })
       y += rh
     })
-    bands.push({ domain, y0, rowsY, y1: y, slots: slotCount(doc, domain), slotW: (domain.period / 2) * pxPerNs })
+    const last = di === doc.domains.length - 1
+    const bottom = last ? y + gaps.tail : y
+    bands.push({ domain, top, bottom, y0, rowsY, y1: y, slots: slotCount(doc, domain), slotW: (domain.period / 2) * pxPerNs })
+    if (last) y = bottom
   }
   // 주기가 기준과 나누어떨어지지 않는 도메인은 마지막 칸이 문서 끝을 조금 넘는다. 그림 폭은 그 끝까지 잡는다.
   const width = Math.ceil(Math.max(duration(doc) * pxPerNs, ...bands.map((b) => b.slots * b.slotW)) - 1e-6)

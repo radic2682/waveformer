@@ -86,7 +86,7 @@ import { ExportDialog } from './export/ExportDialog'
 import type { DumpExportEnv } from './export/dumpEnv'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
 import { loadExportOptions } from './export/options'
-import { type EdgeStyle, ROW_HEIGHTS, fitZoomFor, layoutDoc } from '../core/geometry'
+import { type EdgeStyle, END_PAD, ROW_HEIGHTS, SCREEN_GAPS, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
 import { routeSave } from '../core/saveTarget'
@@ -236,7 +236,7 @@ export function App() {
   })
 
   // 창 높이를 내용물에 맞춘다 — 행·도메인 수가 바뀔 때만 다시 잰다
-  const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH).height, [doc, zoom, rowH])
+  const contentHeight = useMemo(() => layoutDoc(doc, zoom, 'square', rowH, SCREEN_GAPS).height + END_PAD, [doc, zoom, rowH])
   useWindowFit(contentHeight, null, true)
 
   /* ── 테마: 시스템이면 data-theme 을 비워 tokens.css 의 prefers-color-scheme 을 따른다 ── */

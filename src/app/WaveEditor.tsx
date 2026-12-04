@@ -62,6 +62,9 @@ import {
   itemAtY,
   itemById,
   layoutDoc,
+  SCREEN_GAPS,
+  END_PAD,
+  BLOCK_GAP,
   nearestAnchor,
   rowIndexAtY,
   rowSpanY,
@@ -320,7 +323,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     prevCycles.current = doc.cycles
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDump, doc.cycles])
-  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
+  const chipsRef = useRef<HTMLDivElement>(null)
+  const [chipsH, setChipsH] = useState(SCREEN_GAPS.tail)
+  const gaps = useMemo(() => ({ ...SCREEN_GAPS, tail: chipsH }), [chipsH])
+  const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH, gaps), [doc, zoom, edgeStyle, rowH, gaps])
   const win = nav.getWindow(layout.height)
   const anchors = useMemo(() => (tool === 'link' || tool === 'draw' ? allAnchors(layout, win) : []), [layout, tool, win])
 
@@ -355,7 +361,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [pattern, setPattern] = useState<{ sel: Selection; x: number; y: number } | null>(null)
   const [previewDoc, setPreviewDoc] = useState<WaveDoc | null>(null)
   // 패턴 미리보기 동안은 미리 본 문서로 그린다(행 수와 길이는 같다)
-  const shownLayout = useMemo(() => (previewDoc ? layoutDoc(previewDoc, zoom, edgeStyle, rowH) : layout), [previewDoc, layout, zoom, edgeStyle, rowH])
+  const shownLayout = useMemo(() => (previewDoc ? layoutDoc(previewDoc, zoom, edgeStyle, rowH, gaps) : layout), [previewDoc, layout, zoom, edgeStyle, rowH, gaps])
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   /** Alt pressed on the waves: a click draws Z as before, a drag draws a zoom box. */
   const altDown = useRef<{ snap: DownSnap; x: number; y: number; banding: boolean; zoom?: boolean } | null>(null)
@@ -407,10 +413,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [pasteFlash, setPasteFlash] = useState<{ key: number; domainId: string; r0: number; r1: number; s0: number; s1: number } | null>(null)
 
   const svgW = layout.width + RIGHT_PAD
+  const lastBand = layout.bands[layout.bands.length - 1]
+  const chipsTop = (lastBand?.y1 ?? layout.height) + 8
+  useLayoutEffect(() => {
+    const el = chipsRef.current
+    if (!el) return
+    const h = Math.ceil(el.offsetHeight) + 16
+    if (h !== chipsH) setChipsH(h)
+  })
   /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
   const bulkPad = rowPick.ids.length > 1 ? 56 : 0
   /** 마지막 행 아래: 행 추가 칩과 도메인 추가 단추 자리. 이름 열이 좁으면 칩이 두 줄이 된다. */
-  const endPad = CONTENT_PAD + 26
+  const endPad = END_PAD
 
 
   /** 이름 열의 "+ 신호/버스/텍스트/클럭" 칩: 고른 행 바로 아래에, 고른 행이 없으면 도메인 맨 끝에 넣는다. */
@@ -2557,6 +2571,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           style={{ height: layout.height + endPad + bulkPad, width: NAME_W, flexBasis: NAME_W, '--bw': `${badgeCols.w}px`, '--bt': `${badgeCols.t}px` } as React.CSSProperties}
           onPointerDown={(e) => e.button === 0 && e.target === e.currentTarget && tool !== 'painter' && !zoomBox && clearAllSelection()}
         >
+          {layout.bands.map((b) => (
+            <div key={`blk:${b.domain.id}`} className="nm-block" style={{ top: b.top, height: b.bottom - b.top }} />
+          ))}
           {layout.items.map((it) => {
             if (it.kind === 'header') {
               return (
@@ -2782,7 +2799,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {drag && <div className="ins-line-name" style={{ top: drag.y - 1 }} />}
 
           {isDump ? (
-            <div className="add-chips" role="group" style={{ top: layout.height + 8 }}>
+            <div className="add-chips" role="group" ref={chipsRef} style={{ top: chipsTop }}>
               <button
                 type="button"
                 className="add-chip"
@@ -2797,7 +2814,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               </button>
             </div>
           ) : (
-          <div className="add-chips" role="group" style={{ top: layout.height + 8 }}>
+          <div className="add-chips" role="group" ref={chipsRef} style={{ top: chipsTop }}>
             {(
               [
                 ['bit', 'domain.addSignalTip', 'bulk.signal'],
@@ -2813,7 +2830,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             ))}
           </div>
           )}
-          {!isDump && <button type="button" className="add-domain" style={{ top: layout.height + endPad - 27 }} onClick={() => apply(addDomain)}>
+          {!isDump && <button type="button" className="add-domain" style={{ top: layout.height + BLOCK_GAP }} onClick={() => apply(addDomain)}>
             <Plus size={12} weight="bold" /> {tr('domain.add')}
           </button>}
           <NameSplitter
@@ -2842,6 +2859,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           onDoubleClick={onDoubleClick}
         >
           <WaveDefs pal={SCREEN_PAL} prefix="wf" />
+          {layout.bands.map((b) => (
+            <g key={`blk:${b.domain.id}`} className="blk-bg" pointerEvents="none">
+              <rect x={0} y={b.top} width={nav.viewW} height={b.bottom - b.top} />
+              <line x1={0} x2={nav.viewW} y1={b.top + 0.5} y2={b.top + 0.5} />
+              <line x1={0} x2={nav.viewW} y1={b.bottom - 0.5} y2={b.bottom - 0.5} />
+            </g>
+          ))}
           <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="body" />
           <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} />
