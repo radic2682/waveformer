@@ -443,7 +443,6 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
   const text = opts.text === true
   const hex = st.shape === 'hex'
   const mid = (top + bottom) / 2
-  const s = hex ? busSlopeOf(slotW, style) : 0
   const gap = hex ? 0 : st.shape === 'round' ? 1.5 : 1
   const off = dataOffset(slotW, 'bus', style)
   const n = values.length
@@ -451,7 +450,14 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
   const isEmpty = (v: Value) => text && v === ''
   // 이웃이 상자를 가졌는가. 육각형은 Z 도 이웃으로 친다(가운데 선이 뾰족한 끝에 닿는다). 상자 모양은 상자끼리만 틈을 둔다.
   const boxed = (v: Value | undefined) => v !== undefined && !isEmpty(v) && (hex || text || v !== 'z')
+  // 뾰족한 끝의 폭은 칸이 아니라 값 구간이 화면에서 실제로 차지하는 폭으로 정한다.
+  // 경계 하나에 두 구간이 같은 값을 써야 X 가 닫힌다(좁은 쪽 폭의 1/4, 최대 4px).
+  const xs = segs.map((seg) => [edgeX(seg.start, n, slotW, off), edgeX(seg.end, n, slotW, off)] as const)
+  const bound = (i: number) => (hex ? Math.max(0, Math.min(4, Math.min(xs[i]![1] - xs[i]![0], xs[i + 1]![1] - xs[i + 1]![0]) / 4)) : 0)
   return segs.map((seg, i) => {
+    const sL = i > 0 ? bound(i - 1) : 0
+    const sR = i < segs.length - 1 ? bound(i) : 0
+    const s = Math.max(sL, sR)
     const hasPrev = i > 0 && boxed(segs[i - 1]!.value)
     const hasNext = i < segs.length - 1 && boxed(segs[i + 1]!.value)
     const x0 = edgeX(seg.start, n, slotW, off)
@@ -459,8 +465,8 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
     // 육각형은 그림 양 끝이 아니면 늘 뾰족하다(빈 칸 옆에 혼자 있는 상자도 <값> 모양)
     const ptL = hex && i > 0
     const ptR = hex && i < segs.length - 1
-    const L = hex ? (ptL ? x0 + s : x0) : x0 + (hasPrev ? gap : 0)
-    const R = hex ? (ptR ? x1 - s : x1) : x1 - (hasNext ? gap : 0)
+    const L = hex ? (ptL ? x0 + sL : x0) : x0 + (hasPrev ? gap : 0)
+    const R = hex ? (ptR ? x1 - sR : x1) : x1 - (hasNext ? gap : 0)
     const cx = (x0 + x1) / 2
     if (!text && seg.value === 'z') {
       return { kind: 'z', d: `M${f(x0)} ${f(mid)}H${f(x1)}`, pts: [[x0, mid], [x1, mid]], text: '', cx, tx: cx, anchor: 'middle', room: 0, x0, x1, L, R, s }
@@ -483,11 +489,11 @@ export function busShape(values: readonly Value[], slotW: number, top: number, b
       d = st.shape === 'round' ? roundedBox(L, R, top, bottom, st.radius) : `M${f(L)} ${f(top)}H${f(R)}V${f(bottom)}H${f(L)}Z`
     }
     const isX = !text && seg.value === 'x'
-    const pad = hex ? s + 5 : 5 + (st.shape === 'round' ? Math.min(st.radius, 8) * 0.4 : 0)
+    const pad = hex ? sL + 5 : 5 + (st.shape === 'round' ? Math.min(st.radius, 8) * 0.4 : 0)
     const left = st.align === 'left'
     const tx = left ? L + pad : (L + R) / 2
     // 가운데 맞춤의 육각형은 예전 값을 그대로 쓴다(글자 폭이 달라지지 않게)
-    const room = left ? R - tx - (hex ? s + 2 : 4) : hex ? x1 - x0 - 2 * s - 6 : R - L - 2 * pad
+    const room = left ? R - tx - (hex ? sR + 2 : 4) : hex ? x1 - x0 - sL - sR - 6 : R - L - 2 * pad
     return { kind: isX ? 'x' : 'data', d, pts, text: isX ? '' : seg.value, cx, tx, anchor: left ? 'start' : 'middle', room, x0, x1, L, R, s }
   })
 }

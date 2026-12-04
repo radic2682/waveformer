@@ -106,6 +106,24 @@ describe('bus hexagons', () => {
   })
 })
 
+describe('bus tips follow the segment width', () => {
+  it('stays pointed in a fast domain when the segments are wide on screen', () => {
+    const vals = [...Array(80).fill('A'), ...Array(80).fill('B')]
+    const segs = busShape(vals, 0.5, 10, 30)
+    expect(segs[0]!.x1 - segs[0]!.x0).toBeCloseTo(40, 6)
+    expect(segs[0]!.pts).toContainEqual([segs[0]!.x1 - 4, 10])
+    expect(segs[1]!.pts).toContainEqual([segs[1]!.x0 + 4, 10])
+  })
+
+  it('uses the narrower neighbour on both sides of a boundary', () => {
+    const vals = [...Array(80).fill('A'), 'B', 'B', ...Array(80).fill('C')]
+    const segs = busShape(vals, 0.5, 10, 30)
+    // B is 1px wide, so both boundaries shrink to 0.25
+    expect(segs[0]!.x1 - segs[0]!.pts[1]![0]).toBeCloseTo(0.25, 6)
+    expect(segs[1]!.pts[1]![0] - segs[1]!.x0).toBeCloseTo(0.25, 6)
+  })
+})
+
 describe('arrowheads', () => {
   const cases: [string, P, P, boolean][] = [
     ['straight', { x: 10, y: 20 }, { x: 120, y: 20 }, false],
