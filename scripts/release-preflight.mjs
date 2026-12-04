@@ -31,7 +31,7 @@ export function validateReleaseConfiguration({ env, config, updaterConfig = null
 export function collectVersions(root) {
   const read = (rel) => readFileSync(repoPath(root, rel), 'utf8')
   const cargo = /^version\s*=\s*"([^"]+)"/mu.exec(read('src-tauri/Cargo.toml'))
-  const setupCargo = /^versions*=s*"([^"]+)"/mu.exec(read('setup/src-tauri/Cargo.toml'))
+  const setupCargo = /^version\s*=\s*"([^"]+)"/mu.exec(read('setup/src-tauri/Cargo.toml'))
   return {
     'package.json': JSON.parse(read('package.json')).version,
     'src-tauri/tauri.conf.json': JSON.parse(read('src-tauri/tauri.conf.json')).version,
