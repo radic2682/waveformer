@@ -771,6 +771,8 @@ export const en: Messages = {
   'row.namePlaceholder': 'Name',
   'row.kindTip': 'Change the row type',
   'row.oneBit': '1bit',
+  'row.bitChip': 'bit',
+  'row.busChip': 'bus',
   'row.textChip': 'text',
   'row.deleteTip': 'Delete row',
   'group.dragTip': 'Drag to reorder group',

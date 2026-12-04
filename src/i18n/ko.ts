@@ -769,6 +769,8 @@ export const ko = {
   'row.namePlaceholder': '이름',
   'row.kindTip': '행 종류를 바꿉니다.',
   'row.oneBit': '1bit',
+  'row.bitChip': 'bit',
+  'row.busChip': 'bus',
   'row.textChip': 'text',
   'row.deleteTip': '행을 삭제합니다.',
   'group.dragTip': '끌어서 그룹 순서를 바꿉니다.',

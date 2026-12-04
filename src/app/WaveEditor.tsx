@@ -2459,6 +2459,28 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     : null
   const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref && !markupOn ? cellRect(hoverCell) : null
   /** 고른 칸 범위의 상자. 행마다 밀기가 다르면 행마다 제 칸 자리에 따로 그린다. */
+  /** 이름 열 배지: 폭 칸("1", "[7:0]")과 종류 칸("bit", "hex", "text", "÷2") */
+  function badgeCells(row: SignalRow): { w: string; t: string } {
+    if (row.kind === 'bit') return { w: '1', t: tr('row.bitChip') }
+    if (row.kind === 'bus') return { w: `[${row.width - 1}:0]`, t: row.radix ?? tr('row.busChip') }
+    if (row.kind === 'text') return { w: '', t: tr('row.textChip') }
+    return { w: '', t: row.kind === 'clock' ? clockChipText(row.clock) : '' }
+  }
+  const badgeCols = useMemo(() => {
+    let w = 0
+    let t = 0
+    for (const d of doc.domains) {
+      for (const r of d.rows) {
+        if (r.kind === 'divider') continue
+        const c = badgeCells(r)
+        w = Math.max(w, c.w.length)
+        t = Math.max(t, c.t.length)
+      }
+    }
+    // 숫자 한 글자 약 7px, 한글은 두 칸. 안쪽 여백 12px.
+    return { w: w ? Math.ceil(w * 7 + 12) : 0, t: t ? Math.ceil(t * 7.6 + 12) : 0 }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc])
   const selRects = (() => {
     if (!sel) return []
     const band = bandOf(layout, sel.domainId)
@@ -2526,7 +2548,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         <div
           className={`name-col${find.open && find.filter ? ' find-filter' : ''}`}
           ref={nameColRef}
-          style={{ height: layout.height + endPad + bulkPad, width: NAME_W, flexBasis: NAME_W }}
+          style={{ height: layout.height + endPad + bulkPad, width: NAME_W, flexBasis: NAME_W, '--bw': `${badgeCols.w}px`, '--bt': `${badgeCols.t}px` } as React.CSSProperties}
           onPointerDown={(e) => e.button === 0 && e.target === e.currentTarget && tool !== 'painter' && !zoomBox && clearAllSelection()}
         >
           {layout.items.map((it) => {
@@ -2655,17 +2677,25 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   }}
                 />
                 {row.kind === 'divider' && <span className="nm-divline" aria-hidden />}
-                {row.kind !== 'divider' && <button
-                  type="button"
-                  className="nm-kind"
-                  title={tr('row.kindTip')}
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect()
-                    setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
-                  }}
-                >
-                  {row.kind === 'bit' ? tr('row.oneBit') : row.kind === 'text' ? tr('row.textChip') : row.kind === 'clock' ? clockChipText(row.clock) : `[${row.width - 1}:0]${row.radix ? ` ${row.radix}` : ''}`}
-                </button>}
+                {row.kind !== 'divider' && (
+                  <span className="nm-kind">
+                    {/* 폭 칸과 종류 칸은 문서에서 가장 긴 글자에 맞춘 고정 폭이라 모든 행에서 세로로 줄이 맞는다 */}
+                    {[badgeCells(row).w, badgeCells(row).t].map((text, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className={i === 0 ? 'nm-kw' : 'nm-kt'}
+                        title={tr('row.kindTip')}
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect()
+                          setPop({ kind: 'type', rowId: row.id, x: r.left, y: r.bottom + 4 })
+                        }}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </span>
+                )}
                 <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
                 </button>
