@@ -32,7 +32,7 @@ export function AboutDialog({ onNotify, onClose }: { onNotify: (msg: string) => 
   return (
     <Dialog title={t('set.about')} width={380} onClose={onClose}>
       <div className="about-head">
-        <img src="/logo.svg" alt="" width={56} height={56} className="about-icon" />
+        <img src="/logo-large.png" alt="" width={56} height={56} className="about-icon" />
         <div>
           <div className="about-name">Waveformer</div>
           <div className="about-tag">{t('st.about.tagline')}</div>
