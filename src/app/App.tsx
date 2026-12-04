@@ -68,6 +68,7 @@ import { VIEW_MODE_SHORTCUT, canStepInViewMode, effectiveTool, guardValueEdit, t
 import '../ui/vcd.css'
 import { RIGHT_PAD, WaveEditor, ZOOM_MAX, ZOOM_MIN } from './WaveEditor'
 import { getViewControl } from './viewControl'
+import { formatTime } from '../core/timefmt'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
 import { ContextMenu } from './menu/ContextMenu'
@@ -1189,7 +1190,9 @@ export function App() {
       ? { id: t.id, name: file.name, path: file.path, dirty, kind: t.kind ?? 'diagram' }
       : { id: t.id, name: t.file.name, path: t.file.path, dirty: isDirty(t), kind: t.kind ?? 'diagram' },
   )
-  const zoomPct = isVcd ? zoomPercent(zoom, getViewControl()?.store.get().bounds.min ?? DEFAULT_ZOOM) : zoomPercent(zoom, DEFAULT_ZOOM)
+  // A dump zooms over many decades, so a percentage means little there: show the time span on screen instead.
+  const vcdSnap = isVcd ? getViewControl()?.store.get() : undefined
+  const zoomPct = vcdSnap?.time && vcdSnap.viewW > 0 && zoom > 0 ? formatTime(vcdSnap.viewW / zoom, vcdSnap.time.tick, undefined, 1) : zoomPercent(zoom, DEFAULT_ZOOM)
   const ovShown = overviewShown(ovPref, doc.cycles)
   // 보기 모드에서는 쓰기 입구(apply, begin, end)가 아무 일도 하지 않는다. 도구도 선택 하나뿐이다.
   // 보기 모드에서는 값을 고치는 일만 막는다. 보기 동작(이름 열 너비, 행 순서, 색, 진법, 표지, 마크업 …)은 그대로 된다.
