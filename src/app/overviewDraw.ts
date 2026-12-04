@@ -10,7 +10,7 @@ import type { AggBins, RowBins } from '../core/overviewBins'
 export const LANE_MIN = 3
 const LANE_MAX = 18
 /** Gap between two lanes. */
-const LANE_GAP = 1
+
 /** A divider row takes this share of a normal lane's height. */
 export const DIVIDER_WEIGHT = 0.4
 const PAD = 3
@@ -137,7 +137,9 @@ export function drawOverview(ctx: CanvasRenderingContext2D, s: OvScene): OvLayou
         drawDivider(ctx, W, y, full, m.style, colors.divider)
         return
       }
-      const h = Math.max(1, full - (full > LANE_MIN ? LANE_GAP : 0))
+      // roomy lanes get a 3 px gap, tight ones less, with a faint hairline in it
+      const gap = full >= 12 ? 3 : full >= 8 ? 2 : full >= 5 ? 1 : 0
+      const h = Math.max(1, full - gap)
       if (!row) {
         ctx.fillStyle = m.color
         ctx.globalAlpha = 0.4
@@ -145,9 +147,16 @@ export function drawOverview(ctx: CanvasRenderingContext2D, s: OvScene): OvLayou
         ctx.globalAlpha = 1
         return
       }
-      if (m.kind === 'bus' || m.kind === 'text') drawBusLane(ctx, row, m, y, h, sx, W)
+      if (m.kind === 'bus' || m.kind === 'text') drawBusLane(ctx, row, m, y, h, sx)
+      else if (m.kind === 'clock') drawClockLane(ctx, row, m, y, h, sx)
       else drawBitLane(ctx, row, m, y, h, sx, W)
-      drawXz(ctx, row, y, h, sx, W, colors)
+      if (m.kind !== 'clock') drawXz(ctx, row, y, h, sx, W, colors)
+      if (gap >= 2 && i < s.rows.length - 1) {
+        ctx.fillStyle = colors.divider
+        ctx.globalAlpha = 0.35
+        ctx.fillRect(0, y + full - 1, W, 1)
+        ctx.globalAlpha = 1
+      }
     })
   } else {
     const heatH = lay.heatBottom - lay.heatTop
@@ -231,106 +240,190 @@ function drawDivider(ctx: CanvasRenderingContext2D, W: number, y: number, h: num
   ctx.globalAlpha = 1
 }
 
+/** Light diagonal hatch inside a rectangle (X). */
+function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, y, w, h)
+  ctx.clip()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (let k = -h; k < w; k += 4) {
+    ctx.moveTo(x + k, y + h)
+    ctx.lineTo(x + k + h, y)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** Runs of bins that satisfy `at`, as [from, to) pairs. */
+function runs(bins: number, at: (i: number) => boolean): [number, number][] {
+  const out: [number, number][] = []
+  for (let i = 0; i < bins; i += 1) {
+    if (!at(i)) continue
+    let e = i + 1
+    while (e < bins && at(e)) e += 1
+    out.push([i, e])
+    i = e
+  }
+  return out
+}
+
 /**
- * 1-bit and clock lanes. High is a filled block, low a thin baseline. A part with a pulse is drawn as high at least
- * EVENT_MIN_W wide. Busy parts (and clock rows) are one flat band instead of every edge.
+ * 1-bit lane, a miniature of the main view: a step line in the row colour with the area under a high filled
+ * lightly and the vertical edges kept. A pulse is at least EVENT_MIN_W wide. A stretch with more changes than
+ * pixels is one solid band.
  */
 function drawBitLane(ctx: CanvasRenderingContext2D, row: RowBins, m: OvRowMeta, y: number, h: number, sx: number, W: number): void {
   const bins = row.bins
-  const bt = h >= 8 ? 2 : 1
-  const blockH = Math.max(1, h - bt)
+  const top = y + 1
+  const bot = y + h - 1.5
   ctx.fillStyle = m.color
-  // the baseline
-  ctx.globalAlpha = 0.55
-  ctx.fillRect(0, y + h - bt, W, bt)
-  if (m.kind === 'clock' || row.dense) {
-    // a flat band over the stretches where it toggles
-    const bandH = Math.max(2, Math.round(blockH * (m.kind === 'clock' ? 0.45 : 0.8)))
-    const by = y + Math.round((blockH - bandH) / 2)
-    ctx.globalAlpha = m.kind === 'clock' ? 0.6 : 0.7
-    for (let i = 0; i < bins; i += 1) {
-      if (row.counts[i]! === 0) continue
-      let e = i + 1
-      while (e < bins && row.counts[e]! > 0) e += 1
-      ctx.fillRect(i * sx, by, (e - i) * sx, bandH)
-      i = e
-    }
-    ctx.globalAlpha = 1
-    return
-  }
-  // busy parts of a row that is otherwise calm: a solid band
+  ctx.strokeStyle = m.color
+  ctx.lineWidth = 1.5
+  ctx.lineJoin = 'miter'
+  // dense stretches first: solid band, top to bottom
   ctx.globalAlpha = 0.6
-  for (let i = 0; i < bins; i += 1) {
-    if (row.level[i]! < 2) continue
-    let e = i + 1
-    while (e < bins && row.level[e]! === 2) e += 1
-    ctx.fillRect(i * sx, y, (e - i) * sx, blockH)
-    i = e
-  }
-  // high, and parts with both levels (a pulse)
-  ctx.globalAlpha = 0.95
-  for (let i = 0; i < bins; i += 1) {
-    if (row.hi[i]! === 0 || row.level[i]! === 2) continue
-    let e = i + 1
-    while (e < bins && row.hi[e]! > 0 && row.level[e]! < 2) e += 1
-    markRect(ctx, i, e, sx, W, y, blockH)
-    i = e
-  }
-  ctx.globalAlpha = 1
-}
-
-/** Bus and text lanes: a tick at every value change, the segments between them filled in two alternating strengths. */
-function drawBusLane(ctx: CanvasRenderingContext2D, row: RowBins, m: OvRowMeta, y: number, h: number, sx: number, W: number): void {
-  const bins = row.bins
-  const text = m.kind === 'text'
-  const alphas = text ? [0.2, 0.38] : [0.32, 0.6]
-  const fillY = h >= 6 ? y + 1 : y
-  const fillH = h >= 6 ? h - 2 : h
-  ctx.fillStyle = m.color
-  const fill = (a: number, b: number, k: number) => {
-    if (b <= a) return
-    ctx.globalAlpha = alphas[k % 2]!
-    ctx.fillRect(a * sx, fillY, (b - a) * sx, fillH)
-  }
-  let segStart = 0
-  let k = 0
-  for (let i = 0; i < bins; i += 1) {
-    if (row.counts[i]! === 0) continue
-    if (row.level[i]! === 2) {
-      // many changes in a part: one solid band, no ticks
-      let e = i + 1
-      while (e < bins && row.level[e]! === 2) e += 1
-      fill(segStart, i, k)
-      ctx.globalAlpha = 0.85
-      ctx.fillRect(i * sx, fillY, (e - i) * sx, fillH)
-      segStart = e
-      k += 1
-      i = e - 1
+  const dense = runs(bins, (i) => row.level[i]! === 2)
+  for (const [a, b] of dense) ctx.fillRect(a * sx, y, (b - a) * sx, h)
+  // pieces of the step line: each piece is [x0, x1, level] with level 0 low, 1 high
+  const isDense = (i: number) => row.level[i]! === 2
+  type Piece = { x0: number; x1: number; hi: boolean }
+  const pieces: Piece[] = []
+  let i = 0
+  while (i < bins) {
+    if (isDense(i)) {
+      i += 1
       continue
     }
-    fill(segStart, i, k)
-    ctx.globalAlpha = 1
-    ctx.fillRect(Math.min(W - 1.5, i * sx), y, 1.5, h)
-    segStart = i
-    k += 1
+    const c = row.hi[i]!
+    let e = i + 1
+    if (c === 1) {
+      // both levels inside this part: a pulse (or a notch when it sits in a high stretch), widened
+      while (e < bins && row.hi[e] === 1 && !isDense(e)) e += 1
+      const w = Math.max(EVENT_MIN_W, (e - i) * sx)
+      const x0 = Math.max(0, Math.min(W - w, ((i + e) / 2) * sx - w / 2))
+      const inHigh = i > 0 && row.hi[i - 1] === 2 && e < bins && row.hi[e] === 2
+      pieces.push({ x0, x1: x0 + w, hi: !inHigh })
+    } else {
+      while (e < bins && row.hi[e] === c && !isDense(e)) e += 1
+      pieces.push({ x0: i * sx, x1: e * sx, hi: c === 2 })
+    }
+    i = e
   }
-  fill(segStart, bins, k)
+  // fill under the highs, then the line
+  ctx.globalAlpha = 0.35
+  for (const p of pieces) if (p.hi) ctx.fillRect(p.x0, top, Math.max(1, p.x1 - p.x0), bot - top)
+  ctx.globalAlpha = 1
+  ctx.beginPath()
+  let px = -1
+  let py = 0
+  for (const p of pieces) {
+    const yy = p.hi ? top : bot
+    if (px < 0) ctx.moveTo(Math.max(0, p.x0), yy)
+    else if (p.x0 > px + 0.5) {
+      // a gap (dense band between): lift the pen
+      ctx.moveTo(p.x0, yy)
+    } else {
+      ctx.lineTo(p.x0, py)
+      ctx.lineTo(p.x0, yy)
+    }
+    ctx.lineTo(p.x1, yy)
+    px = p.x1
+    py = yy
+  }
+  ctx.stroke()
+}
+
+/** Clock lane: a thin flat band in the clock colour, no edges. */
+function drawClockLane(ctx: CanvasRenderingContext2D, row: RowBins, m: OvRowMeta, y: number, h: number, sx: number): void {
+  const bandH = Math.max(3, Math.round(h * 0.4))
+  ctx.fillStyle = m.color
+  ctx.globalAlpha = 0.3
+  const by = y + Math.round((h - bandH) / 2)
+  for (const [a, b] of runs(row.bins, (i) => row.counts[i]! > 0)) ctx.fillRect(a * sx, by, (b - a) * sx, bandH)
   ctx.globalAlpha = 1
 }
 
-/** X in red and Z in orange, drawn over the lane and widened to at least EVENT_MIN_W. */
+/**
+ * Bus and text lane: one outline per segment (hexagon for a bus, box for text) with a light fill, so the changes
+ * read as crossings. Segments narrower than BUS_MIN_W merge into a solid band.
+ */
+const BUS_MIN_W = 4
+function drawBusLane(ctx: CanvasRenderingContext2D, row: RowBins, m: OvRowMeta, y: number, h: number, sx: number): void {
+  const bins = row.bins
+  const text = m.kind === 'text'
+  const top = y + 1
+  const bot = y + h - 1
+  const mid = (top + bot) / 2
+  // segment starts: a part with a change starts a new one
+  const starts: number[] = [0]
+  for (let i = 1; i < bins; i += 1) if (row.counts[i]! > 0) starts.push(i)
+  const bounds = starts.map((s, k) => [s, k + 1 < starts.length ? starts[k + 1]! : bins] as const)
+  ctx.fillStyle = m.color
+  ctx.strokeStyle = m.color
+  ctx.lineWidth = 1.25
+  ctx.lineJoin = 'round'
+  let k = 0
+  while (k < bounds.length) {
+    const [a, b] = bounds[k]!
+    const w = (b - a) * sx
+    if (w < BUS_MIN_W || row.level[a]! === 2) {
+      // a run of narrow or busy segments: one solid band
+      let e = k + 1
+      while (e < bounds.length && ((bounds[e]![1] - bounds[e]![0]) * sx < BUS_MIN_W || row.level[bounds[e]![0]]! === 2)) e += 1
+      ctx.globalAlpha = 0.6
+      ctx.fillRect(a * sx, top, (bounds[e - 1]![1] - a) * sx, bot - top)
+      ctx.globalAlpha = 1
+      k = e
+      continue
+    }
+    const x0 = a * sx + 0.5
+    const x1 = b * sx - 0.5
+    const s = text ? 0 : Math.min(3, (x1 - x0) / 3)
+    ctx.beginPath()
+    ctx.moveTo(x0, mid)
+    ctx.lineTo(x0 + s, top)
+    ctx.lineTo(x1 - s, top)
+    ctx.lineTo(x1, mid)
+    ctx.lineTo(x1 - s, bot)
+    ctx.lineTo(x0 + s, bot)
+    ctx.closePath()
+    if (text) {
+      ctx.beginPath()
+      ctx.rect(x0, top, x1 - x0, bot - top)
+    }
+    ctx.globalAlpha = 0.16
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.stroke()
+    k += 1
+  }
+}
+
+/** X in red (hatched fill) and Z as an orange mid-line, over the lane and widened to at least EVENT_MIN_W. */
 function drawXz(ctx: CanvasRenderingContext2D, row: RowBins, y: number, h: number, sx: number, W: number, colors: OvColors): void {
   const bins = row.bins
-  for (const [bit, color] of [[1, colors.x], [2, colors.z]] as const) {
-    ctx.fillStyle = color
+  for (const [a, b] of runs(bins, (i) => (row.xz[i]! & 1) !== 0)) {
+    const w = Math.max(EVENT_MIN_W, (b - a) * sx)
+    const x = Math.max(0, Math.min(W - w, ((a + b) / 2) * sx - w / 2))
+    ctx.fillStyle = colors.x
+    ctx.globalAlpha = 0.5
+    ctx.fillRect(x, y, w, h)
     ctx.globalAlpha = 1
-    for (let k = 0; k < bins; k += 1) {
-      if (!(row.xz[k]! & bit)) continue
-      let e = k + 1
-      while (e < bins && row.xz[e]! & bit) e += 1
-      markRect(ctx, k, e, sx, W, y, h)
-      k = e
-    }
+    hatch(ctx, x, y, w, h, colors.x)
+    ctx.strokeStyle = colors.x
+    ctx.lineWidth = 1.25
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+  }
+  for (const [a, b] of runs(bins, (i) => (row.xz[i]! & 2) !== 0)) {
+    const w = Math.max(EVENT_MIN_W, (b - a) * sx)
+    const x = Math.max(0, Math.min(W - w, ((a + b) / 2) * sx - w / 2))
+    ctx.fillStyle = colors.z
+    ctx.fillRect(x, Math.round(y + h / 2 - 1), w, 2.5)
+    ctx.fillRect(x, y + 1, 1.5, h - 2)
+    ctx.fillRect(x + w - 1.5, y + 1, 1.5, h - 2)
   }
   ctx.globalAlpha = 1
 }

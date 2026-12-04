@@ -1,6 +1,6 @@
 /* 개요 띠, 보이는 구간 표시, 이동과 확대 상자 */
 
-:root { --ov-h: 96px; }
+:root { --ov-h: 128px; }
 
 /* 개요 띠가 있을 때 파형 영역은 그만큼 짧아진다 */
 .editor.has-overview > .wave-scroll { bottom: var(--ov-h); }

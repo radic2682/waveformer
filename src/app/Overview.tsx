@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { type SignalRow, type WaveDoc, baseDomain, clockOf, clockValues, slotCount } from '../core/model'
 import type { RowFeeds } from '../core/feeds'
 import { formatTime } from '../core/timefmt'
+import { screenRowColor } from '../core/laneColor'
 import { shiftedValuesRounded } from '../core/rowshift'
 import { type AggBins, type RowBins, aggregateBins, rowBinsFor } from '../core/overviewBins'
 import { type OvRowMeta, drawOverview } from './overviewDraw'
@@ -23,8 +24,6 @@ import type { ViewControl } from './viewControl'
 import { useT } from '../i18n/react'
 
 const EDGE = 5
-const LANE_VARS = ['--lane-blue', '--lane-orange', '--lane-green', '--lane-violet', '--lane-pink', '--lane-teal', '--lane-olive']
-const LANE_FALLBACK = ['#2f7be6', '#e07a24', '#1e9e69', '#7a5cd6', '#d6487f', '#1293a8', '#5f9a1e']
 
 /** Text for the visible stretch: "Cycles 120–168, 480 ns". Uses the view store, so it follows scrolling. */
 export function RangeText({ api, className }: { api: ViewControl; className?: string }) {
@@ -61,6 +60,14 @@ export function RangeChip({ api }: { api: ViewControl }) {
       <RangeText api={api} />
     </div>
   )
+}
+
+/** The colour the main view paints this row with: its stored colour (a lane colour follows the theme), else the wave colour. */
+function rowColor(host: Element, color: string | null): string {
+  const c = screenRowColor(color)
+  if (!c) return cssColor(host, '--wave', '#1f1f1f')
+  const v = /^var\((--[\w-]+)\)$/.exec(c)
+  return v ? cssColor(host, v[1]!, '#888') : c
 }
 
 function cssColor(el: Element, name: string, fallback: string): string {
@@ -148,8 +155,6 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     const bins = trackW
     const rows: (RowBins | null)[] = []
     const meta: OvRowMeta[] = []
-    const palette = LANE_VARS.map((v, k) => cssColor(host, v, LANE_FALLBACK[k]!))
-    let lane = 0
     const rowIndex = new Map<string, number>()
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
@@ -161,12 +166,11 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
           meta.push({ kind: 'divider', color: r.color && !r.color.startsWith('var(') ? r.color : cssColor(host, '--divider-strong', '#999'), style: r.divider?.style })
           continue
         }
-        // 행 색이 없으면 줄마다 다른 색을 돌려 쓴다
         meta.push({
           kind: r.kind,
-          color: r.kind === 'clock' ? cssColor(host, '--clock', '#1e9e69') : (r.color && !r.color.startsWith('var(') ? r.color : palette[lane % palette.length]!),
+          // 파형 화면과 같은 색: 행 색이 없으면 파형 색(--wave)
+          color: r.kind === 'clock' ? cssColor(host, '--clock', '#1e9e69') : rowColor(host, r.color),
         })
-        lane += 1
         if (r.src) {
           // a dump row takes its data from the source (null while it loads: an empty lane)
           const feed = feeds?.(r, slots) ?? null

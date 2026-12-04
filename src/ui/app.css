@@ -18,7 +18,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled, [aria-disabled='true'] { cursor: default; }
 input { font: inherit; color: inherit; cursor: text; }
 input[type='checkbox'], input[type='radio'], input[type='range'], label, summary, [role='button'], [role='menuitem'], [role='tab'] { cursor: pointer; }
-input:disabled, input:disabled + *, label:has(> input:disabled) { cursor: default; }
+input:disabled, label:has(> input:disabled) { cursor: default; }
 /* bars are not clickable themselves */
 .topbar, .toolbar, .fmtbar, .statusbar, .overview .ov-name { cursor: default; }
 

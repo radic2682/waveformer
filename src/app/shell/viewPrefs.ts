@@ -24,7 +24,7 @@ export function saveOverviewPref(p: OverviewPref): void {
 }
 
 /** Height of the overview strip in px, set by dragging its top edge and remembered. */
-export const OVERVIEW_H_DEFAULT = 96
+export const OVERVIEW_H_DEFAULT = 128
 export const OVERVIEW_H_MIN = 44
 const KEY_H = 'waveformer.overviewH'
 
