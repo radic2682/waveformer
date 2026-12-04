@@ -48,6 +48,7 @@ export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit
         max={STEPS}
         step={5}
         value={zoomToSlider(zoom, min, max)}
+        style={{ '--fill': `${(zoomToSlider(zoom, min, max) / STEPS) * 100}%` } as React.CSSProperties}
         disabled={!slider}
         aria-label={t('status.zoomSlider')}
         title={t('status.zoomSlider')}
@@ -80,6 +81,7 @@ export function RowHeightControl({ px, min, max, presets, onChange }: { px: numb
         max={max}
         step={1}
         value={px}
+        style={{ '--fill': `${((px - min) / Math.max(1, max - min)) * 100}%` } as React.CSSProperties}
         list="ctl-rowh-presets"
         aria-label={t('status.rowHeight')}
         aria-valuetext={`${px}px`}

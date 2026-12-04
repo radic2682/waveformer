@@ -40,7 +40,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
   cursor: pointer;
@@ -67,10 +67,10 @@
   position: absolute;
   bottom: 14px;
   right: 20px;
-  border: 1px solid var(--control-border-floating);
-  border-radius: var(--radius-lg);
-  background: var(--control-surface-expanded);
-  box-shadow: 0 6px 18px var(--shadow-floating);
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
+  background: var(--float-bg);
+  box-shadow: var(--shadow-menu);
 }
 
 /* 시간 치수 */

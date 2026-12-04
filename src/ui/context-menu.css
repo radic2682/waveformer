@@ -7,12 +7,12 @@
   width: max-content;
   min-width: 200px;
   max-width: 280px;
-  padding: 5px;
-  border: 1px solid var(--divider);
-  border-radius: 8px;
+  padding: 6px;
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
   background: var(--paper);
   color: var(--text-strong);
-  box-shadow: 0 12px 32px rgb(0 0 0 / .32);
+  box-shadow: var(--shadow-menu);
   font-size: 12.5px;
   outline: none;
   transform-origin: top left;
@@ -31,7 +31,7 @@
   min-height: 30px;
   padding: 0 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -49,7 +49,7 @@
 .app-context-menu > .app-context-sep { height: 1px; margin: 4px 6px; border: 0; background: var(--divider); }
 .app-context-menu > .app-context-note { margin: 0; padding: 4px 9px 6px; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
 .app-context-menu > button.app-context-danger { color: var(--danger); }
-.app-context-menu > button.app-context-current { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.app-context-menu > button.app-context-current { background: var(--accent-soft); color: var(--accent-text); }
 
 /* 이름표가 붙은 한 줄 고르기 */
 .app-context-row { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 2px 9px; }
@@ -71,10 +71,10 @@
   cursor: pointer;
 }
 .app-context-choice:is(:hover, :focus-visible) { background: var(--chrome-hover); outline: none; }
-.app-context-choice.is-current { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.app-context-choice.is-current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
 .app-context-choice.is-swatch { min-width: 24px; padding: 0; }
 .app-context-row.is-dense .app-context-choices { gap: 2px; }
 .app-context-row.is-dense .app-context-choice { min-width: 20px; padding: 0 5px; }
 .app-context-row.is-dense .app-context-choice.is-swatch { min-width: 20px; padding: 0; }
-.app-context-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
+.app-context-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--shade-dot); }
 .app-context-dot[style*='transparent'] { background: repeating-linear-gradient(45deg, var(--divider-strong) 0 1px, transparent 1px 3px); }

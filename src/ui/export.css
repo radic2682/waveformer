@@ -73,7 +73,7 @@
 .ex-num, .ex-text {
   height: 28px;
   border: 1px solid var(--divider);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-strong);
   font-size: 12.5px;
@@ -83,12 +83,12 @@
 .ex-text { width: 100%; padding: 0 9px; }
 .ex-num::placeholder, .ex-text::placeholder { color: var(--text-dim); opacity: .7; }
 .ex-num:hover, .ex-text:hover { border-color: var(--divider-strong); }
-.ex-num:focus, .ex-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.ex-num:focus, .ex-text:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
 .ex-reset {
   height: 26px;
   padding: 0 9px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: none;
   color: var(--accent);
   font-size: 12px;

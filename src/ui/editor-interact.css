@@ -46,10 +46,10 @@
   gap: 8px;
   max-width: calc(100% - 40px);
   padding: 6px 12px;
-  border: 1px solid var(--control-border-floating);
-  border-radius: var(--radius-lg);
-  background: var(--control-surface-expanded);
-  box-shadow: 0 6px 18px var(--shadow-floating);
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
+  background: var(--float-bg);
+  box-shadow: var(--shadow-menu);
   color: var(--text);
   font-size: 12.5px;
   white-space: nowrap;

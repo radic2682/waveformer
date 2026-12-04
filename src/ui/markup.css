@@ -24,7 +24,7 @@
 .mk-swatch::before { content: ''; position: absolute; inset: 6px 3px; border-radius: 50%; background: var(--c); }
 .mk-swatch:hover::before { inset: 5px 2px; }
 .mk-swatch.on::after { content: ''; position: absolute; inset: 3px 0; border: 2px solid var(--c); border-radius: 50%; }
-.mk-swatch.mk-custom::before { background: var(--c, conic-gradient(#cf4a3c, #e0b424, #1e9e69, #2f7be6, #7a5cd6, #cf4a3c)); }
+.mk-swatch.mk-custom::before { background: var(--c, conic-gradient(var(--lane-red), var(--ochre), var(--lane-green), var(--lane-blue), var(--lane-violet), var(--lane-red))); }
 .mk-color-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .mk-opacity { display: inline-flex; align-items: center; gap: 4px; height: 24px; color: var(--text-muted); }
@@ -50,7 +50,7 @@
   height: 100%;
   padding: 2.5px 5.5px;
   border: 1.5px solid var(--accent);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-strong);
   font-family: var(--font-ui);
@@ -68,7 +68,7 @@
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--divider);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-strong);
   font: inherit;
@@ -81,7 +81,7 @@
   height: 24px;
   padding: 0 8px;
   border: 1px dashed var(--divider-strong);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
   font: inherit;

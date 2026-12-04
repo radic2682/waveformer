@@ -24,10 +24,10 @@
   gap: 2px;
   height: 32px;
   padding: 0 4px 0 6px;
-  border: 1px solid var(--control-border-floating);
-  border-radius: var(--radius-lg);
-  background: var(--control-surface-expanded);
-  box-shadow: 0 6px 18px var(--shadow-floating);
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
+  background: var(--float-bg);
+  box-shadow: var(--shadow-menu);
   font-size: 12px;
 }
 .find-bar { top: 8px; left: 8px; }
@@ -39,13 +39,13 @@
   height: 24px;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-strong);
   font: inherit;
 }
 .find-input:hover { border-color: var(--divider); }
-.find-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.find-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
 .find-input.find-none { color: var(--danger-text); }
 .find-count {
   flex: 0 0 auto;
@@ -67,7 +67,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
   font: inherit;
@@ -129,13 +129,13 @@
   min-width: 0;
   padding: 0 7px;
   border: 1px solid var(--divider);
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-strong);
   font: inherit;
 }
 .pe-input:hover { border-color: var(--divider-strong); }
-.pe-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.pe-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
 .pe-mono { font-family: var(--src-mono); font-size: 12px; }
 .pe-field > .pe-input { flex: 1 1 auto; max-width: 152px; }
 .pe-num { display: inline-flex; align-items: center; gap: 6px; }
@@ -149,7 +149,7 @@
   height: 26px;
   padding: 0 12px;
   border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--text-muted);
   font: inherit;
@@ -220,7 +220,7 @@
   height: 24px;
   padding: 0 7px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
   font: inherit;

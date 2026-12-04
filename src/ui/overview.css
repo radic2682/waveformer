@@ -74,12 +74,8 @@
   background: var(--accent-soft);
   outline: 1px solid var(--paper);
   /* everything outside the rectangle is dimmed a little */
-  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 7%);
+  box-shadow: 0 0 0 100vmax var(--ov-dim);
   cursor: grab;
-}
-:root[data-theme='dark'] .ov-rect { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 28%); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .ov-rect { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 28%); }
 }
 .ov-track.dragging-pan .ov-rect { cursor: grabbing; }
 .ov-track.on-edge, .ov-track.dragging-edge { cursor: ew-resize; }
@@ -117,20 +113,20 @@
   transform: translateX(-50%);
   min-width: 96px;
   max-width: 260px;
-  padding: 5px 9px 6px;
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--text);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  box-shadow: var(--shadow-tooltip);
+  animation: tip-in 120ms var(--ease);
   font-size: 12px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
 }
-.ov-tip-time { font-weight: 600; color: var(--text-strong); }
-.ov-tip-line { color: var(--text-dim); font-size: 11.5px; }
+.ov-tip-time { font-weight: 600; }
+.ov-tip-line { opacity: .72; font-size: 11.5px; }
 
 /* 개요가 없을 때의 보이는 구간 표시 */
 .range-chip {
