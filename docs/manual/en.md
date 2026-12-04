@@ -8,9 +8,9 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 ## Screen
 
 - Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
-- Toolbar: new, open, recent files, save, undo, redo, tools (`Draw`, `Connect`, `Select`), edit unit, transition shape, cycle count, zoom, `+ clock`, image export and copy.
+- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Draw` with its `Copy format` mode, `Markup`), transition shape, cycle count, zoom, `+ clock`, image export and copy.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
-- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the edit unit, the cycle count, the domain count (when there is more than one) and the arrow count. The unit, cycle and arrow chips are clickable.
+- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the cycle count, the domain count (when there is more than one) and the arrow count. The cycle and arrow chips are clickable.
 - When the window is narrow (below about 1040 px), transition shape, zoom and `+ clock` move into a `...` menu.
 
 ## Files
@@ -36,7 +36,7 @@ Choose the hand tool (H, `Draw` in the toolbar).
 
 - Click a cell to toggle High and Low. Drag across cells to paint the same value.
 - Shift+click sets X (unknown). Alt+click sets Z (high impedance). The right-click menu offers the same.
-- Press G, or use the `1T` and `½T` buttons, to edit in whole cycles or half cycles.
+- Editing always works in whole cycles. Older files that use half-cycle cells still open and draw as saved.
 - The cycle stepper in the toolbar sets how many cycles the diagram has.
 - To insert or delete a cycle, right-click a cell or the ruler. See `Insert and delete cycles` below.
 
@@ -77,7 +77,7 @@ The popover also sets the width in bits (2 to 1024).
 ## Range selection and editing
 
 Select a range of cells and edit them together. Use the select tool (S, `Select`) and drag, or hold Ctrl and drag with the draw tool.
-A range stays inside one domain and snaps to the edit unit (1T or ½T). With the select tool, Shift+click extends it.
+A range stays inside one domain and snaps to whole cycles. With the select tool, Shift+click extends it.
 
 | Action | Key |
 |---|---|
@@ -86,7 +86,7 @@ A range stays inside one domain and snaps to the edit unit (1T or ½T). With the
 | Clear | Del. Signals return to Low, buses to X |
 | Fill | 1, 0, X, Z. Buses only take X and Z |
 | Invert | I. Swaps High and Low on signals only. X, Z and buses stay |
-| Auto-increment | Right-click menu. Counts bus values up by 1 per cycle (per cell in ½T), wrapping at the width |
+| Auto-increment | Right-click menu. Counts bus values up by 1 per cycle (per cell for half-cycle cells), wrapping at the width |
 | Clear the selection | Esc |
 
 Paste starts at the cell under the pointer, or at the top left of the selection when the pointer is elsewhere. The pasted range becomes the new selection.
@@ -114,11 +114,11 @@ Markers are named A, B, C in the order you place them. There can be up to 26 (A 
 
 Arrows connect one transition to another, also between different clock domains.
 
-1. Choose the point tool (P, `Connect` in the toolbar).
+1. Choose `Draw` (B or L) in the toolbar.
 2. Drag from a transition to another transition.
 
 Double-click an arrow to edit its label. Right-click it to switch between curved and straight. Select it and press Del to delete.
-Esc clears the selection. H returns to the hand tool.
+Esc clears the selection.
 
 ## Markup
 

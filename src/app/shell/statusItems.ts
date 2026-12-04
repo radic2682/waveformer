@@ -2,11 +2,11 @@
 import type { WaveDoc } from '../../core/model'
 import { formatTime } from '../../core/timefmt'
 
-export type StatusChipId = 'step' | 'cycles' | 'domains' | 'arrows' | 'span' | 'shown'
+export type StatusChipId = 'cycles' | 'domains' | 'arrows' | 'span' | 'shown'
 
 export function statusChipIds(doc: Pick<WaveDoc, 'dump' | 'domains'>): StatusChipId[] {
   if (doc.dump) return ['span', 'shown']
-  return doc.domains.length > 1 ? ['step', 'cycles', 'domains', 'arrows'] : ['step', 'cycles', 'arrows']
+  return doc.domains.length > 1 ? ['cycles', 'domains', 'arrows'] : ['cycles', 'arrows']
 }
 
 /** The time range of a dump document, e.g. `12.5 µs`. */

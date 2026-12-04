@@ -16,7 +16,6 @@ More about the app: [sunhong.dev/en/apps/waveformer](https://sunhong.dev/en/apps
 ## Features
 
 - Draw signals by clicking or dragging cells: high, low, X, Z, and bus values.
-- Edit in whole cycles (1T) or half cycles (½T).
 - Several clock domains, each with its own period. A domain can also be async (time grid only, no clock).
 - Rows are signals, buses, or clocks. Reorder them by dragging.
 - Arrows between transitions, also across clock domains, with labels and straight or curved shapes.
@@ -64,7 +63,6 @@ npx tauri build       # installer (NSIS)
 |---|---|
 | Toggle high/low | Hand tool (H), click a cell. Drag to paint the same value |
 | X / Z | Shift+click / Alt+click, or the right-click menu |
-| Edit unit | 1T (one cycle) / ½T (half cycle), switch with G |
 | Transition shape | Square (default, changes right at the edge, like a simulator) / slanted (changes just after the edge, like a datasheet). Affects the drawing and exported images only |
 | Bus values | Row badge `1-bit` on the right, choose Bus. Click or drag cells to enter a value, Enter moves to the next cell. The same popover sets the display radix (original, hex, dec, bin) and the width |
 | Select a range | Select tool (S) and drag, or Ctrl+drag with the draw tool. With the select tool, Shift+click extends it. Esc clears it |

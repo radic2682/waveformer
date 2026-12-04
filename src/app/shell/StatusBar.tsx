@@ -1,5 +1,4 @@
-import { Eye, Hand, Keyboard, LineSegment, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
-import type { Grain } from '../../core/model'
+import { Eye, Hand, Keyboard, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
@@ -65,8 +64,6 @@ export function StatusBar({
   hint,
   onShortcuts,
   draftAt,
-  grain,
-  onToggleGrain,
   cycles,
   onCycles,
   domains,
@@ -77,7 +74,7 @@ export function StatusBar({
   onUpdate,
   viewMode = false,
   extra,
-  chips = ['step', 'cycles', 'domains', 'arrows'],
+  chips = ['cycles', 'domains', 'arrows'],
   span,
   shown = 0,
 }: {
@@ -86,8 +83,6 @@ export function StatusBar({
   hint: string
   onShortcuts: () => void
   draftAt: number | null
-  grain: Grain
-  onToggleGrain: () => void
   cycles: number
   onCycles: () => void
   domains: number
@@ -109,9 +104,9 @@ export function StatusBar({
   const t = useT()
   return (
     <footer className="statusbar">
-      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'draw' ? t('status.toLinkTip') : t('status.toDrawTip')} onClick={onToggleTool}>
-        {tool === 'draw' ? <Hand size={12} weight="bold" /> : tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'markup' ? <PencilSimpleLine size={12} weight="bold" /> : <LineSegment size={12} weight="bold" />}
-        {tool === 'draw' ? t('tool.draw') : tool === 'select' ? t('tool.select') : tool === 'painter' ? t('ed.tool.painter') : tool === 'markup' ? t('ed.tool.markup') : t('tool.link')}
+      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'select' ? t('status.toDrawTip') : t('status.toSelectTip')} onClick={onToggleTool}>
+        {tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'markup' ? <PencilSimpleLine size={12} weight="bold" /> : <Hand size={12} weight="bold" />}
+        {tool === 'select' ? t('tool.select') : tool === 'painter' ? t('tool.copyFormat') : tool === 'markup' ? t('ed.tool.markup') : t('tool.draw')}
       </button>
       <span className="status-hint" title={hint}>
         {hint}
@@ -144,11 +139,6 @@ export function StatusBar({
         {markers && <span className="status-chip static" title={t('status.markersTip')}>{markers}</span>}
         {chips.includes('span') && <span className="status-chip static">{t('status.span', { span: span ?? '' })}</span>}
         {chips.includes('shown') && <span className="status-chip static">{t('status.shown', { n: shown })}</span>}
-        {chips.includes('step') && (
-          <button type="button" className="status-chip" title={t('status.stepTip')} onClick={onToggleGrain}>
-            {t('status.step', { grain: grain === 'full' ? '1T' : '½T' })}
-          </button>
-        )}
         {chips.includes('cycles') && (
           <button type="button" className="status-chip" title={t('status.cyclesTip')} onClick={onCycles}>
             {t('status.cycles', { n: cycles })}
@@ -156,7 +146,7 @@ export function StatusBar({
         )}
         {chips.includes('domains') && domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
         {chips.includes('arrows') && (
-          <button type="button" className="status-chip" title={t('status.toLinkTip')} onClick={onArrows}>
+          <button type="button" className="status-chip" title={t('status.toDrawTip')} onClick={onArrows}>
             {t('status.arrows', { n: arrows })}
           </button>
         )}

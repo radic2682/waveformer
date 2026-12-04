@@ -140,7 +140,7 @@ describe('zoom box', () => {
 describe('status chips per tab kind', () => {
   const dump = () => createDumpDoc({ name: 'run.vcd', start: 0, end: 2000, tick: 1e-9 })
   it('a diagram counts step, cycles and arrows', () => {
-    expect(statusChipIds(base())).toEqual(['step', 'cycles', 'arrows'])
+    expect(statusChipIds(base())).toEqual(['cycles', 'arrows'])
     expect(statusChipIds({ ...base(), domains: [base().domains[0]!, base().domains[0]!] })).toContain('domains')
   })
   it('a dump shows its range and signal count and none of the diagram counters', () => {

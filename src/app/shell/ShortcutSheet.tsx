@@ -27,7 +27,7 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
     rows: [
       [['V'], 'sc.select'],
       [['B'], 'sc.draw'],
-      [['L'], 'sc.link'],
+      [[{ key: 'sc.drag' }], 'sc.link'],
       [['P'], 'sc.painter'],
       [['M'], 'sc.markup'],
       [['R'], 'sc.zoomBox'],
@@ -35,7 +35,6 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [[{ key: 'sc.drag' }], 'sc.rulerRegion'],
       [['Alt', { key: 'sc.drag' }], 'sc.dimension'],
       [['Ctrl', { key: 'sc.drag' }], 'sc.rangeSelect'],
-      [['G'], 'sc.step'],
       [['Esc'], 'sc.deselect'],
     ],
   },

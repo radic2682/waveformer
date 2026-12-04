@@ -133,6 +133,8 @@ export const RIGHT_PAD = 12
 /** 마지막 행 아래 여백(클럭 도메인 추가 단추 자리) */
 export const CONTENT_PAD = 68
 const SNAP = 12
+/** 그리기 도구에서 전이 점을 잡는 거리. 연결 도구보다 좁게 두어 칸 누르기와 겹침을 줄인다. */
+const DRAW_LINK_SNAP = 7
 const EMPTY_PICK: RowPick = { ids: [], anchor: null }
 
 interface Props {
@@ -308,13 +310,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }, [isDump, doc.cycles])
   const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH), [doc, zoom, edgeStyle, rowH])
   const win = nav.getWindow(layout.height)
-  const anchors = useMemo(() => (tool === 'link' ? allAnchors(layout, win) : []), [layout, tool, win])
+  const anchors = useMemo(() => (tool === 'link' || tool === 'draw' ? allAnchors(layout, win) : []), [layout, tool, win])
 
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
   const readoutRef = useRef<HoverReadoutHandle>(null)
   const [mapDialog, setMapDialog] = useState<{ initial: string | null } | null>(null)
   const [hoverRow, setHoverRow] = useState<string | null>(null)
   const [hoverAnchor, setHoverAnchor] = useState<AnchorPoint | null>(null)
+  /** 그리기 도구에서 전이 점을 눌렀을 때의 처음 자리. 끌지 않고 놓으면 그 자리의 칸 누르기로 되돌린다. */
+  const linkStart = useRef<{ snap: DownSnap; x: number; y: number } | null>(null)
   const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
   const [busSel, setBusSel] = useState<{ rowId: string; domainId: string; a: number; b: number } | null>(null)
@@ -673,7 +677,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     // Alt+끌기는 확대 상자. 끌지 않고 놓으면 예전처럼 Alt+클릭(Z 칠하기)이다.
     // 구간 위에서 누르면 구간을 끄는 동작이고, 그 안의 Alt 는 놓을 때 끼워 넣기로만 쓴다.
-    if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e)) {
+    if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e) && !(tool === 'draw' && nearestAnchor(anchors, local(e).x, local(e).y, DRAW_LINK_SNAP))) {
       e.currentTarget.setPointerCapture(e.pointerId)
       const p = local(e)
       altDown.current = { snap: snapOf(e), x: p.x, y: p.y, banding: false }
@@ -699,7 +703,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     return { button: e.button, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget }
   }
 
-  function downAt(e: DownSnap) {
+  function downAt(e: DownSnap, noLink = false) {
     setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
     setSelDim(null)
     const p = local(e)
@@ -708,15 +712,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       startRuler(e, head.domain.id, p.x)
       return
     }
-    if (tool === 'link') {
-      const a = nearestAnchor(anchors, p.x, p.y, SNAP)
+    if (tool === 'link' || (tool === 'draw' && !noLink)) {
+      const a = nearestAnchor(anchors, p.x, p.y, tool === 'link' ? SNAP : DRAW_LINK_SNAP)
       if (a) {
         setConnect({ from: a, x: p.x, y: p.y, dim: (linkMode === 'dim') !== e.altKey })
+        linkStart.current = tool === 'draw' ? { snap: e, x: p.x, y: p.y } : null
         e.currentTarget.setPointerCapture(e.pointerId)
-      } else {
-        onSelectArrow(null)
+        return
       }
-      return
+      if (tool === 'link') {
+        clearAllSelection()
+        return
+      }
     }
     if (tool !== 'painter') {
       // a marker line, or an edge of the selected region, in the wave area
@@ -899,6 +906,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (tool === 'markup') return
+    if (tool === 'draw') {
+      const a = nearestAnchor(anchors, p.x, p.y, DRAW_LINK_SNAP)
+      if ((a?.rowId !== hoverAnchor?.rowId || a?.b !== hoverAnchor?.b) && !(a === null && hoverAnchor === null)) setHoverAnchor(a)
+    }
     let zone: HoverBus | null = null
     if (it && it.kind === 'row' && p.x < layout.width && isSegRow(it.row.kind) && (tool === 'draw' || tool === 'select')) {
       const hit = segHit(it, p.x)
@@ -925,10 +936,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (r) nav.api.zoomToCycles(r[0], r[1])
       return
     }
-    if (connect) {
+    if (connect && linkStart.current && Math.hypot(local(e).x - linkStart.current.x, local(e).y - linkStart.current.y) < 4) {
+      // 끌지 않고 놓았다: 전이 점이 아니라 칸을 누른 것이다
+      const start = linkStart.current
+      linkStart.current = null
+      setConnect(null)
+      setHoverAnchor(null)
+      downAt(start.snap, true)
+    } else if (connect) {
       const p = local(e)
-      const target = nearestAnchor(anchors, p.x, p.y, SNAP)
+      const target = nearestAnchor(anchors, p.x, p.y, tool === 'draw' ? SNAP : SNAP)
       const from = connect.from
+      linkStart.current = null
       setConnect(null)
       if (target && !(target.rowId === from.rowId && target.b === from.b)) {
         // id 는 바깥에서 만든다 — StrictMode 가 갱신 함수를 두 번 부른다
@@ -2622,7 +2641,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             anchors
               .filter((a) => a.rowId === hoverRow || a.rowId === connect?.from.rowId)
               .map((a) => <circle key={`${a.rowId}@${a.b}`} className="anchor-dot" cx={a.x} cy={a.y} r={3} />)}
-          {tool === 'link' && hoverAnchor && <circle className="anchor-hot" cx={hoverAnchor.x} cy={hoverAnchor.y} r={5.5} />}
+          {(tool === 'link' || tool === 'draw') && hoverAnchor && <circle className="anchor-hot" cx={hoverAnchor.x} cy={hoverAnchor.y} r={5.5} />}
           {connect && (
             <ConnectPreview from={connect.from} to={hoverAnchor ?? { x: connect.x, y: connect.y }} dim={connect.dim} />
           )}

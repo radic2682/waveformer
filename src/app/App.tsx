@@ -95,13 +95,6 @@ import { AiActivityPill } from './mcp/AiActivityPill'
 
 const DEFAULT_ZOOM = 48
 
-const TOOL_BUTTONS: { tool: EditorTool; label: 'tool.select' | 'tool.draw' | 'tool.link' | 'tool.painter' | 'tool.markup'; tip: 'tb.selectTip' | 'tb.drawTip' | 'tb.linkTip' | 'tb.painterTip' | 'tb.markupTip'; icon: React.ReactNode }[] = [
-  { tool: 'select', label: 'tool.select', tip: 'tb.selectTip', icon: <SelectionIcon size={16} /> },
-  { tool: 'draw', label: 'tool.draw', tip: 'tb.drawTip', icon: <Hand size={16} /> },
-  { tool: 'link', label: 'tool.link', tip: 'tb.linkTip', icon: <LineSegment size={16} /> },
-  { tool: 'painter', label: 'tool.painter', tip: 'tb.painterTip', icon: <PaintBrush size={16} /> },
-  { tool: 'markup', label: 'tool.markup', tip: 'tb.markupTip', icon: <Shapes size={16} /> },
-]
 
 /** 예제나 가져온 문서를 처음 열 때의 zoom. 창 폭에 맞추되 너무 작거나 커지지 않게 한다. */
 function autoFitZoom(doc: WaveDoc): number {
@@ -156,7 +149,8 @@ export function App() {
     setPinNone(false)
     setSelInfo(info)
   }, [])
-  const [grain, setGrain] = useState<Grain>('full')
+  /** 편집은 늘 한 사이클 단위다. 반 사이클 칸이 있는 예전 문서는 그대로 열린다. */
+  const grain: Grain = 'full'
   const [edgeStyle, setEdgeStyleState] = useState<EdgeStyle>(loadEdgeStyle)
   const setEdgeStyle = (s: EdgeStyle) => {
     setEdgeStyleState(s)
@@ -170,6 +164,7 @@ export function App() {
   const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null)
   const [recentMenu, setRecentMenu] = useState<{ x: number; y: number } | null>(null)
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  const [toolMenu, setToolMenu] = useState<{ x: number; y: number } | null>(null)
   const [saveMenu, setSaveMenu] = useState<{ x: number; y: number } | null>(null)
   const [recent, setRecent] = useState<RecentFile[]>(loadRecent)
   const [dlg, setDlg] = useState<Dlg>(null)
@@ -1039,11 +1034,10 @@ export function App() {
       const locked = viewModeRef.current
       if (k === 'v') setTool('select')
       else if (k === 'b') locked || setTool('draw')
-      else if (k === 'l') locked || setTool('link')
+      else if (k === 'l') locked || setTool('draw')
       else if (k === 'p') locked || setTool('painter', { sticky: tool === 'painter' })
       else if (k === 'm') setTool('markup')
       else if (k === 'r') a.toggleZoomBox()
-      else if (k === 'g') locked || setGrain((g) => (g === 'full' ? 'half' : 'full'))
       else if (k === '?' || k === 'f1') setDlg({ k: 'shortcuts' })
       else if ((k === 'delete' || k === 'backspace') && selectedArrow && !locked) {
         const id = selectedArrow
@@ -1055,7 +1049,7 @@ export function App() {
       }
       else return
       // 도구 키를 눌러도 보기 모드에서는 아무 일도 없으므로 키는 그대로 다른 곳으로 간다
-      if (locked && 'blpfg'.includes(k) && k.length === 1) return
+      if (locked && 'blp'.includes(k) && k.length === 1) return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -1171,6 +1165,8 @@ export function App() {
   }
   const shownTool = effectiveTool(tool, viewMode)
   const hint = viewMode ? t('hint.viewMode') : hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
+  const painterOn = shownTool === 'painter'
+  const drawActive = shownTool === 'draw' || shownTool === 'link' || painterOn
   const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
 
   return (
@@ -1263,32 +1259,44 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className={`seg tools${tiny ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
-          {TOOL_BUTTONS.map((b) => (
-            <button
-              key={b.tool}
-              type="button"
-              className={shownTool === b.tool ? 'on' : ''}
-              aria-pressed={shownTool === b.tool}
-              aria-label={t(b.label)}
-              title={t(b.tip)}
-              disabled={!toolAllowed(b.tool, viewMode)}
-              onClick={() => setTool(b.tool)}
-              onDoubleClick={b.tool === 'painter' ? () => setTool('painter', { sticky: true }) : undefined}
-            >
-              {b.icon} {!tiny && t(b.label)}
-            </button>
-          ))}
-        </div>
-        <div className="tb-sep" />
-        <div className="seg" role="group" aria-label={t('tb.step')}>
-          <button type="button" className={grain === 'full' ? 'on' : ''} aria-pressed={grain === 'full'} title={t('tb.stepFullTip')} disabled={isVcd} onClick={() => setGrain('full')}>
-            1T
+          <button type="button" className={shownTool === 'select' ? 'on' : ''} aria-pressed={shownTool === 'select'} aria-label={t('tool.select')} title={t('tb.selectTip')} onClick={() => setTool('select')}>
+            <SelectionIcon size={16} /> {!tiny && t('tool.select')}
           </button>
-          <button type="button" className={grain === 'half' ? 'on' : ''} aria-pressed={grain === 'half'} title={t('tb.stepHalfTip')} disabled={isVcd} onClick={() => setGrain('half')}>
-            ½T
+          <span className={`tool-split${drawActive ? ' on' : ''}`}>
+            <button
+              type="button"
+              className={drawActive ? 'on' : ''}
+              aria-pressed={drawActive}
+              aria-label={painterOn ? t('tool.copyFormat') : t('tool.draw')}
+              title={painterOn ? t('tb.painterTip') : t('tb.drawTip')}
+              disabled={!toolAllowed('draw', viewMode)}
+              onClick={() => setTool(painterOn ? 'painter' : 'draw')}
+              onDoubleClick={painterOn ? () => setTool('painter', { sticky: true }) : undefined}
+            >
+              {painterOn ? <PaintBrush size={16} /> : <Hand size={16} />} {!tiny && (painterOn ? t('tool.copyFormat') : t('tool.draw'))}
+            </button>
+            <button
+              type="button"
+              className={`caret${drawActive ? ' on' : ''}`}
+              aria-label={t('tb.drawMore')}
+              title={t('tb.drawMore')}
+              aria-haspopup="menu"
+              disabled={!toolAllowed('draw', viewMode)}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setToolMenu({ x: r.left - 40, y: r.bottom + 4 })
+              }}
+            >
+              <CaretDown size={10} weight="bold" />
+            </button>
+          </span>
+          <button type="button" className={shownTool === 'markup' ? 'on' : ''} aria-pressed={shownTool === 'markup'} aria-label={t('tool.markup')} title={t('tb.markupTip')} onClick={() => setTool('markup')}>
+            <Shapes size={16} /> {!tiny && t('tool.markup')}
           </button>
         </div>
         {!narrow && (
+          <>
+          <div className="tb-sep" />
           <div className="seg" role="group" aria-label={t('tb.edge')}>
             <button
               type="button"
@@ -1311,6 +1319,7 @@ export function App() {
               {t('set.slanted')}
             </button>
           </div>
+          </>
         )}
         {!huge && (
           <>
@@ -1325,6 +1334,7 @@ export function App() {
               <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => zoomBy(1.2)}>
                 <MagnifyingGlassPlus size={17} />
               </button>
+              <div className="tb-sep" />
               <button type="button" className="tb-btn" title={t('tb.fitTip')} aria-label={t('tb.fit')} onClick={fitZoom}>
                 <ArrowsHorizontal size={17} />
               </button>
@@ -1334,6 +1344,7 @@ export function App() {
               <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
                 <PictureInPicture size={17} />
               </button>
+              <div className="tb-sep" />
               <button
                 type="button"
                 className={`tb-btn${viewMode ? ' on' : ''}`}
@@ -1482,12 +1493,10 @@ export function App() {
       <StatusBar
         tool={shownTool}
         viewMode={viewMode}
-        onToggleTool={() => setTool(tool === 'draw' ? 'link' : 'draw')}
+        onToggleTool={() => setTool(tool === 'select' ? 'draw' : 'select')}
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
-        grain={grain}
-        onToggleGrain={() => setGrain((g) => (g === 'full' ? 'half' : 'full'))}
         cycles={doc.cycles}
         onCycles={() => {
           // The cycles field lives in the format bar's "nothing selected" mode
@@ -1500,7 +1509,7 @@ export function App() {
         }}
         domains={doc.domains.length}
         arrows={doc.arrows.length}
-        onArrows={() => setTool('link')}
+        onArrows={() => setTool('draw')}
         markers={markerSummary(doc)}
         update={update?.version ?? null}
         onUpdate={() => setDlg({ k: 'update' })}
@@ -1562,6 +1571,19 @@ export function App() {
             onClear: () => setRecent(clearRecent()),
             onVcd: () => void pickVcd().then((x) => x && openVcdTab(x)),
           })}
+        />
+      )}
+      {toolMenu && (
+        <ContextMenu
+          x={toolMenu.x}
+          y={toolMenu.y}
+          label={menuLabel(t('tool.draw'))}
+          autoFocus
+          onClose={() => setToolMenu(null)}
+          entries={[
+            { key: 'draw', icon: Hand, label: t('tool.drawValues'), shortcut: 'B', current: !painterOn, onSelect: () => setTool('draw') },
+            { key: 'painter', icon: PaintBrush, label: t('tool.copyFormat'), shortcut: 'P', current: painterOn, onSelect: () => setTool('painter') },
+          ]}
         />
       )}
       {saveMenu && (

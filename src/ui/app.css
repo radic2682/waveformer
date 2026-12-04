@@ -101,7 +101,9 @@ img { -webkit-user-drag: none; }
   border-bottom: 1px solid var(--divider);
 }
 .tb-group { display: flex; align-items: center; gap: 2px; }
-.tb-sep { width: 1px; height: 20px; background: var(--divider); margin: 0 4px; }
+.toolbar .seg { height: 32px; box-sizing: border-box; align-items: center; }
+.toolbar .seg button { height: 28px; }
+.tb-sep { flex: 0 0 auto; width: 1px; height: 20px; background: var(--divider); margin: 0 3px; }
 .tb-label { color: var(--text-muted); font-size: 12px; margin-right: 4px; white-space: nowrap; }
 
 .tb-btn, .tb-text, .tb-zoom {
@@ -109,8 +111,8 @@ img { -webkit-user-drag: none; }
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 30px;
-  min-width: 30px;
+  height: 32px;
+  min-width: 32px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--radius-control);
@@ -200,7 +202,7 @@ img { -webkit-user-drag: none; }
 }
 .wave-scroll.tool-draw .wave-svg { cursor: pointer; }
 .wave-scroll.tool-link .wave-svg { cursor: crosshair; }
-.wave-scroll.tool-link.on-anchor .wave-svg { cursor: grab; }
+.wave-scroll.tool-link.on-anchor .wave-svg, .wave-scroll.tool-draw.on-anchor .wave-svg { cursor: grab; }
 .wave-scroll.connecting .wave-svg { cursor: grabbing; }
 
 .cell-hover { fill: var(--cell-hover); pointer-events: none; }
