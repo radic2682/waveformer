@@ -1,6 +1,6 @@
 [package]
 name = "waveformer-setup"
-version = "0.4.4"
+version = "0.4.5"
 description = "Waveformer setup window"
 license = "MIT"
 edition = "2021"
