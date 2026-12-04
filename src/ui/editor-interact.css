@@ -17,7 +17,7 @@
   stroke-width: 1.5;
   stroke-dasharray: 5 3;
   pointer-events: none;
-  animation: paste-flash 1.1s ease-out forwards;
+  animation: paste-flash .5s ease-out forwards;
 }
 @keyframes paste-flash {
   0% { opacity: 0; }

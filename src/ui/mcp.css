@@ -35,10 +35,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-  animation: ai-blink 1.2s ease-in-out infinite;
 }
-@keyframes ai-blink { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .ai-pill.live::after { animation: none; } }
 
 .ai-list {
   width: 320px;

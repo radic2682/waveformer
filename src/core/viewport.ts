@@ -139,10 +139,10 @@ export function lerpView(a: View, b: View, k: number, viewW: number, cycles: num
 
 export const easeOutCubic = (k: number) => 1 - Math.pow(1 - clamp(k, 0, 1), 3)
 
-/** How long a view change takes: short hops are quick, big jumps a little longer, never slow. */
-export function animationMs(a: View, b: View): number {
-  const ratio = Math.abs(Math.log(b.zoom / a.zoom))
-  return Math.round(clamp(110 + ratio * 55, 110, 260))
+/** How long a view change takes. View changes (zoom, fit, zoom box, jumps) are instant: the picture is never in between. */
+export const VIEW_ANIMATION_MS = 0
+export function animationMs(_a?: View, _b?: View): number {
+  return VIEW_ANIMATION_MS
 }
 
 /* ── render window ─────────────────────────────────────────────────── */

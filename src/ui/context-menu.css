@@ -16,7 +16,7 @@
   font-size: 12.5px;
   outline: none;
   transform-origin: top left;
-  animation: app-context-in 110ms cubic-bezier(.2, .8, .2, 1);
+  animation: app-context-in 60ms ease-out;
 }
 @keyframes app-context-in {
   from { opacity: 0; transform: scale(.96); }

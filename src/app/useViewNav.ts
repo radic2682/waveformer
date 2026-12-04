@@ -188,7 +188,8 @@ export function useViewNav(o: Opts) {
       const b = boundsRef.current
       const from = getView()
       const t: View = { zoom: clampZoom(target.zoom, b), left: clampLeft(target.left, contentWidth(c.cycles, clampZoom(target.zoom, b), c.pad), w) }
-      const dur = ms ?? animationMs(from, t)
+      // 보기가 바뀔 때는 중간 모습을 거치지 않는다(animationMs 는 0). 끌 때만 호출자가 정한 짧은 시간을 쓸 수 있다.
+      const dur = Math.min(ms ?? animationMs(from, t), animationMs())
       const same = Math.abs(Math.log(from.zoom / t.zoom)) < 1e-6 && Math.abs(from.left - t.left) < 0.5
       if (same) {
         animTarget.current = null

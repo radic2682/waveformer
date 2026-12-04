@@ -60,7 +60,7 @@ input[type='checkbox']:checked::after {
   transform: rotate(45deg);
 }
 input[type='checkbox']:disabled { opacity: .5; }
-@media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
 img { -webkit-user-drag: none; }
 
 .app {

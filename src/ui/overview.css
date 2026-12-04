@@ -89,7 +89,7 @@
   border-radius: 1px;
   background: var(--accent);
   opacity: 0;
-  transition: opacity .12s;
+  transition: opacity .08s;
 }
 .ov-grip.l { left: 2px; }
 .ov-grip.r { right: 2px; }
@@ -118,7 +118,7 @@
   background: var(--tooltip-bg);
   color: var(--tooltip-fg);
   box-shadow: var(--shadow-tooltip);
-  animation: tip-in 120ms var(--ease);
+  animation: tip-in 60ms var(--ease);
   font-size: 12px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
