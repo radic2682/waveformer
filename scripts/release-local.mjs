@@ -1,7 +1,7 @@
 // Build a Windows release of Waveformer on this PC and, if asked, publish it with the GitHub CLI.
 //
 //   node scripts/release-local.mjs                    dry run: print the plan and what is missing (default)
-//   node scripts/release-local.mjs --build            checks, tauri build, collect dist-release/v<version>/
+//   node scripts/release-local.mjs --build            checks, tauri build, custom setup build, collect dist-release/v<version>/
 //   node scripts/release-local.mjs --build --publish  the same, then `gh release create --verify-tag`
 //   --skip-checks         skip typecheck, tests and the release scan (only for re-running a build you just checked)
 //   --draft               create the GitHub release as a draft
@@ -99,19 +99,20 @@ export function fixedEnv() {
 export const tagFor = (version) => `v${version}`
 export const distDir = (root, version) => join(root, 'dist-release', tagFor(version))
 
-/** Picks the NSIS setup .exe and its updater .sig for `version` from file names. */
+/**
+ * Picks the custom setup .exe and its updater .sig for `version` from the file names in
+ * bundle/setup (never bundle/nsis: the inner NSIS installer is not a release asset).
+ */
 export function selectWindowsArtifacts(names, version) {
-  const exes = names.filter((name) => name.endsWith('-setup.exe') && name.includes(`_${version}_`))
-  if (exes.length === 0) throw new Error(`NSIS -setup.exe for ${version} was not generated.`)
-  if (exes.length > 1) throw new Error(`Several NSIS -setup.exe files match ${version}: ${exes.join(', ')}`)
-  const exe = exes[0]
+  const exe = `Waveformer_${version}_x64-setup.exe`
+  if (!names.includes(exe)) throw new Error(`Setup ${exe} was not generated (run scripts/build-setup.mjs).`)
   if (!names.includes(`${exe}.sig`)) throw new Error(`Updater signature was not generated for ${exe}.`)
-  return { nsis: exe, nsisSig: `${exe}.sig` }
+  return { setup: exe, setupSig: `${exe}.sig` }
 }
 
 /** Release asset names relative to the dist folder; latest.json goes last. */
 export function uploadList({ windows }) {
-  return [windows.nsis, windows.nsisSig, 'latest.json']
+  return [windows.setup, windows.setupSig, 'latest.json']
 }
 
 export function ghCreateArgs({ tag, dir, files, notesFile = null, draft = false }) {
@@ -139,8 +140,9 @@ export function buildSteps({ publish, clobber, skipChecks }) {
   steps.push(
     'node scripts/release-preflight.mjs (WAVEFORMER_REQUIRE_UPDATER=1)',
     `node scripts/write-updater-config.mjs -> ${UPDATER_CONFIG}`,
-    'npm run tauri -- build --config src-tauri/tauri.updater.conf.json (NSIS setup + updater .sig)',
-    'collect the setup .exe and its .sig into dist-release/v<version>/',
+    'npm run tauri -- build --config src-tauri/tauri.updater.conf.json (inner NSIS installer, never uploaded)',
+    'node scripts/build-setup.mjs --no-main-build (custom setup window with the NSIS installer inside, signed)',
+    'collect Waveformer_<version>_x64-setup.exe and its .sig from bundle/setup into dist-release/v<version>/',
     'write latest.json (windows-x86_64)',
   )
   if (publish) steps.push(clobber ? 'gh release upload --clobber (create if missing)' : 'gh release create --verify-tag (fails if it already exists)')
@@ -250,19 +252,20 @@ async function main() {
   run('npm', ['run', 'tauri', '--', 'build', '--config', 'src-tauri/tauri.updater.conf.json'], { env, cwd: root })
 
   const target = process.env.CARGO_TARGET_DIR?.trim() || join(root, 'src-tauri', 'target')
-  const nsisDir = join(target, 'release', 'bundle', 'nsis')
-  const windows = selectWindowsArtifacts(listDir(nsisDir), version)
+  run('node', [join(root, 'scripts', 'build-setup.mjs'), '--no-main-build'], { env, cwd: root })
+  const setupDir = join(target, 'release', 'bundle', 'setup')
+  const windows = selectWindowsArtifacts(listDir(setupDir), version)
 
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
-  copyFileSync(join(nsisDir, windows.nsis), join(dir, windows.nsis))
-  copyFileSync(join(nsisDir, windows.nsisSig), join(dir, windows.nsisSig))
+  copyFileSync(join(setupDir, windows.setup), join(dir, windows.setup))
+  copyFileSync(join(setupDir, windows.setupSig), join(dir, windows.setupSig))
 
   const pubDate = new Date().toISOString().replace(/\.\d{3}Z$/u, 'Z')
   run('node', [join(root, 'scripts', 'write-update-manifest.mjs')], {
     env: {
       ...process.env,
-      WAVEFORMER_UPDATER_BUNDLE: join(dir, windows.nsis),
+      WAVEFORMER_UPDATER_BUNDLE: join(dir, windows.setup),
       WAVEFORMER_RELEASE_TAG: tag,
       GITHUB_REPOSITORY: REPOSITORY,
       WAVEFORMER_UPDATE_PUB_DATE: pubDate,

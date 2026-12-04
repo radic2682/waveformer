@@ -41,6 +41,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "languages": ["English", "Korean"],
+        "displayLanguageSelector": true,
+        "installerHooks": "installer/installer-hooks.nsh"
+      }
+    },
     "fileAssociations": [
       {
         "ext": [

@@ -1,0 +1,202 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: radial-gradient(ellipse at 50% 42%, #1b2230 0%, #11141a 58%, #0b0d11 100%);
+  color: #f4f6fa;
+  font-family: "Segoe UI Variable", "Segoe UI", "Malgun Gothic", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+[hidden] { display: none !important; }
+
+.sky {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* The whole window background drags; content layers let pointer events fall through to it. */
+.bg { position: absolute; inset: 0; }
+.stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.stack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.stack > button { pointer-events: auto; }
+.logo { width: 72px; height: 72px; pointer-events: none; }
+.name { font-size: 18px; font-weight: 750; letter-spacing: 0.14em; padding-left: 0.14em; }
+.ver { font-size: 12px; opacity: 0.6; margin-top: -4px; }
+.title { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+.sub { font-size: 12px; opacity: 0.6; margin-top: -4px; }
+
+.bar {
+  width: 200px;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 14%);
+  overflow: hidden;
+  position: relative;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #4f8fd0, #8cc1f2);
+}
+.bar.indeterminate i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid rgba(140, 193, 242, 0.9); outline-offset: 2px; }
+
+.btns {
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.btns > .btn { pointer-events: auto; }
+/* Two buttons: one row, equal width (the wider natural width), at least 108px. */
+.btns.two {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.btns.two > .btn { min-width: 108px; }
+
+.btn {
+  padding: 9px 40px;
+  border-radius: 6px;
+  background: #2f6fb0;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.12s;
+}
+.btn:hover:not(:disabled) { background: #3a7cc2; }
+.btn:active:not(:disabled) { background: #2a649f; }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn.ghost {
+  background: none;
+  color: rgb(244 246 250 / 75%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
+}
+.btn.ghost:hover:not(:disabled) { background: rgb(255 255 255 / 8%); }
+
+.link {
+  font-size: 12px;
+  padding: 2px 4px;
+  opacity: 0.6;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+.link:hover { opacity: 0.9; }
+/* The outline inherits opacity, so a dimmed control would show a dimmed ring. */
+.link:focus-visible, .x:focus-visible:not(:disabled), .lang:focus-visible { opacity: 1; }
+
+/* 28px hit area, glyph stays small */
+.x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+  border-radius: 6px;
+  opacity: 0.55;
+}
+.x:hover:not(:disabled) { opacity: 1; background: rgb(255 255 255 / 10%); }
+.x:disabled { opacity: 0.35; cursor: default; }
+
+.langwrap {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+}
+.lang {
+  display: block;
+  /* Text ink sits ~17.5px from the left and 18px from the bottom edge, matching the ✕ glyph (18px top, 17.5px right). */
+  padding: 7px 8.5px;
+  font-size: 12px;
+  opacity: 0.55;
+  border-radius: 4px;
+}
+.lang:hover, .lang[aria-expanded="true"] { opacity: 0.9; }
+
+.langmenu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  padding: 3px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 6px;
+  background: rgb(20 24 34 / 92%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+  display: flex;
+  flex-direction: column;
+}
+.langitem {
+  position: relative;
+  height: 26px;
+  padding: 0 10px 0 22px;
+  border-radius: 4px;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.langitem:hover { background: rgb(255 255 255 / 8%); }
+.langitem[aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #8cc1f2;
+}
+.langitem:focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar.indeterminate i { animation: none; width: 100%; opacity: 0.6; }
+  .btn { transition: none; }
+}

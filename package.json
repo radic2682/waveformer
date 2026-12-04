@@ -16,11 +16,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p setup/ui",
     "build:mcp": "node scripts/build-mcp.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "tauri": "tauri",
+    "setup:ui": "vite build --config setup/vite.config.ts",
+    "setup:build": "node scripts/build-setup.mjs",
+    "setup:dev": "node scripts/setup-dev.mjs",
+    "test:scripts": "node --test scripts/build-setup.test.mjs",
     "tauri:debug": "tauri dev --config src-tauri/tauri.debug.conf.json"
   },
   "dependencies": {

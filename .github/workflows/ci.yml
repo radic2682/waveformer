@@ -31,7 +31,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            setup/src-tauri
       # The Tauri crate embeds dist/, so the frontend is built before cargo check.
       - run: npm ci
       - run: npm run typecheck
@@ -39,6 +41,13 @@ jobs:
       - run: npm run build
       - run: cargo check --locked
         working-directory: src-tauri
+      - run: npm run test:scripts
+      # The setup window embeds its built UI.
+      - run: npm run setup:ui
+      - run: cargo test --locked
+        working-directory: setup/src-tauri
+      - run: cargo clippy --locked -- -D warnings
+        working-directory: setup/src-tauri
 
   scripts:
     name: Release scan

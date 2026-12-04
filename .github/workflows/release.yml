@@ -30,7 +30,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            setup/src-tauri
       - run: node scripts/release-scan.mjs
       - run: npm ci
       - run: npm run typecheck
@@ -46,7 +48,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --config src-tauri/tauri.updater.conf.json
+        run: |
+          npx tauri build --config src-tauri/tauri.updater.conf.json
+          node scripts/build-setup.mjs --no-main-build
       - name: Collect release files and write latest.json
         shell: pwsh
         run: |
@@ -55,7 +59,7 @@ jobs:
           $tag = "v$version"
           $out = "dist-release/$tag"
           New-Item -ItemType Directory -Force $out | Out-Null
-          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_${version}_*-setup.exe" | Select-Object -First 1
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/setup/Waveformer_${version}_x64-setup.exe" | Select-Object -First 1
           if ($null -eq $setup) { throw 'Setup -setup.exe was not generated.' }
           if (-not (Test-Path "$($setup.FullName).sig")) { throw 'Updater signature (.sig) was not generated.' }
           Copy-Item $setup.FullName, "$($setup.FullName).sig" $out
