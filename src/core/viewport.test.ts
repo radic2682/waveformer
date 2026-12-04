@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_CONTENT_PX,
+  MAX_COORD_PX,
+  MIN_FULL_PX,
   ZOOM_CEIL,
   cellSlots,
   centerOn,
@@ -19,6 +21,7 @@ import {
   needsWindow,
   overviewRect,
   panBy,
+  proxyScale,
   recordView,
   slotWindow,
   viewForRange,
@@ -32,17 +35,36 @@ import {
 const VIEW_W = 1000
 
 describe('zoom bounds', () => {
-  it('lets a short diagram shrink to the old minimum and a long one to "fit"', () => {
-    expect(zoomBounds(24, VIEW_W).min).toBe(10)
+  it('lets a diagram shrink until the whole of it is a few pixels wide', () => {
+    expect(contentWidth(24, zoomBounds(24, VIEW_W).min)).toBeLessThanOrEqual(MIN_FULL_PX + 1)
+    expect(zoomBounds(24, VIEW_W).min).toBeLessThan(1)
     const long = zoomBounds(100_000, VIEW_W)
-    expect(long.min).toBeCloseTo(0.01, 5)
+    expect(contentWidth(100_000, long.min)).toBeLessThanOrEqual(MIN_FULL_PX + 1)
     expect(long.max).toBeLessThanOrEqual(ZOOM_CEIL)
+    // a window narrower than the limit still fits the whole diagram
+    expect(contentWidth(24, zoomBounds(24, 8).min)).toBeLessThanOrEqual(9)
   })
 
-  it('keeps the content narrower than the browser can scroll', () => {
-    const b = zoomBounds(100_000, VIEW_W)
-    expect(contentWidth(100_000, b.max)).toBeLessThanOrEqual(MAX_CONTENT_PX)
-    expect(zoomBounds(100, VIEW_W).max).toBe(ZOOM_CEIL)
+  it('zooms a short diagram in until one cycle is millions of px wide, and keeps every number finite', () => {
+    const b = zoomBounds(100, VIEW_W)
+    expect(b.max).toBe(ZOOM_CEIL)
+    expect(b.max).toBeGreaterThanOrEqual(1e6)
+    // a long one is held back so content coordinates stay precise
+    const long = zoomBounds(100_000, VIEW_W)
+    expect(long.max * 100_000).toBeLessThanOrEqual(MAX_COORD_PX)
+    for (const cycles of [1, 24, 1e5, 1e9]) {
+      const bb = zoomBounds(cycles, VIEW_W)
+      expect(Number.isFinite(bb.min) && Number.isFinite(bb.max) && bb.min > 0).toBe(true)
+      expect(Number.isFinite(contentWidth(cycles, bb.max))).toBe(true)
+    }
+  })
+
+  it('maps a huge content onto the scroll bar through the proxy', () => {
+    const w = contentWidth(24, zoomBounds(24, VIEW_W).max)
+    expect(w).toBeGreaterThan(MAX_CONTENT_PX)
+    const k = proxyScale(w, VIEW_W)
+    expect(k).toBeGreaterThan(0)
+    expect(k).toBeLessThan(1)
   })
 
   it('never has max below min', () => {
@@ -65,7 +87,7 @@ describe('zoomAt', () => {
   })
 
   it('clamps at the limits and at the ends of the diagram', () => {
-    expect(zoomAt({ zoom: 200, left: 0 }, 10, 0, cycles, VIEW_W, b).zoom).toBe(b.max)
+    expect(zoomAt({ zoom: 200, left: 0 }, 1e6, 0, cycles, VIEW_W, b).zoom).toBe(b.max)
     const out = zoomAt({ zoom: b.min * 1.1, left: 0 }, 0.1, 500, cycles, VIEW_W, b)
     expect(out.zoom).toBe(b.min)
     expect(out.left).toBe(0)

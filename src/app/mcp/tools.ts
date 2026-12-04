@@ -540,10 +540,10 @@ export function coreTools(): ToolSpec[] {
     define(
       'set_zoom',
       'Ui',
-      'Set the editor zoom. Give one of: percent (100 = default, from 0.2 for very long diagrams), fit: true (the whole diagram in the window), or from_cycle and to_cycle (zoom so that range fills the window, like the box zoom). Long diagrams: fit shows them all, then zoom to the part you want. View only, remembered per tab.',
+      'Set the editor zoom. Give one of: percent (100 = default; any value from tiny, which shows the whole diagram as a few pixels, to huge, which makes one cycle very wide; it is held to what the diagram allows), fit: true (the whole diagram in the window), or from_cycle and to_cycle (zoom so that range fills the window, like the box zoom). Long diagrams: fit shows them all, then zoom to the part you want. View only, remembered per tab.',
       {
         doc_id: docIdArg,
-        percent: z.number().min(0.2).max(500).optional(),
+        percent: z.number().min(1e-6).max(2e10).optional(),
         fit: z.boolean().optional(),
         from_cycle: z.number().min(0).optional().describe('First cycle to show (with to_cycle).'),
         to_cycle: z.number().min(0).optional().describe('Last cycle to show (with from_cycle).'),

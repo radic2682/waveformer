@@ -52,6 +52,8 @@ export function overviewShown(pref: OverviewPref, cycles: number): boolean {
 /** Zoom as a percentage of the default, with decimals only where they matter ("100%", "8%", "0.35%"). */
 export function zoomPercent(zoom: number, base = 48): string {
   const p = (zoom / base) * 100
+  if (p >= 1e6) return `${p.toExponential(1).replace('e+', 'e')}%`
+  if (p < 0.01) return `${Number(p.toPrecision(2))}%`
   if (p >= 10) return `${Math.round(p)}%`
   if (p >= 1) return `${Math.round(p * 10) / 10}%`
   return `${Math.round(p * 100) / 100}%`

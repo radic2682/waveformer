@@ -11,14 +11,23 @@
  *    only moves the drawing; a new window is made when the screen gets near its edge.
  */
 
-/** Smallest and largest zoom the app ever uses (the real range also depends on the document). */
+/**
+ * Smallest and largest zoom the app ever uses (the real range also depends on the document). These are only
+ * safety limits: they keep numbers finite and the content width sane. Zooming out may go until the whole
+ * diagram is about MIN_FULL_PX wide, zooming in until one cycle is ZOOM_CEIL px wide.
+ */
 export const ZOOM_FLOOR = 1e-9
-export const ZOOM_CEIL = 240
+export const ZOOM_CEIL = 1e7
 export const ZOOM_DEFAULT = 48
 /** The browser cannot scroll much beyond 33 million px, so content stays well below that. */
 export const MAX_CONTENT_PX = 24_000_000
-/** The zoom a short diagram can be shrunk to (the old fixed minimum); long ones may go down to "fit". */
-export const ZOOM_SHORT_MIN = 10
+/** Zooming out stops when the whole diagram is this many px wide. */
+export const MIN_FULL_PX = 20
+/**
+ * Content coordinates stay below this, so the drawing keeps enough precision (the renderer works in 32-bit floats):
+ * a long diagram cannot be zoomed in as far as a short one.
+ */
+export const MAX_COORD_PX = 4e9
 
 export interface View {
   zoom: number
@@ -38,15 +47,16 @@ export function fitZoom(cycles: number, availW: number): number {
 }
 
 /**
- * Allowed zoom range. Zooming out stops at "whole diagram fits" for long diagrams (and at 10 px per cycle
- * for short ones, as before); zooming in stops at 240 px per cycle, or earlier when the content would
- * become wider than the browser can scroll.
+ * Allowed zoom range: out until the whole diagram (or dump) is a few pixels wide (MIN_FULL_PX, or "fit" when the
+ * window is narrower than that), in until one cycle is ZOOM_CEIL px wide, or earlier for a very long diagram so
+ * that the content coordinates stay precise. A content wider than the browser can scroll is fine: the scroll
+ * bar then only stands for the position (see proxyScale), for diagrams as for dumps.
  */
-export function zoomBounds(cycles: number, availW: number, virtual = false): ZoomBounds {
-  const fit = fitZoom(cycles, availW)
-  const min = clamp(Math.min(ZOOM_SHORT_MIN, fit), Math.min(ZOOM_FLOOR, fit), ZOOM_CEIL)
-  // a virtual view (a dump) is not limited by what the browser can scroll: the scroll bar is only a proxy
-  const max = Math.max(min, virtual ? ZOOM_CEIL : Math.min(ZOOM_CEIL, MAX_CONTENT_PX / Math.max(1, cycles)))
+export function zoomBounds(cycles: number, availW: number, _virtual = false): ZoomBounds {
+  const n = Math.max(1, cycles)
+  const fit = fitZoom(n, availW)
+  const min = clamp(Math.min(fit, MIN_FULL_PX / n), ZOOM_FLOOR, ZOOM_CEIL)
+  const max = Math.max(min, Math.min(ZOOM_CEIL, MAX_COORD_PX / n))
   return { min, max }
 }
 

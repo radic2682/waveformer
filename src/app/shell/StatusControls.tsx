@@ -23,14 +23,26 @@ export interface ZoomControlProps {
 }
 
 const STEPS = 1000
+/** 보통 쓰는 확대(기본 확대)가 놓이는 슬라이더 자리. 범위가 아주 넓어도 이 근처가 촘촘하다. */
+const PIVOT_AT = 600
+const PIVOT_ZOOM = 48
 
-/** 확대 값을 로그 눈금 0..1000 으로 */
+/**
+ * 확대 값을 로그 눈금 0..1000 으로. 범위가 기본 확대를 품으면 눈금을 둘로 나눠 기본 확대를 600 에 두고,
+ * 그 아래와 위를 각각 로그로 편다. 그래서 몇 자릿수를 넘나드는 범위에서도 보통 값 근처를 곱게 맞출 수 있다.
+ */
 export function zoomToSlider(z: number, min: number, max: number): number {
   const c = Math.max(min, Math.min(max, z))
+  if (min < PIVOT_ZOOM && max > PIVOT_ZOOM) {
+    return Math.round(c <= PIVOT_ZOOM ? (Math.log(c / min) / Math.log(PIVOT_ZOOM / min)) * PIVOT_AT : PIVOT_AT + (Math.log(c / PIVOT_ZOOM) / Math.log(max / PIVOT_ZOOM)) * (STEPS - PIVOT_AT))
+  }
   return Math.round((Math.log(c / min) / Math.log(max / min)) * STEPS)
 }
 
 export function sliderToZoom(v: number, min: number, max: number): number {
+  if (min < PIVOT_ZOOM && max > PIVOT_ZOOM) {
+    return v <= PIVOT_AT ? min * Math.exp((v / PIVOT_AT) * Math.log(PIVOT_ZOOM / min)) : PIVOT_ZOOM * Math.exp(((v - PIVOT_AT) / (STEPS - PIVOT_AT)) * Math.log(max / PIVOT_ZOOM))
+  }
   return min * Math.exp((v / STEPS) * Math.log(max / min))
 }
 
@@ -46,7 +58,7 @@ export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit
         className="ctl-range ctl-zoom"
         min={0}
         max={STEPS}
-        step={5}
+        step={1}
         value={zoomToSlider(zoom, min, max)}
         style={{ '--fill': `${(zoomToSlider(zoom, min, max) / STEPS) * 100}%` } as React.CSSProperties}
         disabled={!slider}

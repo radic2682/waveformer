@@ -1535,8 +1535,8 @@ export function App() {
         onCyclesChange={(n) => editApply((d) => setCycles(d, n))}
         zoomCtl={{
           zoom,
-          min: ZOOM_MIN,
-          max: ZOOM_MAX,
+          min: vcdSnap?.bounds.min ?? getViewControl()?.store.get().bounds.min ?? ZOOM_MIN,
+          max: vcdSnap?.bounds.max ?? getViewControl()?.store.get().bounds.max ?? ZOOM_MAX,
           percent: zoomPct,
           slider: !isVcd,
           onTo: (z) => zoomBy(z / zoom),
