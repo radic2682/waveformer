@@ -620,6 +620,7 @@ export const ko = {
   'tb.overview': '개요',
   'ov.range': '사이클 {from}–{to}, {span}',
   'ov.rangeTime': '시간 {from} – {to}',
+  'ov.resize': '개요 높이 바꾸기',
   'ov.title': '개요',
   'ov.hoverChanges': '전이 {n}개',
   'ov.hoverQuiet': '변화 없음',

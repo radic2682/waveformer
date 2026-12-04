@@ -1,7 +1,6 @@
 /* 개요 띠, 보이는 구간 표시, 이동과 확대 상자 */
 
-:root { --ov-h: 44px; }
-@media (max-height: 560px) { :root { --ov-h: 38px; } }
+:root { --ov-h: 96px; }
 
 /* 개요 띠가 있을 때 파형 영역은 그만큼 짧아진다 */
 .editor.has-overview > .wave-scroll { bottom: var(--ov-h); }
@@ -20,6 +19,18 @@
   z-index: 5;
   user-select: none;
 }
+/* 위쪽 가장자리: 끌어서 높이를 바꾼다 */
+.ov-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 7px;
+  cursor: ns-resize;
+  z-index: 6;
+  touch-action: none;
+}
+.ov-resize:hover, .ov-resize:active { background: var(--accent-soft); }
 .ov-name {
   flex: 0 0 var(--ov-name-w, 232px);
   width: var(--ov-name-w, 232px);
@@ -58,9 +69,10 @@
   top: 0;
   bottom: 0;
   box-sizing: border-box;
-  border: 1.5px solid var(--accent);
+  border: 2px solid var(--accent);
   border-radius: 3px;
   background: var(--accent-soft);
+  outline: 1px solid var(--paper);
   /* everything outside the rectangle is dimmed a little */
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 7%);
   cursor: grab;

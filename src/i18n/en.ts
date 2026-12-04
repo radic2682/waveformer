@@ -622,6 +622,7 @@ export const en: Messages = {
   'tb.overview': 'Overview',
   'ov.range': 'Cycles {from}–{to}, {span}',
   'ov.rangeTime': 'Time {from} – {to}',
+  'ov.resize': 'Resize overview',
   'ov.title': 'Overview',
   'ov.hoverChanges': '{n} transition{n#|s}',
   'ov.hoverQuiet': 'No changes',

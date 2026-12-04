@@ -16,12 +16,15 @@ import type { RowFeeds } from '../core/feeds'
 import { formatTime } from '../core/timefmt'
 import { shiftedValuesRounded } from '../core/rowshift'
 import { type AggBins, type RowBins, aggregateBins, rowBinsFor } from '../core/overviewBins'
-import { drawOverview } from './overviewDraw'
+import { type OvRowMeta, drawOverview } from './overviewDraw'
+import { OVERVIEW_H_DEFAULT, OVERVIEW_H_MIN, loadOverviewH, saveOverviewH } from './shell/viewPrefs'
 import { clampLeft, formatNs, leftForRectDrag, leftForTrackX, overviewRect, overviewToContent, viewForRectEdge, visibleCycleLabels, zoomAt } from '../core/viewport'
 import type { ViewControl } from './viewControl'
 import { useT } from '../i18n/react'
 
 const EDGE = 5
+const LANE_VARS = ['--lane-blue', '--lane-orange', '--lane-green', '--lane-violet', '--lane-pink', '--lane-teal', '--lane-olive']
+const LANE_FALLBACK = ['#2f7be6', '#e07a24', '#1e9e69', '#7a5cd6', '#d6487f', '#1293a8', '#5f9a1e']
 
 /** Text for the visible stretch: "Cycles 120–168, 480 ns". Uses the view store, so it follows scrolling. */
 export function RangeText({ api, className }: { api: ViewControl; className?: string }) {
@@ -71,6 +74,7 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
   const trackRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [trackW, setTrackW] = useState(0)
+  const [trackH, setTrackH] = useState(0)
   const [themeTick, setThemeTick] = useState(0)
   const drag = useRef<{ mode: 'pan' | 'left' | 'right'; startX: number; start: { zoom: number; left: number } } | null>(null)
   const [dragging, setDragging] = useState<'pan' | 'edge' | null>(null)
@@ -78,10 +82,37 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
   const aggRef = useRef<AggBins | null>(null)
   const [hover, setHover] = useState<{ x: number; tipX: number; text: string[] } | null>(null)
 
+  // 개요 높이: 위쪽 가장자리를 끌어 바꾸고 기억한다. 값은 편집 영역이 읽는 --ov-h 로 둔다.
+  const [ovH, setOvH] = useState(loadOverviewH)
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--ov-h', ovH + 'px')
+  }, [ovH])
+  const resize = useRef<{ y: number; h: number } | null>(null)
+  const maxH = () => Math.max(OVERVIEW_H_MIN, Math.floor((trackRef.current?.closest('.editor')?.clientHeight ?? 600) * 0.6))
+  function onResizeDown(e: React.PointerEvent) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+    resize.current = { y: e.clientY, h: ovH }
+  }
+  function onResizeMove(e: React.PointerEvent) {
+    const r = resize.current
+    if (r) setOvH(Math.max(OVERVIEW_H_MIN, Math.min(maxH(), Math.round(r.h + r.y - e.clientY))))
+  }
+  function onResizeUp() {
+    if (!resize.current) return
+    resize.current = null
+    saveOverviewH(ovH)
+  }
+
   useLayoutEffect(() => {
     const el = trackRef.current
     if (!el) return
-    const read = () => setTrackW(Math.floor(el.clientWidth))
+    const read = () => {
+      setTrackW(Math.floor(el.clientWidth))
+      setTrackH(Math.floor(el.clientHeight))
+    }
     read()
     const ro = new ResizeObserver(read)
     ro.observe(el)
@@ -105,7 +136,7 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
   useEffect(() => {
     const canvas = canvasRef.current
     const host = trackRef.current
-    if (!canvas || !host || trackW < 8) return
+    if (!canvas || !host || trackW < 8 || trackH < 8) return
     const dpr = window.devicePixelRatio || 1
     const H = host.clientHeight
     canvas.width = Math.round(trackW * dpr)
@@ -116,17 +147,26 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
     // one bin per CSS pixel column; every row's bins are cached on its data, so only new rows cost anything
     const bins = trackW
     const rows: (RowBins | null)[] = []
+    const meta: OvRowMeta[] = []
+    const palette = LANE_VARS.map((v, k) => cssColor(host, v, LANE_FALLBACK[k]!))
+    let lane = 0
     const rowIndex = new Map<string, number>()
     for (const d of doc.domains) {
       const slots = slotCount(doc, d)
       for (const r of d.rows) {
         // 칸막이는 칸이 없으니 얇은 빈 줄로 둔다
+        rowIndex.set(r.id, rows.length)
         if (r.kind === 'divider') {
-          rowIndex.set(r.id, rows.length)
           rows.push(null)
+          meta.push({ kind: 'divider', color: r.color && !r.color.startsWith('var(') ? r.color : cssColor(host, '--divider-strong', '#999'), style: r.divider?.style })
           continue
         }
-        rowIndex.set(r.id, rows.length)
+        // 행 색이 없으면 줄마다 다른 색을 돌려 쓴다
+        meta.push({
+          kind: r.kind,
+          color: r.kind === 'clock' ? cssColor(host, '--clock', '#1e9e69') : (r.color && !r.color.startsWith('var(') ? r.color : palette[lane % palette.length]!),
+        })
+        lane += 1
         if (r.src) {
           // a dump row takes its data from the source (null while it loads: an empty lane)
           const feed = feeds?.(r, slots) ?? null
@@ -157,6 +197,7 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
       W: trackW,
       H,
       rows,
+      meta,
       agg,
       colors: {
         ink: cssColor(host, '--accent', '#1f7ae0'),
@@ -164,12 +205,13 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
         x: cssColor(host, '--vcd-x', '#cf4a3c'),
         z: cssColor(host, '--vcd-z', '#e0a424'),
         gap: cssColor(host, '--text-dim', '#888'),
+        divider: cssColor(host, '--divider-strong', '#999'),
       },
       regions: (doc.regions ?? []).map((r) => ({ a: r.t0 / total, b: r.t1 / total, color: cssColor(host, `--vcd-hl-${r.color}`, '#e0c424') })),
       markers: doc.markers.map((m) => m.t / total),
       gaps,
     })
-  }, [doc, trackW, themeTick, feeds])
+  }, [doc, trackW, trackH, themeTick, feeds])
 
   /* ── geometry ── */
   const map = { trackW: Math.max(1, trackW), contentW: Math.max(1, snap.contentW) }
@@ -278,6 +320,21 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
 
   return (
     <div className="overview" style={{ '--ov-name-w': `${nameW}px` } as React.CSSProperties} role="group" aria-label={tr('ov.title')}>
+      <div
+        className="ov-resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={tr('ov.resize')}
+        title={tr('ov.resize')}
+        onPointerDown={onResizeDown}
+        onPointerMove={onResizeMove}
+        onPointerUp={onResizeUp}
+        onPointerCancel={onResizeUp}
+        onDoubleClick={() => {
+          setOvH(OVERVIEW_H_DEFAULT)
+          saveOverviewH(OVERVIEW_H_DEFAULT)
+        }}
+      />
       <div className="ov-name">
         <span className="ov-title">{tr('ov.title')}</span>
         <RangeText api={api} className="ov-range" />

@@ -23,6 +23,28 @@ export function saveOverviewPref(p: OverviewPref): void {
   }
 }
 
+/** Height of the overview strip in px, set by dragging its top edge and remembered. */
+export const OVERVIEW_H_DEFAULT = 96
+export const OVERVIEW_H_MIN = 44
+const KEY_H = 'waveformer.overviewH'
+
+export function loadOverviewH(): number {
+  try {
+    const n = Number(localStorage.getItem(KEY_H))
+    return Number.isFinite(n) && n >= OVERVIEW_H_MIN && n <= 600 ? Math.round(n) : OVERVIEW_H_DEFAULT
+  } catch {
+    return OVERVIEW_H_DEFAULT
+  }
+}
+
+export function saveOverviewH(h: number): void {
+  try {
+    localStorage.setItem(KEY_H, String(Math.round(h)))
+  } catch {
+    // storage may be blocked; the size just is not remembered
+  }
+}
+
 export function overviewShown(pref: OverviewPref, cycles: number): boolean {
   return pref === 'on' || (pref === 'auto' && cycles >= OVERVIEW_AUTO_CYCLES)
 }

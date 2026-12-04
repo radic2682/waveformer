@@ -18,6 +18,8 @@ export interface RowBins {
   level: Uint8Array
   /** bit 1: X in this part, bit 2: Z */
   xz: Uint8Array
+  /** bit rows: 0 low all through the part, 1 both levels, 2 high all through (bus rows: 0) */
+  hi: Uint8Array
   /** at the first part of an isolated short event: how many parts it covers (1 or 2), else 0 */
   ev: Uint8Array
   /** busy in most of the parts (a clock, a counter): it would drown everything else in the aggregate heat */
@@ -40,7 +42,8 @@ export function computeRowBins(ser: RowSeries, slots: number, bins: number): Row
   const level = new Uint8Array(bins)
   const xz = new Uint8Array(bins)
   const ev = new Uint8Array(bins)
-  const out: RowBins = { bins, slots, counts, level, xz, ev, dense: false }
+  const hi = new Uint8Array(bins)
+  const out: RowBins = { bins, slots, counts, level, xz, hi, ev, dense: false }
   if (slots <= 0 || bins <= 0) return out
   const per = slots / bins
   const hasXz = ser.xs(0, slots) + ser.zs(0, slots) > 0
@@ -56,6 +59,11 @@ export function computeRowBins(ser: RowSeries, slots: number, bins: number): Row
     const c = te - ts
     counts[i] = c
     level[i] = c === 0 ? 0 : c <= Math.max(2, per / 8) ? 1 : 2
+    if (ser.bit) {
+      const o = ser.ones(s, Math.min(e, slots))
+      const len = Math.min(e, slots) - s
+      hi[i] = o <= 0 ? 0 : o >= len ? 2 : 1
+    }
     if (hasXz) {
       const sl = Math.min(s, slots - 1)
       const el = Math.min(e, slots)

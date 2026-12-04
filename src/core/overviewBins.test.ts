@@ -92,3 +92,11 @@ describe('overview bins', () => {
     expect(rowBinsFor(w, w, 1000, 120, true)).not.toBe(a)
   })
 })
+
+describe('bit level per part', () => {
+  it('marks parts as low, mixed or high', () => {
+    const values = ['0', '0', '0', '0', '1', '1', '1', '1', '0', '1', '0', '0']
+    const b = computeRowBins(ser(values), 12, 3)
+    expect(Array.from(b.hi)).toEqual([0, 2, 1])
+  })
+})
