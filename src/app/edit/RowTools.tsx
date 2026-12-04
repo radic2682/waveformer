@@ -164,8 +164,8 @@ export function rowMenuItems({
       { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: onGroup },
     ],
     actions.onShift && [
-      { key: 'shift-left', icon: ArrowLeft, label: t('rowMenu.shiftLeft'), shortcut: 'Alt+←', onSelect: () => actions.onShift?.(-0.5) },
-      { key: 'shift-right', icon: ArrowRight, label: t('rowMenu.shiftRight'), shortcut: 'Alt+→', onSelect: () => actions.onShift?.(0.5) },
+      { key: 'shift-left', icon: ArrowLeft, label: t('rowMenu.shiftLeft'), shortcut: 'Alt+Shift+←', onSelect: () => actions.onShift?.(-0.5) },
+      { key: 'shift-right', icon: ArrowRight, label: t('rowMenu.shiftRight'), shortcut: 'Alt+Shift+→', onSelect: () => actions.onShift?.(0.5) },
       { key: 'shift-reset', icon: ArrowCounterClockwise, label: t('rowMenu.shiftReset'), disabled: !shifted, onSelect: () => actions.onShift?.(null) },
     ],
     extra,

@@ -2175,7 +2175,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       const v = navApiRef.current
       let used = true
       if (e.altKey) {
-        if (e.key === 'ArrowLeft') v.back()
+        // Alt+Shift+←/→ 는 행 밀기다
+        if (e.shiftKey) used = false
+        else if (e.key === 'ArrowLeft') v.back()
         else if (e.key === 'ArrowRight') v.forward()
         else used = false
       } else if (e.key === 'ArrowLeft') v.panBy(e.shiftKey ? -0.9 : -0.25)
@@ -2209,7 +2211,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       e.preventDefault()
       return
     }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) {
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (k === 'arrowleft' || k === 'arrowright')) {
       const ids = shiftTargetIds()
       if (ids.length) {
         shiftRows(ids, k === 'arrowleft' ? -0.5 : 0.5)

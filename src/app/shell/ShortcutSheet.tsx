@@ -36,7 +36,7 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
       [['Alt', { key: 'sc.drag' }], 'sc.dimension'],
       [['Ctrl', { key: 'sc.drag' }], 'sc.rangeSelect'],
       [['Esc'], 'sc.deselect'],
-      [['Alt', '←', '→'], 'sc.shiftRows'],
+      [['Alt', 'Shift', '←', '→'], 'sc.shiftRows'],
     ],
   },
   {
