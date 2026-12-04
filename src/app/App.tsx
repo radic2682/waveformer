@@ -1276,19 +1276,19 @@ export function App() {
       <div className="toolbar" ref={toolbarRef}>
         <div className="tb-group">
           <button type="button" className="tb-btn" title={t('tb.newTip')} aria-label={t('tb.new')} onClick={() => void newDoc()}>
-            <FilePlus size={17} />
+            <FilePlus size={16} />
           </button>
           <span className="tb-split">
             <button type="button" className="tb-btn" title={t('tb.openTip')} aria-label={t('tb.open')} onClick={() => void openDoc()}>
-              <FolderOpen size={17} />
+              <FolderOpen size={16} />
             </button>
             <button type="button" className="tb-btn caret" title={t('tb.openMore')} aria-label={t('tb.openMore')} aria-haspopup="menu" onClick={openRecentMenu}>
-              <CaretDown size={10} weight="bold" />
+              <CaretDown size={12} weight="bold" />
             </button>
           </span>
           <span className="tb-split">
             <button type="button" className="tb-btn" title={t('tb.saveTip')} aria-label={t('tb.save')} onClick={() => void saveDoc(false)}>
-              <FloppyDisk size={17} />
+              <FloppyDisk size={16} />
             </button>
             <button
               type="button"
@@ -1301,17 +1301,17 @@ export function App() {
                 setSaveMenu({ x: r.left, y: r.bottom + 4 })
               }}
             >
-              <CaretDown size={10} weight="bold" />
+              <CaretDown size={12} weight="bold" />
             </button>
           </span>
         </div>
         <div className="tb-sep" />
         <div className="tb-group">
           <button type="button" className="tb-btn" title={t('tb.undoTip')} aria-label={t('tb.undo')} disabled={!canUndoNow} onClick={() => stepRef.current.undo()}>
-            <ArrowCounterClockwise size={17} />
+            <ArrowCounterClockwise size={16} />
           </button>
           <button type="button" className="tb-btn" title={t('tb.redoTip')} aria-label={t('tb.redo')} disabled={!canRedoNow} onClick={() => stepRef.current.redo()}>
-            <ArrowClockwise size={17} />
+            <ArrowClockwise size={16} />
           </button>
         </div>
         <div className="tb-sep" />
@@ -1355,7 +1355,7 @@ export function App() {
                 <ZoomBoxIcon />
               </button>
               <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
-                <PictureInPicture size={17} />
+                <PictureInPicture size={16} />
               </button>
               <div className="tb-sep" />
               <button
@@ -1366,7 +1366,7 @@ export function App() {
                 aria-pressed={viewMode}
                 onClick={toggleViewMode}
               >
-                <Eye size={17} />
+                <Eye size={16} />
               </button>
             </div>
           </>
@@ -1396,7 +1396,7 @@ export function App() {
             setExportMenu({ x: r.left, y: r.bottom + 4 })
           }}
         >
-          <ImageSquare size={16} /> {t('tb.export')} <CaretDown size={11} />
+          <ImageSquare size={16} /> {t('tb.export')} <CaretDown size={12} />
         </button>
         {!compact && (
           <span className="tb-split">
@@ -1414,7 +1414,7 @@ export function App() {
                 setCopyMenu({ x: r.right - 190, y: r.bottom + 4 })
               }}
             >
-              <CaretDown size={11} />
+              <CaretDown size={12} />
             </button>
           </span>
         )}

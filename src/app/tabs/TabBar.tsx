@@ -177,7 +177,7 @@ export function TabBar({
                 }
               }}
             >
-              {t.kind === 'vcd' && <Waveform size={13} className="tab-icon" aria-hidden="true" />}
+              {t.kind === 'vcd' && <Waveform size={14} className="tab-icon" aria-hidden="true" />}
               <span className="tab-name">{displayName(t)}</span>
               <button type="button" className="tab-x" title={tr('tabs.closeTip')} aria-label={tr('tabs.close', { name: displayName(t) })} tabIndex={-1} onClick={() => onClose(t.id)}>
                 <svg viewBox="0 0 10 10" aria-hidden="true" className="tab-x-icon">

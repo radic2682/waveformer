@@ -5,7 +5,7 @@
 .tb-split > .tb-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .tb-split > .tb-btn.caret { min-width: 15px; width: 15px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--text-dim); }
 .tb-split:hover > .tb-btn { background: var(--chrome-hover); color: var(--ink); }
-.tb-split > .tb-btn:active { background: var(--divider); }
+.tb-split > .tb-btn:active { background: var(--chrome-press); }
 
 /* ── Tool group: icon and label, labels drop when the bar is tight ── */
 .seg.tools button { gap: 5px; }
@@ -48,7 +48,7 @@
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .fb-btn:hover:not(:disabled):not(.on) { background: var(--chrome-hover); color: var(--ink); }
-.fb-btn:active:not(:disabled) { background: var(--divider); }
+.fb-btn:active:not(:disabled) { background: var(--chrome-press); }
 .fb-btn.on { background: var(--accent-soft); color: var(--accent-text); }
 .fb-btn.danger { color: var(--danger-text); }
 .fb-btn:disabled { opacity: .4; }
@@ -116,3 +116,4 @@
 /* ── Edit tool: sub-mode strip at the start of the format bar ─────── */
 .fb-item.fb-lead { gap: 12px; }
 .edit-strip button svg { flex: 0 0 auto; }
+.fb-item.fb-lead .fb-sep { margin-right: 0; }

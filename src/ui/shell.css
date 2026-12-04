@@ -74,7 +74,7 @@
   color: var(--text-dim);
 }
 .tab-new:hover { background: var(--chrome-hover); color: var(--ink); }
-.tab-new:active { background: var(--divider); }
+.tab-new:active { background: var(--chrome-press); }
 
 /* ── 시작 화면 ───────────────────────────────────────────────────── */
 .start { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--paper); }
@@ -102,7 +102,7 @@
 .start-act kbd { padding: 2px 5px; border: 1px solid var(--divider); border-radius: var(--radius-sm); color: var(--text-dim); font: 600 11px/1 var(--font-ui); }
 .start-act.primary kbd { border-color: currentColor; }
 .start-act:hover { background: var(--chrome-hover); border-color: var(--divider-strong); }
-.start-act:active { background: var(--divider); }
+.start-act:active { background: var(--chrome-press); }
 .start-act.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .start-act.primary kbd { color: inherit; opacity: .8; }
 .start-act.primary:hover { filter: brightness(1.1); background: var(--accent-fill); }
@@ -128,7 +128,7 @@
   text-align: left;
 }
 .start-recent button:hover { background: var(--chrome-hover); }
-.start-recent button:active { background: var(--divider); }
+.start-recent button:active { background: var(--chrome-press); }
 .start-recent svg { flex: 0 0 auto; color: var(--text-dim); }
 .start-rname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-rdir { flex: 0 1 auto; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 11.5px; }
@@ -184,8 +184,8 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 .upd-err { color: var(--danger); }
 
 /* ── 상태 표시줄 오른쪽: 사이클 수, 행 높이, 확대 ─────────────────── */
-.status-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 22px; }
-.ctl-group { display: inline-flex; align-items: center; gap: 3px; height: 22px; }
+.status-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--h-status-item); }
+.ctl-group { display: inline-flex; align-items: center; gap: 3px; height: var(--h-status-item); }
 .ctl-icon { color: var(--text-muted); flex: 0 0 auto; }
 .ctl-btn, .ctl-pct {
   display: inline-flex;
@@ -203,7 +203,7 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
   font-variant-numeric: tabular-nums;
 }
 .ctl-btn:hover:not(:disabled), .ctl-pct:hover { background: var(--chrome-hover); color: var(--text-strong); }
-.ctl-btn:active:not(:disabled), .ctl-pct:active { background: var(--divider); }
+.ctl-btn:active:not(:disabled), .ctl-pct:active { background: var(--chrome-press); }
 .ctl-btn:disabled { opacity: .4; }
 .ctl-pct { min-width: 46px; padding: 0 6px; }
 /* focus rings come from the global :focus-visible rule; the number field gets the field style */

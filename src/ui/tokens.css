@@ -24,6 +24,7 @@
   --h-chip: 20px;
   /* the format bar (second row) and the status bar share this height */
   --h-bar2: 36px;
+  --h-status-item: 22px;
   --pane-gap: 6px;
   --topbar-h: var(--h-titlebar);
   --tabbar-h: var(--h-titlebar);
@@ -47,6 +48,7 @@
   --chrome: #f6f6f6;
   --chrome-active: #ececec;
   --chrome-hover: #e6e6e6;
+  --chrome-press: #d4d4d4;
   --field: #ececed;
   --field-hover: #e2e2e3;
   --row-alt: #fafafa;
@@ -158,6 +160,7 @@
   --chrome: #2e2e2f;
   --chrome-active: #454545;
   --chrome-hover: #4a4a4a;
+  --chrome-press: #3a3a3a;
   --field: #282829;
   --field-hover: #303031;
   --row-alt: #3d3d3d;
@@ -238,6 +241,7 @@
     --chrome: #2e2e2f;
     --chrome-active: #454545;
     --chrome-hover: #4a4a4a;
+    --chrome-press: #3a3a3a;
     --field: #282829;
     --field-hover: #303031;
     --row-alt: #3d3d3d;

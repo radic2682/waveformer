@@ -61,7 +61,7 @@ function dumpItems(p: FormatBarProps, t: Tr): Item[] {
       node: (
         <>
           <Btn title={t('vcd.fmt.addRegionTip')} onClick={dump.onAddRegion}>
-            <Plus size={12} weight="bold" /> {t('vcd.fmt.addRegion')}
+            <Plus size={14} weight="bold" /> {t('vcd.fmt.addRegion')}
           </Btn>
           <Btn on={dump.paneOpen} title={t('vcd.regionListTip')} onClick={dump.onTogglePane}>
             {t('vcd.fmt.counts', { r: doc.regions?.length ?? 0, m: doc.markers.length })}
@@ -150,7 +150,7 @@ export function Bar({ items, resetKey, label, className = '' }: { items: Item[];
             setMore({ x: r.right - 260, y: r.bottom + 4 })
           }}
         >
-          <DotsThree size={18} weight="bold" />
+          <DotsThree size={16} weight="bold" />
         </button>
       )}
       {more && hidden.length > 0 && (
@@ -543,7 +543,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
               <>
                 <Label>{t('fb.shift')}</Label>
                 <Btn title={t('fb.shiftLeftTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, -0.5))}>
-                  <CaretLeft size={12} weight="bold" />
+                  <CaretLeft size={14} weight="bold" />
                 </Btn>
                 <Field
                   label={t('fb.shift')}
@@ -558,7 +558,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
                   }}
                 />
                 <Btn title={t('fb.shiftRightTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, 0.5))}>
-                  <CaretRight size={12} weight="bold" />
+                  <CaretRight size={14} weight="bold" />
                 </Btn>
               </>
             ),

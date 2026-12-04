@@ -112,7 +112,7 @@ export function CyclesStepper({ cycles, min, max, onChange }: { cycles: number; 
   return (
     <span className="ctl-group ctl-cycles" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
       <button type="button" className="ctl-btn" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={cycles <= min} onClick={() => onChange(cycles - 1)}>
-        <Minus size={12} />
+        <Minus size={14} />
       </button>
       <input
         className="ctl-num"
@@ -131,7 +131,7 @@ export function CyclesStepper({ cycles, min, max, onChange }: { cycles: number; 
       />
       <span className="ctl-unit">{t('status.cyclesUnit')}</span>
       <button type="button" className="ctl-btn" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={cycles >= max} onClick={() => onChange(cycles + 1)}>
-        <Plus size={12} />
+        <Plus size={14} />
       </button>
     </span>
   )

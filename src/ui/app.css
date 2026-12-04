@@ -131,7 +131,7 @@ img { -webkit-user-drag: none; }
 }
 .winbtn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.1; }
 .winbtn:hover { background: var(--chrome-hover); color: var(--ink); }
-.winbtn:active { background: var(--divider); }
+.winbtn:active { background: var(--chrome-press); }
 .winbtn-close:active { background: var(--wc-close); filter: brightness(.9); }
 .winbtn-close:hover { background: var(--wc-close); color: var(--on-solid); }
 
@@ -174,7 +174,7 @@ img { -webkit-user-drag: none; }
 .tb-text { padding: 0 9px; font-size: 12.5px; height: var(--h-btn); }
 
 .tb-btn:hover:not(:disabled), .tb-text:hover { background: var(--chrome-hover); color: var(--ink); }
-.tb-btn:active:not(:disabled), .tb-text:active { background: var(--divider); }
+.tb-btn:active:not(:disabled), .tb-text:active { background: var(--chrome-press); }
 .tb-btn:disabled { opacity: .4; }
 
 .tb-num {
@@ -215,7 +215,7 @@ img { -webkit-user-drag: none; }
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .seg button:hover:not(.on) { background: var(--chrome-hover); color: var(--ink); }
-.seg button:active:not(.on) { background: var(--divider); }
+.seg button:active:not(.on) { background: var(--chrome-press); }
 .seg button:focus-visible { outline-offset: -2px; }
 .seg button.on {
   background: var(--accent-soft);
@@ -468,7 +468,7 @@ img { -webkit-user-drag: none; }
   text-align: left;
 }
 .add-domain:hover { background: var(--chrome-hover); color: var(--ink); }
-.add-domain:active { background: var(--divider); }
+.add-domain:active { background: var(--chrome-press); }
 
 /* bus 값 입력, 화살표 레이블 입력 */
 .bus-editor, .label-editor {
@@ -547,7 +547,7 @@ img { -webkit-user-drag: none; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: var(--h-chip);
+  height: var(--h-status-item);
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -558,13 +558,13 @@ img { -webkit-user-drag: none; }
 }
 .status-tool:hover { filter: brightness(1.1); }
 .status-tool:active { filter: brightness(.92); }
-.status-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
-.status-sep { flex: 0 0 auto; width: 1px; height: 14px; margin: 0 4px; background: var(--divider); }
+.status-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: var(--h-status-item); }
+.status-sep { flex: 0 0 auto; width: 1px; height: 16px; margin: 0 4px; background: var(--divider); }
 .status-btn, .status-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 22px;
+  height: var(--h-status-item);
   padding: 0 7px;
   border: 0;
   border-radius: var(--radius);
@@ -574,11 +574,11 @@ img { -webkit-user-drag: none; }
   font-variant-numeric: tabular-nums;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.status-chip { height: var(--h-chip); padding: 0 6px; border-radius: var(--radius-sm); background: var(--chrome-active); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.status-chip { height: var(--h-status-item); padding: 0 6px; border-radius: var(--radius-sm); background: var(--chrome-active); color: var(--text-muted); font-size: 11px; font-weight: 600; }
 .status-chip.static, span.status-chip { cursor: default; }
 button.status-chip { cursor: pointer; }
 .status-btn:hover, button.status-chip:hover { background: var(--chrome-hover); color: var(--text-strong); }
-.status-btn:active, button.status-chip:active { background: var(--divider); }
+.status-btn:active, button.status-chip:active { background: var(--chrome-press); }
 .status-meta { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
 
@@ -665,7 +665,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 .btn:hover { background: var(--chrome-hover); }
-.btn:active { background: var(--divider); }
+.btn:active { background: var(--chrome-press); }
 .btn.primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.1); background: var(--accent-fill); }
 .btn.primary:active { filter: brightness(.92); }
@@ -792,3 +792,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .blk-bg rect { fill: var(--paper); }
 .blk-bg line { stroke: var(--divider); }
+
+/* Row-kind badge: the buttons sit inside an overflow-hidden frame, so the focus ring goes inside */
+.nm-kind button:focus-visible { outline-offset: -2px; }
