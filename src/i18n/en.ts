@@ -105,6 +105,8 @@ export const en: Messages = {
   'gap.addDomain': 'Add gap (domain)',
   'gap.deleteRow': 'Delete gap (row)',
   'gap.deleteDomain': 'Delete gap (domain)',
+  'gap.add': 'Add gap',
+  'gap.placeHint': 'Press a cycle boundary to place the gap. Hold Shift to place it across the domain.',
   'rowMenu.up': 'Move up',
   'rowMenu.down': 'Move down',
   'rowMenu.deleteN': 'Delete {count} rows',

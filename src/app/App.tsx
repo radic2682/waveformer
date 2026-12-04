@@ -10,6 +10,7 @@ import {
   ArrowClockwise,
   ArrowCounterClockwise,
   CaretDown,
+  WaveSine,
   Copy,
   DotsThree,
   FilePlus,
@@ -71,7 +72,7 @@ import { getViewControl } from './viewControl'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
 import { ContextMenu } from './menu/ContextMenu'
-import { menuLabel } from './menu/model'
+import { joinMenu, menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
 import { DumpStatus } from './DumpStatus'
 import { ZoomBoxIcon } from './ZoomBoxIcon'
@@ -1580,10 +1581,12 @@ export function App() {
           label={menuLabel(t('tool.draw'))}
           autoFocus
           onClose={() => setToolMenu(null)}
-          entries={[
+          entries={joinMenu([
             { key: 'draw', icon: Hand, label: t('tool.drawValues'), shortcut: 'B', current: !painterOn, onSelect: () => setTool('draw') },
             { key: 'painter', icon: PaintBrush, label: t('tool.copyFormat'), shortcut: 'P', current: painterOn, onSelect: () => setTool('painter') },
-          ]}
+          ], [
+            { key: 'gap', icon: WaveSine, label: t('gap.add'), disabled: viewMode || isVcd, onSelect: () => { setTool('draw'); commandsRef.current?.placeGap?.() } },
+          ])}
         />
       )}
       {saveMenu && (

@@ -12,7 +12,7 @@ import { duplicateRows } from '../src/core/rowops'
 import { setRowAnalog, setRowColorByValue } from '../src/core/analog'
 import { addValueMap, assignValueMap, mapById, parseMapList, removeValueMap, updateValueMap } from '../src/core/valuemap'
 import { canMergeSegments, emptyFor, isSegRow, mergeSegments, segmentAt, splitSegment } from '../src/core/segments'
-import { addGap, findGap, removeGap, validGapBoundary } from '../src/core/gaps'
+import { addGap, findGap, moveGap, removeGap, validGapBoundary } from '../src/core/gaps'
 import { RADIUS_MAX, applyStyleToKind, rowStyleOf, setRowStyle } from '../src/core/rowstyle'
 import {
   type ClockSpec,
@@ -886,6 +886,22 @@ export const OPS: OpDef[] = [
         throw new ToolError(`No gap at cycle ${a.cycle} on ${label}. See describe_diagram for the gaps.`)
       }
       return { doc: removeGap(doc, domain.id, b, rowId), note: `Removed the gap at cycle ${a.cycle} on ${label}.` }
+    },
+  ),
+  defineOp(
+    'move_gap',
+    'Move a time-break mark to another cycle boundary. With "row" it moves that row\'s gap; without it, the whole-domain gap. from_cycle is where it is now, to_cycle where it goes.',
+    { from_cycle: cycleNum('Boundary position of the gap now, as given to add_gap.'), to_cycle: cycleNum('Boundary position to move it to.'), row: rowArg.optional().describe('Row whose gap to move. Omit for the whole-domain gap.'), domain: domainArg },
+    (doc, a) => {
+      const { domain, rowId, label } = gapTarget(doc, a.row, a.domain)
+      const from = cycleToBoundary(a.from_cycle, 'from_cycle')
+      const to = cycleToBoundary(a.to_cycle, 'to_cycle')
+      const gap = findGap(domain, from, rowId)
+      if (!gap) throw new ToolError(`No gap at cycle ${a.from_cycle} on ${label}. See describe_diagram for the gaps.`)
+      if (!validGapBoundary(doc, domain, to)) throw new ToolError(`cycle ${a.to_cycle} is not a valid gap position in domain "${domain.name}".`)
+      const next = moveGap(doc, domain.id, gap.id, to)
+      if (next === doc && from !== to) throw new ToolError(`There is already a gap at cycle ${a.to_cycle} on ${label}.`)
+      return { doc: next, note: `Moved the gap on ${label} from cycle ${a.from_cycle} to cycle ${a.to_cycle}.` }
     },
   ),
   defineOp(

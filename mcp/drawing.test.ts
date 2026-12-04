@@ -16,9 +16,17 @@ const base = () =>
 const rowOf = (doc: ReturnType<typeof buildDoc>, name: string) => viewDoc(trimDoc(doc)).domains.flatMap((d) => d.rows).find((r) => r.name === name)!
 
 describe('gap ops', () => {
+  it('moves a gap and refuses an occupied or missing one', () => {
+    const doc = run(base(), { op: 'add_gap', row: 'req', cycle: 4 }, { op: 'add_gap', row: 'req', cycle: 8 })
+    const moved = run(doc, { op: 'move_gap', row: 'req', from_cycle: 4, to_cycle: 6 })
+    expect(moved.domains[0]!.gaps!.map((g) => g.b)).toEqual([12, 16])
+    expect(() => run(doc, { op: 'move_gap', row: 'req', from_cycle: 4, to_cycle: 8 })).toThrow(/already a gap/)
+    expect(() => run(doc, { op: 'move_gap', row: 'req', from_cycle: 5, to_cycle: 6 })).toThrow(/No gap/)
+  })
+
   it('registers add_gap, remove_gap, set_row_style and add_text', () => {
     const names = OPS.map((o) => o.name)
-    for (const n of ['add_gap', 'remove_gap', 'set_row_style', 'add_text']) expect(names).toContain(n)
+    for (const n of ['add_gap', 'move_gap', 'remove_gap', 'set_row_style', 'add_text']) expect(names).toContain(n)
   })
 
   it('adds a row gap and a whole-domain gap, and shows both in the description', () => {

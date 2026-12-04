@@ -61,6 +61,9 @@ import {
   rowIndexAtY,
   rowSpanY,
   busShape,
+  HEADER_H,
+  layoutGaps,
+  type GapSpan,
   segments as segmentsOf,
   waveBox,
 } from '../core/geometry'
@@ -77,7 +80,7 @@ import { setRowBits } from '../core/rowbits'
 import { type EditorCommands, type EditorTool, type SegmentSelection, deriveSelectionInfo, sameSelectionInfo, type SelectionInfo } from './edit/selectionInfo'
 import { BitsField } from './edit/BitsField'
 import { deleteCycle, insertCycle } from '../core/cycles'
-import { addGap, nearestGapBoundary } from '../core/gaps'
+import { addGap, gapById, moveGap, nearestGapBoundary, removeGapById } from '../core/gaps'
 import { gapMenuItems } from './edit/gapMenu'
 import { RowStylePanel } from './edit/RowStylePanel'
 import { MAX_MARKERS, addMarker, clearMarkers, deleteMarker, renameMarker } from '../core/markers'
@@ -319,6 +322,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [hoverAnchor, setHoverAnchor] = useState<AnchorPoint | null>(null)
   /** 그리기 도구에서 전이 점을 눌렀을 때의 처음 자리. 끌지 않고 놓으면 그 자리의 칸 누르기로 되돌린다. */
   const linkStart = useRef<{ snap: DownSnap; x: number; y: number } | null>(null)
+  /** 고른 물결표와 끌어 옮기는 중인 물결표, 마우스가 올라간 물결표 */
+  const [selGap, setSelGap] = useState<{ domainId: string; id: string } | null>(null)
+  const [hoverGap, setHoverGap] = useState<string | null>(null)
+  const gapDrag = useRef<{ domainId: string; id: string; b: number; began: boolean } | null>(null)
+  /** 물결표 넣기: 켜면 경계를 눌러(끌어 맞춰) 놓는다 */
+  const [gapPlace, setGapPlace] = useState(false)
+  const [gapGhost, setGapGhost] = useState<{ x: number; y0: number; y1: number; b: number; domainId: string; rowId: string | null } | null>(null)
   const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
   const [busSel, setBusSel] = useState<{ rowId: string; domainId: string; a: number; b: number } | null>(null)
@@ -424,8 +434,32 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     setBusSel(null)
     setCursor(null)
     anchorRef.current = null
+    setSelGap(null)
     setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
     onSelectArrow(null)
+  }
+
+  /** 물결표를 누를 수 있는 곳(선 위 6px) */
+  function gapAt(p: { x: number; y: number }): GapSpan | null {
+    if (viewMode || isDump || (tool !== 'draw' && tool !== 'select' && tool !== 'link')) return null
+    for (const s of layoutGaps(layout)) {
+      if (Math.abs(p.x - s.x) > 6) continue
+      if ((p.y >= s.body.y0 && p.y <= s.body.y1) || (s.head && p.y >= s.head.y0 && p.y <= s.head.y1)) return s
+    }
+    return null
+  }
+
+  /** 눌린 자리에서 물결표를 놓을 곳(행 하나 또는 도메인 전체)을 구한다 */
+  function gapSpotAt(p: { x: number; y: number }, wholeDomain: boolean) {
+    const it = itemAtY(layout, p.y)
+    if (!it) return null
+    const band = bandOf(layout, it.domain.id)
+    if (!band) return null
+    const b = nearestGapBoundary(p.x / band.slotW, band.slots, grain)
+    const row = it.kind === 'row' && it.row.kind !== 'clock' && !wholeDomain ? it : null
+    const y0 = row ? row.y + 2 : band.y0 - HEADER_H
+    const y1 = row ? row.y + row.h - 2 : band.y1
+    return { x: b * band.slotW, y0, y1, b, domainId: it.domain.id, rowId: row ? row.id : null }
   }
 
   // 문서가 바뀌어 사라진 칸을 가리키는 선택과 표지는 정리한다
@@ -667,6 +701,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (e.button !== 0) return
+    if (gapPlace) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setGapGhost(gapSpotAt(local(e), e.shiftKey))
+      return
+    }
     if (tool === 'markup') return
     // zoom-box mode: any drag across the waves is a zoom box (a click does nothing)
     if (zoomBox) {
@@ -706,7 +745,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   function downAt(e: DownSnap, noLink = false) {
     setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
     setSelDim(null)
+    setSelGap(null)
     const p = local(e)
+    const gh = gapAt(p)
+    if (gh && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      clearAllSelection()
+      setSelGap({ domainId: gh.domainId, id: gh.id })
+      gapDrag.current = { domainId: gh.domainId, id: gh.id, b: gh.b, began: false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
     const head = itemAtY(layout, p.y)
     if (head && head.kind === 'header' && tool !== 'painter' && p.x >= -2 && p.x <= layout.width + 4) {
       startRuler(e, head.domain.id, p.x)
@@ -793,7 +841,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function updateReadout(e: ReactPointerEvent<SVGSVGElement>, p: { x: number; y: number }) {
-    const busy = altDown.current || connect || rangeDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
+    const busy = altDown.current || gapDrag.current || gapPlace || connect || rangeDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
     const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y, feeds)
     readoutRef.current?.show(
       e.clientX,
@@ -815,6 +863,26 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       const target = nearestAnchor(anchors, p.x, p.y, SNAP)
       setHoverAnchor(target && !(target.rowId === connect.from.rowId && target.b === connect.from.b) ? target : null)
       setConnect({ ...connect, x: p.x, y: p.y })
+      return
+    }
+    if (gapPlace) {
+      setGapGhost(gapSpotAt(p, e.shiftKey))
+      return
+    }
+    const gd = gapDrag.current
+    if (gd) {
+      const band = bandOf(layout, gd.domainId)
+      if (!band) return
+      const b = nearestGapBoundary(p.x / band.slotW, band.slots, 'full')
+      if (b === gd.b) return
+      if (!gd.began) {
+        gd.began = true
+        begin()
+      }
+      const next = moveGap(doc, gd.domainId, gd.id, b)
+      if (next === doc) return
+      gd.b = b
+      apply((d) => moveGap(d, gd.domainId, gd.id, b))
       return
     }
     lastT.current = p.x / layout.pxPerNs
@@ -900,6 +968,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (hoverBus) setHoverBus(null)
       return
     }
+    {
+      const gh = gapAt(p)?.id ?? null
+      if (gh !== hoverGap) setHoverGap(gh)
+    }
     if (tool === 'link') {
       setHoverAnchor(nearestAnchor(anchors, p.x, p.y, SNAP))
       setHoverRow(it && it.kind !== 'header' ? it.id : null)
@@ -924,6 +996,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
+    if (gapPlace) {
+      const g = gapGhost
+      setGapPlace(false)
+      setGapGhost(null)
+      if (g) {
+        const id = newId('p')
+        apply((d) => addGap(d, g.domainId, g.b, g.rowId, id))
+        setSelGap({ domainId: g.domainId, id })
+      }
+      return
+    }
+    if (gapDrag.current) {
+      const gd = gapDrag.current
+      gapDrag.current = null
+      if (gd.began) end()
+      return
+    }
     const ad = altDown.current
     if (ad) {
       altDown.current = null
@@ -1018,6 +1107,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     setHoverRow(null)
     setRulerHover(null)
     setRangeHover(null)
+    setHoverGap(null)
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -1645,6 +1735,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     commandsRef.current = {
       splitSegment: splitAtCursor,
       insertGapAtSelection,
+      placeGap: () => {
+        clearAllSelection()
+        setGapPlace(true)
+        onNotice?.(tr('gap.placeHint'))
+      },
       openPattern: (at) => sel && setPattern({ sel, x: at.x, y: at.y }),
       openValueMaps: (mapId) => setMapDialog({ initial: mapId ?? null }),
       editValue: startEditValue,
@@ -2084,6 +2179,19 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (e.altKey) return
+    if (selGap && !viewMode && (k === 'delete' || k === 'backspace')) {
+      const g = selGap
+      apply((d) => removeGapById(d, g.domainId, g.id))
+      setSelGap(null)
+      e.preventDefault()
+      return
+    }
+    if (k === 'escape' && gapPlace) {
+      setGapPlace(false)
+      setGapGhost(null)
+      e.preventDefault()
+      return
+    }
     if (selDim && (k === 'delete' || k === 'backspace')) {
       const id = selDim
       apply((d) => deleteDim(d, id))
@@ -2325,7 +2433,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   return (
     <>
     <div
-      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${isDump ? ' dump-doc' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover && !rulerHover.marker ? ' on-ruler' : ''}${rangeHover ? (rangeHover.kind === 'marker' || rangeHover.zone !== 'move' ? ' rh-resize' : ' rh-grab') : ''}${rangeDrag.current ? (rangeDrag.current.kind === 'region' && rangeDrag.current.mode === 'move' ? ' dragging-grab' : ' dragging-resize') : ''}${zoomBox ? ' zoom-box-on' : ''}`}
+      className={`wave-scroll tool-${tool}${viewMode ? ' view-mode' : ''}${isDump ? ' dump-doc' : ''}${markupOn ? ' markup-on' : ''}${hoverBus ? ` hz-${hoverBus.zone}` : ''}${painterFmt ? ' painter-armed' : ''}${connect ? ' connecting' : ''}${hoverAnchor ? ' on-anchor' : ''}${rulerHover && !rulerHover.marker ? ' on-ruler' : ''}${rangeHover ? (rangeHover.kind === 'marker' || rangeHover.zone !== 'move' ? ' rh-resize' : ' rh-grab') : ''}${rangeDrag.current ? (rangeDrag.current.kind === 'region' && rangeDrag.current.mode === 'move' ? ' dragging-grab' : ' dragging-resize') : ''}${zoomBox ? ' zoom-box-on' : ''}${gapPlace ? ' gap-place' : hoverGap || gapDrag.current ? ' gap-hover' : ''}`}
       ref={scrollRef}
       onContextMenu={onCanvasMenu}
     >
@@ -2616,6 +2724,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="body" />
           <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} />
           <GapsBody layout={shownLayout} pal={SCREEN_PAL} win={win} />
+          {layoutGaps(layout)
+            .filter((s) => s.id === hoverGap || s.id === selGap?.id)
+            .map((s) => (
+              <g key={s.id} pointerEvents="none">
+                {[s.body, ...(s.head ? [s.head] : [])].map((r, i) => (
+                  <rect key={i} className={s.id === selGap?.id ? 'gap-sel' : 'gap-hot'} x={s.x - 7} y={r.y0} width={14} height={r.y1 - r.y0} rx={4} />
+                ))}
+              </g>
+            ))}
+          {gapGhost && <rect className="gap-ghost" x={gapGhost.x - 1} y={gapGhost.y0} width={2} height={gapGhost.y1 - gapGhost.y0} />}
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
           {hoverSegRect && <rect className="seg-hover" x={hoverSegRect.x} y={hoverSegRect.y + 3} width={hoverSegRect.w} height={hoverSegRect.h - 6} rx={3} />}

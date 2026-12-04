@@ -79,3 +79,31 @@ export function nearestGapBoundary(slotPos: number, slots: number, grain: 'full'
   const hi = Math.floor((slots - 1) / step) * step
   return Math.max(step, Math.min(hi, b))
 }
+
+/** 끊김 하나를 id 로 찾는다. */
+export function gapById(domain: Domain, id: string): Gap | undefined {
+  return gapsOf(domain).find((g) => g.id === id)
+}
+
+/**
+ * 끊김을 다른 경계로 옮긴다. 놓을 수 없는 경계거나 같은 자리에 이미 끊김이 있으면 그대로다.
+ * 도메인 전체 끊김이 도착한 경계의 행 끊김은 그 끊김이 대신한다.
+ */
+export function moveGap(doc: WaveDoc, domainId: string, id: string, toB: number): WaveDoc {
+  const domain = doc.domains.find((d) => d.id === domainId)
+  const gap = domain ? gapById(domain, id) : undefined
+  if (!domain || !gap || gap.b === toB || !validGapBoundary(doc, domain, toB)) return doc
+  if (findGap(domain, toB, gap.row)) return doc
+  if (gap.row !== null && findGap(domain, toB, null)) return doc
+  return mapDomain(doc, domainId, (d) => {
+    const rest = gapsOf(d).filter((g) => g.id !== id && !(gap.row === null && g.b === toB))
+    return { ...d, gaps: [...rest, { ...gap, b: toB }].sort((x, y) => x.b - y.b) }
+  })
+}
+
+/** 끊김을 id 로 지운다. */
+export function removeGapById(doc: WaveDoc, domainId: string, id: string): WaveDoc {
+  const domain = doc.domains.find((d) => d.id === domainId)
+  const gap = domain ? gapById(domain, id) : undefined
+  return gap ? removeGap(doc, domainId, gap.b, gap.row) : doc
+}

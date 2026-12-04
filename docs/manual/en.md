@@ -100,6 +100,14 @@ Right-click a cell or a ruler tick and choose `Insert cycle` or `Delete cycle`. 
 In the base clock domain the whole diagram grows or shrinks by one cycle, and markers and arrows move with it.
 Arrows with an end inside a deleted cycle are removed. The last remaining cycle cannot be deleted.
 
+## Gaps
+
+A gap is the double wavy line for skipped time. Right-click a cell and choose `Add gap (row)` or `Add gap (domain)`, or open the menu beside `Draw`, choose `Add gap` and press a cycle boundary (hold Shift to cut the whole domain).
+
+- Click a gap to select it. Drag it along the row to move it; it snaps to cycle boundaries.
+- Press Del, or right-click it and choose `Delete gap (row)` or `Delete gap (domain)`, to remove it.
+- Each move or delete is one undo step.
+
 ## Time markers
 
 Click the ruler to place a marker at that time (it snaps to the half-cycle grid of the domain). You can also right-click the ruler and choose `Add marker`, `Delete marker` or `Delete all markers`.

@@ -103,6 +103,8 @@ export const ko = {
   'gap.addDomain': '물결표 넣기 (도메인)',
   'gap.deleteRow': '물결표 지우기 (행)',
   'gap.deleteDomain': '물결표 지우기 (도메인)',
+  'gap.add': '물결표 추가',
+  'gap.placeHint': '물결표를 놓을 경계를 누르세요. Shift를 누르면 도메인 전체에 놓습니다.',
   'rowMenu.up': '위로 옮기기',
   'rowMenu.down': '아래로 옮기기',
   'rowMenu.deleteN': '행 {count}개 지우기',

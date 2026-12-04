@@ -65,3 +65,10 @@
 .wave-scroll.tool-markup .name-col .inline-text,
 .wave-scroll.tool-markup .name-col .nm-handle,
 .wave-scroll.tool-markup .ins-zone { pointer-events: none; }
+
+/* 물결표: 마우스를 올리면 옅게, 고르면 진하게. 끌어서 옮기고 Del 로 지운다. */
+.gap-hot { fill: var(--accent); fill-opacity: 0.1; }
+.gap-sel { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-width: 1; stroke-opacity: 0.7; }
+.gap-ghost { fill: var(--accent); fill-opacity: 0.8; pointer-events: none; }
+.wave-scroll.gap-hover .wave-svg { cursor: ew-resize; }
+.wave-scroll.gap-place .wave-svg { cursor: crosshair; }
