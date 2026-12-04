@@ -5,8 +5,7 @@ import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
 import type { StatusChipId } from './statusItems'
-import { CyclesStepper, RowHeightControl, ZoomControl, type ZoomControlProps } from './StatusControls'
-import { MAX_CYCLES, MIN_CYCLES } from '../../core/model'
+import { RowHeightControl, ZoomControl, type ZoomControlProps } from './StatusControls'
 
 export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | 'overview' | null
 
@@ -68,8 +67,6 @@ export function StatusBar({
   hint,
   onShortcuts,
   draftAt,
-  cycles,
-  onCyclesChange,
   zoomCtl,
   rowHeight,
   domains,
@@ -89,8 +86,6 @@ export function StatusBar({
   hint: string
   onShortcuts: () => void
   draftAt: number | null
-  cycles: number
-  onCyclesChange: (n: number) => void
   /** 오른쪽 끝의 확대 조절. 없으면(시작 화면 등) 그리지 않는다. */
   zoomCtl?: ZoomControlProps
   rowHeight?: { px: number; min: number; max: number; presets: readonly number[]; onChange: (px: number) => void }
@@ -154,9 +149,8 @@ export function StatusBar({
           </button>
         )}
       </span>
-      {(chips.includes('cycles') || rowHeight || zoomCtl) && (
+      {(rowHeight || zoomCtl) && (
         <span className="status-controls">
-          {chips.includes('cycles') && <CyclesStepper cycles={cycles} min={MIN_CYCLES} max={MAX_CYCLES} onChange={onCyclesChange} />}
           {rowHeight && <RowHeightControl {...rowHeight} />}
           {zoomCtl && <ZoomControl {...zoomCtl} />}
         </span>

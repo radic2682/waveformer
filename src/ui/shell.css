@@ -208,7 +208,6 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 .ctl-pct { min-width: 46px; padding: 0 6px; }
 /* focus rings come from the global :focus-visible rule; the number field gets the field style */
 .ctl-num:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
-.ctl-fit { padding: 0 8px; }
 .ctl-num {
   width: 38px;
   height: 22px;
@@ -252,8 +251,6 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 .ctl-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* 좁은 창에서는 덜 중요한 칸부터 감춘다 */
-@media (max-width: 1300px) { .status-drop-1 { display: none; } .ctl-fit span { display: none; } }
+@media (max-width: 1300px) { .status-drop-1 { display: none; } }
 @media (max-width: 1150px) { .status-drop-2 { display: none; } .ctl-zoom { width: 80px; } .status-btn { font-size: 0; gap: 0; } .status-btn svg { font-size: 14px; } }
 
-.ctl-fit.on { background: var(--accent-soft); color: var(--accent-text); }
-.ctl-fit.on:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); }

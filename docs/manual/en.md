@@ -8,10 +8,10 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 ## Screen
 
 - Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
-- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Edit` with its `Copy format` mode, `Markup`), transition shape, zoom box, overview, view mode, `+ clock`, image export and copy.
+- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Edit` with its `Draw values`, `Arrow`, `Copy format` and `Gap` modes, `Markup`), transition shape, the cycle count (`-`, a number field, `+`), `Fit`, zoom box and overview, view mode, `+ clock`, image export and copy. `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
-- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: the cycle count (`-`, a number field, `+`), a row height slider (hover for the value in px; choosing Settings > Editing > row height resets it to a preset) and the zoom (`-`, a slider on a log scale, `+`, the percentage, which resets to 100%, and `Fit`). `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way. Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
-- When the window is narrow (below about 1040 px), transition shape, zoom and `+ clock` move into a `...` menu.
+- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: a row height slider (hover for the value in px; choosing Settings > Editing > row height resets it to a preset) and the zoom (`-`, a slider on a log scale that stays fine near the usual size, `+`, and the percentage, which resets to 100%). Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
+- When the window is narrow (below about 1040 px), transition shape, the cycle count, `Fit`, zoom and `+ clock` move into a `...` menu one group at a time.
 
 ## Files
 
@@ -37,7 +37,7 @@ Choose the `Edit` tool (B) in the toolbar. `Draw values` at the start of the sec
 - Click a cell to toggle High and Low. Drag across cells to paint the same value.
 - Shift+click sets X (unknown). Alt+click sets Z (high impedance). The right-click menu offers the same.
 - Editing always works in whole cycles. Older files that use half-cycle cells still open and draw as saved.
-- The cycle stepper in the status bar sets how many cycles the diagram has.
+- The cycle count in the toolbar sets how many cycles the diagram has. A dump has no cycle count.
 - To insert or delete a cycle, right-click a cell or the ruler. See `Insert and delete cycles` below.
 
 ### Transition shape
@@ -132,11 +132,21 @@ Markers are named A, B, C in the order you place them. There can be up to 26 (A 
 
 Arrows connect one transition to another, also between different clock domains.
 
-1. Choose `Edit` (B or L) in the toolbar.
+1. Choose `Edit` (B) in the toolbar and then `Arrow` (L) in the second row. In this mode clicking a cell paints nothing, and every transition shows a snap point.
 2. Drag from a transition to another transition.
 
-Double-click an arrow to edit its label. Right-click it to switch between curved and straight. Select it and press Del to delete.
-Esc clears the selection.
+In `Draw values` you can also drag from a transition to another one to make an arrow.
+
+Select an arrow by clicking it or its label. A selected arrow has handles:
+
+- Double-click the label to edit its text. Enter keeps it, Esc cancels.
+- Drag the label to move it along or off the arrow. This works over the ruler and between clock domains too.
+- Drag the round handle at the middle of the arrow to bend it. Double-click the handle to make it straight again. Right-click switches between curved and straight.
+- Drag either end to attach it to another transition. It snaps like a new arrow.
+
+An arrow between neighbouring rows is bowed sideways by default, so its head and label stay clear of the line. Each change is one undo step. Select an arrow and press Del to delete it. Esc clears the selection.
+
+The bend and the label position are saved in the `waveformer` block. The WaveDrom `edge` entry stays a plain arrow.
 
 ## Markup
 
@@ -161,6 +171,7 @@ Zoomed far out, each row is summarized: a long run of one value is one line, act
 - Middle-drag, or Space and drag, moves the view. Alt and drag draws a zoom box; Alt and click still paints Z.
 - Left and right arrows move the view, + and - zoom, Home and End jump to the start and end. Alt+left and Alt+right go back and forward through earlier views.
 - Ctrl+Shift+0 zooms to the selected range.
+- There is no fixed zoom range: zoom out until the whole diagram is a few pixels wide, or in until one cycle is millions of pixels wide. Only very long diagrams stop earlier, so that the drawing stays exact.
 - The range of the screen is shown as "Cycles 1,207–4,185, 29.8 µs".
 
 ### Overview

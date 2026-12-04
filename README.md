@@ -73,8 +73,8 @@ npx tauri build       # installer (NSIS)
 | Regions | Drag on the ruler. Drag a region to move it or its edges to resize; it snaps to the grid and other edges (Alt turns snapping off) |
 | Zoom box | R or the toolbar toggle, then drag across the waves. Esc ends it |
 | Markup | Markup (M) in the toolbar: pen, highlighter, shapes, text, arrows, span brackets |
-| Arrows | Point tool (P): drag from a transition to another transition. Works across clock domains |
-| Edit an arrow | Double-click: label. Right-click: curved or straight. Del: delete |
+| Arrows | Edit tool, Arrow mode (L): drag from a transition to another transition. Works across clock domains. In Draw values the same drag works too |
+| Edit an arrow | Double-click: label. Drag the label to move it, the round handle to bend it (double-click it to straighten), an end to attach it elsewhere. Right-click: curved or straight. Del: delete |
 | Add a row | In the name column, hover the border between rows: `+ signal`, `+ bus`, `+ clock` (a clock toggles at the domain period; edit it to make a gated clock) |
 | Reorder rows | Drag the handle at the left of the name |
 | Clock domain | Toolbar `+ clock`. Edit name and period (ns) in the header row |

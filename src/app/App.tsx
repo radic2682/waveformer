@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { Eye, Waveform } from '@phosphor-icons/react'
 import { TOOL_EDIT, TOOL_MARKUP, TOOL_SELECT } from './toolDefs'
 import { ToolButton } from './ToolButton'
+import { CyclesField, FitButton } from './shell/ToolbarView'
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
 import { SignalPicker } from '../vcd/SignalPicker'
@@ -24,7 +25,7 @@ import {
   LineSegment,
   PictureInPicture,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow, setCycles } from '../core/model'
+import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow, setCycles, MIN_CYCLES, MAX_CYCLES } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -1369,15 +1370,24 @@ export function App() {
         )}
         {!huge && (
           <>
+            {statusChipIds(doc).includes('cycles') && (
+              <>
+                <div className="tb-sep" />
+                <CyclesField cycles={doc.cycles} min={MIN_CYCLES} max={MAX_CYCLES} onChange={(n) => editApply((d) => setCycles(d, n))} />
+              </>
+            )}
             <div className="tb-sep" />
-            <div className="tb-group">
-              <button type="button" className={`tb-btn${zoomBox ? ' on' : ''}`} title={t('tb.zoomBoxTip')} aria-label={t('tb.zoomBox')} aria-pressed={zoomBox} onClick={toggleZoomBox}>
+            <div className="seg tb-view" role="group" aria-label={t('tb.viewGroup')}>
+              <FitButton on={fitRef.current.isOn(tabsState.activeId)} onClick={fitZoom} />
+              <button type="button" className={`tb-icon-only${zoomBox ? ' on' : ''}`} title={t('tb.zoomBoxTip')} aria-label={t('tb.zoomBox')} aria-pressed={zoomBox} onClick={toggleZoomBox}>
                 <ZoomBoxIcon />
               </button>
-              <button type="button" className={`tb-btn${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
+              <button type="button" className={`tb-icon-only${ovShown ? ' on' : ''}`} title={t('tb.overviewTip')} aria-label={t('tb.overview')} aria-pressed={ovShown} onClick={toggleOverview}>
                 <PictureInPicture size={16} />
               </button>
-              <div className="tb-sep" />
+            </div>
+            <div className="tb-sep" />
+            <div className="tb-group">
               <button
                 type="button"
                 className={`tb-btn${viewMode ? ' on' : ''}`}
@@ -1531,8 +1541,6 @@ export function App() {
         hint={hint}
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
-        cycles={doc.cycles}
-        onCyclesChange={(n) => editApply((d) => setCycles(d, n))}
         zoomCtl={{
           zoom,
           min: vcdSnap?.bounds.min ?? getViewControl()?.store.get().bounds.min ?? ZOOM_MIN,
@@ -1541,8 +1549,6 @@ export function App() {
           slider: !isVcd,
           onTo: (z) => zoomBy(z / zoom),
           onBy: zoomBy,
-          onFit: fitZoom,
-          fitOn: fitRef.current.isOn(tabsState.activeId),
           onActual: zoomActual,
         }}
         rowHeight={{ px: rowH, min: ROW_PX_MIN, max: ROW_PX_MAX, presets: Object.values(ROW_HEIGHTS), onChange: saveRowHeightPx }}
@@ -1637,6 +1643,7 @@ export function App() {
             narrow,
             tiny,
             compact,
+            huge,
             edgeStyle,
             setEdgeStyle,
             zoom: {
@@ -1648,6 +1655,7 @@ export function App() {
               onOverview: toggleOverview,
               overviewShown: ovShown,
             },
+            cycles: statusChipIds(doc).includes('cycles') ? { value: doc.cycles, onChange: (n: number) => editApply((d) => setCycles(d, n)) } : null,
             onAddDomain: () => editApply(addDomain),
             onCopyImage: () => void copyImage(),
           })}

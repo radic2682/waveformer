@@ -3,7 +3,7 @@
  * 슬라이더는 입력 칸(range)이라 방향키로도 움직이고, 눌렀을 때 초점 고리가 보인다.
  */
 import { useEffect, useState } from 'react'
-import { ArrowsHorizontal, MagnifyingGlassMinus, MagnifyingGlassPlus, Minus, Plus, Rows } from '@phosphor-icons/react'
+import { MagnifyingGlassMinus, MagnifyingGlassPlus, Minus, Plus, Rows } from '@phosphor-icons/react'
 import { useT } from '../../i18n/react'
 
 export interface ZoomControlProps {
@@ -16,9 +16,6 @@ export interface ZoomControlProps {
   slider: boolean
   onTo: (z: number) => void
   onBy: (factor: number) => void
-  onFit: () => void
-  /** 맞춤 상태: 창 크기가 바뀌어도 계속 맞춘다 */
-  fitOn?: boolean
   onActual: () => void
 }
 
@@ -46,7 +43,7 @@ export function sliderToZoom(v: number, min: number, max: number): number {
   return min * Math.exp((v / STEPS) * Math.log(max / min))
 }
 
-export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit, fitOn = false, onActual }: ZoomControlProps) {
+export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onActual }: ZoomControlProps) {
   const t = useT()
   return (
     <span className="ctl-group" role="group" aria-label={t('status.zoomGroup')}>
@@ -71,10 +68,6 @@ export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit
       </button>
       <button type="button" className="ctl-pct" title={t('tb.zoomActualTip')} onClick={onActual}>
         {percent}
-      </button>
-      <button type="button" className={`ctl-btn ctl-fit${fitOn ? ' on' : ''}`} aria-pressed={fitOn} title={t('tb.fitTip')} onClick={onFit}>
-        <ArrowsHorizontal size={14} />
-        <span>{t('status.fit')}</span>
       </button>
     </span>
   )

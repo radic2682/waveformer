@@ -1,7 +1,7 @@
 /**
  * 위쪽 도구 줄 단추에서 여는 메뉴의 항목 목록. 오른쪽 클릭 메뉴와 같은 틀(`menu/model`)로 만든다.
  */
-import { FolderOpen, FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
+import { FolderOpen, FloppyDisk, FloppyDiskBack, Waveform, FileImage, FilePlus, FileSvg, FileText, House, ImageSquare, Minus, MinusCircle, Palette, Plus, SlidersHorizontal, WaveTriangle, WaveSquare } from '@phosphor-icons/react'
 import { t } from '../../i18n'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
@@ -56,9 +56,12 @@ export function moreMenuItems(c: {
   narrow: boolean
   tiny: boolean
   compact: boolean
+  huge: boolean
   edgeStyle: 'square' | 'slope'
   setEdgeStyle: (s: 'square' | 'slope') => void
   zoom: ZoomMenuCtx
+  /** 도구 줄에서 사이클 칸이 빠졌을 때(맨 좁은 창) 메뉴로 늘리고 줄인다. 덤프 탭은 null. */
+  cycles?: { value: number; onChange: (n: number) => void } | null
   onAddDomain: () => void
   onCopyImage: () => void
 }): MenuEntry[] {
@@ -68,6 +71,10 @@ export function moreMenuItems(c: {
       { key: 'slanted', icon: WaveTriangle, label: t('menu.slanted'), current: c.edgeStyle === 'slope', onSelect: () => c.setEdgeStyle('slope') },
     ],
     c.tiny && zoomMenuItems(c.zoom),
+    c.huge && c.cycles && [
+      { key: 'cycles-up', icon: Plus, label: t('menu.cyclesUp'), onSelect: () => c.cycles!.onChange(c.cycles!.value + 1) },
+      { key: 'cycles-down', icon: Minus, label: t('menu.cyclesDown'), onSelect: () => c.cycles!.onChange(c.cycles!.value - 1) },
+    ],
     c.tiny && [{ key: 'add-domain', icon: Plus, label: t('menu.addDomain'), onSelect: c.onAddDomain }],
     c.compact && [{ key: 'copy-image', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: keysOf('file.copyImage'), onSelect: c.onCopyImage }],
   )
