@@ -897,6 +897,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
     const p = local(e)
+    // 화살표(선, 레이블, 손잡이) 위에서는 그 밑의 칸이나 눈금을 가리키는 표시를 모두 거둔다
+    if (tool !== 'link' && !altDown.current && !connect && !gapPlace && !gapDrag.current && (e.target as Element).closest?.('.arrow-label, .arrow-hit, .arrow-handles')) {
+      readoutRef.current?.show(e.clientX, e.clientY, null)
+      if (rulerHover) setRulerHover(null)
+      if (hoverCell) setHoverCell(null)
+      if (hoverBus) setHoverBus(null)
+      return
+    }
     updateReadout(e, p)
     const ad = altDown.current
     if (ad) {
