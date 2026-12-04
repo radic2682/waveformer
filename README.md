@@ -61,11 +61,11 @@ npx tauri build       # installer (NSIS)
 
 | Action | How |
 |---|---|
-| Toggle high/low | Hand tool (H), click a cell. Drag to paint the same value |
+| Toggle high/low | Edit tool (B), click a cell. Drag to paint the same value |
 | X / Z | Shift+click / Alt+click, or the right-click menu |
 | Transition shape | Square (default, changes right at the edge, like a simulator) / slanted (changes just after the edge, like a datasheet). Affects the drawing and exported images only |
 | Bus values | Row badge `1-bit` on the right, choose Bus. Click or drag cells to enter a value, Enter moves to the next cell. The same popover sets the display radix (original, hex, dec, bin) and the width |
-| Select a range | Select tool (S) and drag, or Ctrl+drag with the draw tool. With the select tool, Shift+click extends it. Esc clears it |
+| Select a range | Select tool (S) and drag, or Ctrl+drag with the Edit tool. With the select tool, Shift+click extends it. Esc clears it |
 | Copy, cut, paste | Ctrl+C / Ctrl+X / Ctrl+V on a range. Paste starts at the cell under the pointer |
 | Fill, invert, clear | 1, 0, X, Z fill the range. I inverts High and Low. Del clears. Auto-increment for bus values is in the right-click menu |
 | Insert / delete a cycle | Right-click a cell or the ruler. In the base domain markers and arrows move with the change |

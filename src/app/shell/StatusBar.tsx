@@ -1,4 +1,6 @@
-import { Eye, Hand, Keyboard, PaintBrush, PencilSimpleLine, Selection as SelectionIcon } from '@phosphor-icons/react'
+import { Eye, Keyboard } from '@phosphor-icons/react'
+import type { ToolDef } from '../toolDefs'
+import { MODE_COPY_FORMAT, TOOL_EDIT, TOOL_MARKUP, TOOL_SELECT } from '../toolDefs'
 import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
@@ -111,9 +113,8 @@ export function StatusBar({
   const t = useT()
   return (
     <footer className="statusbar">
-      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'select' ? t('status.toDrawTip') : t('status.toSelectTip')} onClick={onToggleTool}>
-        {tool === 'select' ? <SelectionIcon size={12} weight="bold" /> : tool === 'painter' ? <PaintBrush size={12} weight="bold" /> : tool === 'markup' ? <PencilSimpleLine size={12} weight="bold" /> : <Hand size={12} weight="bold" />}
-        {tool === 'select' ? t('tool.select') : tool === 'painter' ? t('tool.copyFormat') : tool === 'markup' ? t('ed.tool.markup') : t('tool.draw')}
+      <button type="button" className={`status-tool status-tool-${tool}`} title={tool === 'select' ? t('status.toEditTip') : t('status.toSelectTip')} onClick={onToggleTool}>
+        <ToolChipBody def={tool === 'select' ? TOOL_SELECT : tool === 'painter' ? MODE_COPY_FORMAT : tool === 'markup' ? TOOL_MARKUP : TOOL_EDIT} />
       </button>
       <span className="status-hint" title={hint}>
         {hint}
@@ -148,7 +149,7 @@ export function StatusBar({
         {chips.includes('shown') && <span className="status-chip static">{t('status.shown', { n: shown })}</span>}
         {chips.includes('domains') && domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
         {chips.includes('arrows') && (
-          <button type="button" className="status-chip" title={t('status.toDrawTip')} onClick={onArrows}>
+          <button type="button" className="status-chip" title={t('status.toEditTip')} onClick={onArrows}>
             {t('status.arrows', { n: arrows })}
           </button>
         )}
@@ -167,4 +168,15 @@ export function StatusBar({
 function clockTime(ms: number): string {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+}
+
+function ToolChipBody({ def }: { def: ToolDef }) {
+  const t = useT()
+  const Icon = def.icon
+  return (
+    <>
+      <Icon size={14} weight="bold" />
+      {t(def.label)}
+    </>
+  )
 }

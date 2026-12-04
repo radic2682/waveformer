@@ -36,7 +36,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 | period | 주기 | period | in ns |
 | edge | edge | edge | clock edge, kept in English |
 | gated clock | gated clock | gated clock | kept in English |
-| draw tool / select tool | 그리기 / 선택 | Draw / Select | toolbar names `선택` / `그리기` / `마크업`. Dragging from a transition inside Draw links an arrow; Draw also holds the format copy mode (`서식 복사` / Copy format) |
+| edit tool / select tool | 편집 / 선택 | Edit / Select | toolbar names `선택` / `편집` / `마크업`. Dragging from a transition inside Edit links an arrow; Edit also holds the format copy mode (`서식 복사` / Copy format) |
 | range | 범위 | range | a selected block of cells |
 | markup | 마크업 | markup | shapes, text and strokes drawn over the waveform; the tool is `마크업` / Markup. Its kinds: 사각형 / Rectangle, 둥근 사각형 / Rounded rectangle, 타원 / Ellipse, 직선 / Line, 화살표 / Arrow, 글자 상자 / Text box, 범위 표시 / Range bracket |
 | row shift | 밀기 | shift | a row moved sideways by cycles (`+0.5T` is half a cycle right); menu `왼쪽으로 밀기` / `오른쪽으로 밀기` / `밀기 초기화` |
@@ -57,7 +57,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 
 In markup menus, `화살표` is the markup arrow (a drawn shape), not the arrow that links two transitions; the menu names the object (`마크업 지우기`). Choice rows in a menu use two-character labels (`실선`, `파선`, `점선`) so they fit on one line.
 
-Extra English terms: dimension (치수, a measured time between two transitions), group (그룹), region (구간, VCD viewer), marker (표지), step (편집 단위, 1T or ½T), Select / Draw / Markup (선택 / 그리기 / 마크업, the tools).
+Extra English terms: dimension (치수, a measured time between two transitions), group (그룹), region (구간, VCD viewer), marker (표지), step (편집 단위, 1T or ½T), Select / Edit / Markup (선택 / 편집 / 마크업, the tools).
 
 ### Menu vocabulary
 

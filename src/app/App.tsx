@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { FitTracker } from './shell/fitState'
 import { flushSync } from 'react-dom'
-import { Eye, PaintBrush, Shapes, Waveform } from '@phosphor-icons/react'
+import { Eye, Waveform } from '@phosphor-icons/react'
+import { TOOL_EDIT, TOOL_MARKUP, TOOL_SELECT } from './toolDefs'
+import { ToolButton } from './ToolButton'
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
 import { SignalPicker } from '../vcd/SignalPicker'
@@ -11,19 +13,16 @@ import {
   ArrowClockwise,
   ArrowCounterClockwise,
   CaretDown,
-  WaveSine,
   Copy,
   DotsThree,
   FilePlus,
   FloppyDisk,
   FolderOpen,
   Gear,
-  Hand,
   BracketsCurly,
   ImageSquare,
   LineSegment,
   PictureInPicture,
-  Selection as SelectionIcon,
 } from '@phosphor-icons/react'
 import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow, setCycles } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
@@ -168,7 +167,6 @@ export function App() {
   const [exportMenu, setExportMenu] = useState<{ x: number; y: number } | null>(null)
   const [recentMenu, setRecentMenu] = useState<{ x: number; y: number } | null>(null)
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
-  const [toolMenu, setToolMenu] = useState<{ x: number; y: number } | null>(null)
   const [saveMenu, setSaveMenu] = useState<{ x: number; y: number } | null>(null)
   const [recent, setRecent] = useState<RecentFile[]>(loadRecent)
   const [dlg, setDlg] = useState<Dlg>(null)
@@ -1213,7 +1211,7 @@ export function App() {
   const shownTool = effectiveTool(tool, viewMode)
   const hint = viewMode ? t('hint.viewMode') : hintFor({ tool, hover, shift: mods.shift, alt: mods.alt, arrowSelected: !!selectedArrow })
   const painterOn = shownTool === 'painter'
-  const drawActive = shownTool === 'draw' || shownTool === 'link' || painterOn
+  const editActive = shownTool === 'draw' || shownTool === 'link' || painterOn
   const viewModeTip = isVcd ? t('tb.viewModeVcdTip') : t('tb.viewModeTip')
 
   return (
@@ -1306,40 +1304,9 @@ export function App() {
         </div>
         <div className="tb-sep" />
         <div className={`seg tools${tiny ? ' icons' : ''}`} role="group" aria-label={t('tb.tools')}>
-          <button type="button" className={shownTool === 'select' ? 'on' : ''} aria-pressed={shownTool === 'select'} aria-label={t('tool.select')} title={t('tb.selectTip')} onClick={() => setTool('select')}>
-            <SelectionIcon size={16} /> {!tiny && t('tool.select')}
-          </button>
-          <span className={`tool-split${drawActive ? ' on' : ''}`}>
-            <button
-              type="button"
-              className={drawActive ? 'on' : ''}
-              aria-pressed={drawActive}
-              aria-label={painterOn ? t('tool.copyFormat') : t('tool.draw')}
-              title={painterOn ? t('tb.painterTip') : t('tb.drawTip')}
-              disabled={!toolAllowed('draw', viewMode)}
-              onClick={() => setTool(painterOn ? 'painter' : 'draw')}
-              onDoubleClick={painterOn ? () => setTool('painter', { sticky: true }) : undefined}
-            >
-              {painterOn ? <PaintBrush size={16} /> : <Hand size={16} />} {!tiny && (painterOn ? t('tool.copyFormat') : t('tool.draw'))}
-            </button>
-            <button
-              type="button"
-              className={`caret${drawActive ? ' on' : ''}`}
-              aria-label={t('tb.drawMore')}
-              title={t('tb.drawMore')}
-              aria-haspopup="menu"
-              disabled={!toolAllowed('draw', viewMode)}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setToolMenu({ x: r.left - 40, y: r.bottom + 4 })
-              }}
-            >
-              <CaretDown size={10} weight="bold" />
-            </button>
-          </span>
-          <button type="button" className={shownTool === 'markup' ? 'on' : ''} aria-pressed={shownTool === 'markup'} aria-label={t('tool.markup')} title={t('tb.markupTip')} onClick={() => setTool('markup')}>
-            <Shapes size={16} /> {!tiny && t('tool.markup')}
-          </button>
+          <ToolButton def={TOOL_SELECT} on={shownTool === 'select'} tiny={tiny} title={t('tb.selectTip')} onClick={() => setTool('select')} />
+          <ToolButton def={TOOL_EDIT} on={editActive} tiny={tiny} title={t('tb.editTip')} disabled={!toolAllowed('draw', viewMode)} onClick={() => setTool(painterOn ? 'painter' : 'draw')} />
+          <ToolButton def={TOOL_MARKUP} on={shownTool === 'markup'} tiny={tiny} title={t('tb.markupTip')} onClick={() => setTool('markup')} />
         </div>
         {!narrow && (
           <>
@@ -1610,21 +1577,6 @@ export function App() {
             onClear: () => setRecent(clearRecent()),
             onVcd: () => void pickVcd().then((x) => x && openVcdTab(x)),
           })}
-        />
-      )}
-      {toolMenu && (
-        <ContextMenu
-          x={toolMenu.x}
-          y={toolMenu.y}
-          label={menuLabel(t('tool.draw'))}
-          autoFocus
-          onClose={() => setToolMenu(null)}
-          entries={joinMenu([
-            { key: 'draw', icon: Hand, label: t('tool.drawValues'), shortcut: 'B', current: !painterOn, onSelect: () => setTool('draw') },
-            { key: 'painter', icon: PaintBrush, label: t('tool.copyFormat'), shortcut: 'P', current: painterOn, onSelect: () => setTool('painter') },
-          ], [
-            { key: 'gap', icon: WaveSine, label: t('gap.add'), disabled: viewMode || isVcd, onSelect: () => { setTool('draw'); commandsRef.current?.placeGap?.() } },
-          ])}
         />
       )}
       {saveMenu && (

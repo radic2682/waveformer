@@ -26,7 +26,7 @@ const GROUPS: { title: MessageKey; rows: [Cap[], MessageKey][] }[] = [
     title: 'sc.tools',
     rows: [
       [['V'], 'sc.select'],
-      [['B'], 'sc.draw'],
+      [['B'], 'sc.editTool'],
       [[{ key: 'sc.drag' }], 'sc.link'],
       [['P'], 'sc.painter'],
       [['M'], 'sc.markup'],

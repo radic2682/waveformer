@@ -8,7 +8,7 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 ## Screen
 
 - Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
-- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Draw` with its `Copy format` mode, `Markup`), transition shape, zoom box, overview, view mode, `+ clock`, image export and copy.
+- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Edit` with its `Copy format` mode, `Markup`), transition shape, zoom box, overview, view mode, `+ clock`, image export and copy.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
 - Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: the cycle count (`-`, a number field, `+`), a row height slider (hover for the value in px; choosing Settings > row height resets it to a preset) and the zoom (`-`, a slider on a log scale, `+`, the percentage, which resets to 100%, and `Fit`). `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way. Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
 - When the window is narrow (below about 1040 px), transition shape, zoom and `+ clock` move into a `...` menu.
@@ -32,7 +32,7 @@ you continue where you left off. This is separate from saving a file.
 
 ## Drawing signals
 
-Choose the hand tool (H, `Draw` in the toolbar).
+Choose the `Edit` tool (B) in the toolbar. `Draw values` at the start of the second row must be on.
 
 - Click a cell to toggle High and Low. Drag across cells to paint the same value.
 - Shift+click sets X (unknown). Alt+click sets Z (high impedance). The right-click menu offers the same.
@@ -77,7 +77,7 @@ The popover also sets the width in bits (2 to 1024).
 
 ## Range selection and editing
 
-Select a range of cells and edit them together. Use the select tool (S, `Select`) and drag, or hold Ctrl and drag with the draw tool.
+Select a range of cells and edit them together. Use the select tool (S, `Select`) and drag, or hold Ctrl and drag with the Edit tool.
 A range stays inside one domain and snaps to whole cycles. With the select tool, Shift+click extends it.
 
 | Action | Key |
@@ -112,7 +112,7 @@ A divider is a full-width separator row between signals, or at the end of a doma
 
 ## Gaps
 
-A gap is the double wavy line for skipped time. Right-click a cell and choose `Add gap (row)` or `Add gap (domain)`, or open the menu beside `Draw`, choose `Add gap` and press a cycle boundary (hold Shift to cut the whole domain).
+A gap is the double wavy line for skipped time. Right-click a cell and choose `Add gap (row)` or `Add gap (domain)`, or press `Gap` in the second row and then a cycle boundary (hold Shift to cut the whole domain).
 
 - Click a gap to select it. Drag it along the row to move it; it snaps to cycle boundaries.
 - Press Del, or right-click it and choose `Delete gap (row)` or `Delete gap (domain)`, to remove it.
@@ -132,7 +132,7 @@ Markers are named A, B, C in the order you place them. There can be up to 26 (A 
 
 Arrows connect one transition to another, also between different clock domains.
 
-1. Choose `Draw` (B or L) in the toolbar.
+1. Choose `Edit` (B or L) in the toolbar.
 2. Drag from a transition to another transition.
 
 Double-click an arrow to edit its label. Right-click it to switch between curved and straight. Select it and press Del to delete.

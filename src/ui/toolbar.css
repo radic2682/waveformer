@@ -11,13 +11,6 @@
 .seg.tools button { gap: 5px; }
 .seg.tools button svg { flex: 0 0 auto; }
 .seg.tools.icons button { padding: 0 8px; }
-/* 그리기: 이름 단추와 작은 화살표 단추가 한 몸이다 */
-.tool-split { display: inline-flex; align-items: center; border-radius: 6px; }
-.tool-split > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.tool-split > button.caret { justify-content: center; width: 16px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.seg.tools .tool-split > button + button { margin-left: -1px; }
-.seg.tools .tool-split:hover > button:not(.on) { background: var(--chrome-hover); color: var(--ink); }
-.seg.tools.icons .tool-split > button.caret { padding: 0; }
 
 /* ── Format bar ───────────────────────────────────────────────────── */
 .fmtbar {
