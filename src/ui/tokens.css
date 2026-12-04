@@ -1,24 +1,43 @@
-/* Design tokens: the single source of color. Palette follows Ratatosk (IWAE "whale" lineage):
+/* Design tokens: the single source of color and of the shared sizes. Follows the Ratatosk design language
+   (IWAE "whale" lineage): paper cards on a darker workspace, one blue accent, color reserved for meaning.
+   Colour literals live in this file only; a test (tokens.test.ts) enforces it.
    neutral grey surfaces, one blue accent, color reserved for meaning.
    The dark values appear twice (explicit data-theme and system preference) and a test keeps the copies equal.
    Lane colors in dark are lighter tints, never the light hexes. */
 :root {
-  --grid: 8px;
-  --control-size-floating: 34px;
-  --toolbar-height: 38px;
-  --topbar-h: var(--toolbar-height);
-  --tabbar-h: 36px;
-  --bottom-bar-height: 42px;
-  --radius-control: 6px;
+  /* Radius: 4 badges and chips, 6 buttons and inputs, 8 panes and menus, 12 dialogs */
+  --radius-sm: 4px;
   --radius: 6px;
-  --radius-lg: 10px;
-  --row-h: 28px;
+  --radius-control: var(--radius);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Shared heights */
+  --h-titlebar: 36px;
+  --h-tab: 24px;
+  --h-toolbar: 40px;
+  --h-frame: 32px;
+  --h-btn: 26px;
+  --h-icon-btn: 28px;
+  --h-row: 24px;
+  --h-chip: 20px;
+  --h-status: 28px;
+  --pane-gap: 6px;
+  --topbar-h: var(--h-titlebar);
+  --tabbar-h: var(--h-titlebar);
+
+  /* Motion */
+  --dur-fast: 140ms;
+  --dur: 180ms;
+  --ease: ease-out;
 
   /* Type scale (mirrors src/core/typography.ts, shared with the image export) */
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --font-ui: 'Pretendard Variable', Pretendard, 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'D2Coding', monospace;
   --fs-lg: 14px;
   --fs-md: 12.5px;
+  --fs-status: 11.5px;
   --fs-sm: 11px;
 
   /* Surfaces: neutral greys */
@@ -66,14 +85,29 @@
   --on-solid: #ffffff;
 
   /* Floating surfaces */
-  --control-border-floating: rgb(190 190 190 / 92%);
-  --control-border-floating-hover: #9a9a9a;
-  --control-surface-floating: rgb(255 255 255 / 94%);
-  --control-surface-expanded: rgb(255 255 255 / 94%);
+  --float-bg: rgb(255 255 255 / 94%);
+  --float-border: rgb(190 190 190 / 92%);
+  --float-border-hover: #9a9a9a;
+  --control-border-floating: var(--float-border);
+  --control-border-floating-hover: var(--float-border-hover);
+  --control-surface-floating: var(--float-bg);
+  --control-surface-expanded: var(--float-bg);
   --shadow-floating: rgb(0 0 0 / 12%);
-  --shadow-soft: rgb(0 0 0 / 12%);
-  --shadow-page: 0 1px 3px rgb(18 24 33 / 6%);
+  --shadow-soft: var(--shadow-floating);
+  --shadow-pane: 0 1px 3px rgb(18 24 33 / 6%);
+  --shadow-page: var(--shadow-pane);
+  --shadow-menu: 0 10px 28px rgb(0 0 0 / 12%);
+  --shadow-status: 0 6px 18px rgb(0 0 0 / 12%);
+  --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 18%);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 28%);
   --scrim: rgb(20 22 26 / 28%);
+  --tooltip-bg: #222222;
+  --tooltip-fg: #f4f4f4;
+  --scroll-thumb: rgb(110 110 104 / 32%);
+  --scroll-thumb-hover: rgb(110 110 104 / 55%);
+  --focus-halo: 0 0 0 3px var(--accent-soft);
+  --ov-dim: rgb(0 0 0 / 7%);
+  --shade-dot: rgb(0 0 0 / 18%);
 
   /* Lane palette */
   --lane-blue: #2f7be6;
@@ -154,14 +188,22 @@
   --warn: #f29b52;
   --warn-soft: rgb(242 155 82 / 14%);
 
-  --control-border-floating: rgb(98 98 98 / 92%);
-  --control-border-floating-hover: #7a7a7a;
-  --control-surface-floating: rgb(57 57 57 / 95%);
-  --control-surface-expanded: rgb(57 57 57 / 95%);
+  --float-bg: rgb(57 57 57 / 95%);
+  --float-border: rgb(98 98 98 / 92%);
+  --float-border-hover: #7a7a7a;
   --shadow-floating: rgb(0 0 0 / 45%);
-  --shadow-soft: rgb(0 0 0 / 42%);
-  --shadow-page: 0 1px 3px rgb(0 0 0 / 30%);
+  --shadow-pane: 0 1px 3px rgb(0 0 0 / 30%);
+  --shadow-menu: 0 10px 28px rgb(0 0 0 / 45%);
+  --shadow-status: 0 6px 18px rgb(0 0 0 / 45%);
+  --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 40%);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 55%);
   --scrim: rgb(0 0 0 / 45%);
+  --tooltip-bg: #f0f0f0;
+  --tooltip-fg: #1a1a1a;
+  --scroll-thumb: rgb(200 200 200 / 22%);
+  --scroll-thumb-hover: rgb(200 200 200 / 38%);
+  --ov-dim: rgb(0 0 0 / 28%);
+  --shade-dot: rgb(255 255 255 / 22%);
 
   --lane-blue: #6aa6ff;
   --lane-violet: #b48cff;
@@ -227,14 +269,22 @@
     --warn: #f29b52;
     --warn-soft: rgb(242 155 82 / 14%);
 
-    --control-border-floating: rgb(98 98 98 / 92%);
-    --control-border-floating-hover: #7a7a7a;
-    --control-surface-floating: rgb(57 57 57 / 95%);
-    --control-surface-expanded: rgb(57 57 57 / 95%);
+    --float-bg: rgb(57 57 57 / 95%);
+    --float-border: rgb(98 98 98 / 92%);
+    --float-border-hover: #7a7a7a;
     --shadow-floating: rgb(0 0 0 / 45%);
-    --shadow-soft: rgb(0 0 0 / 42%);
-    --shadow-page: 0 1px 3px rgb(0 0 0 / 30%);
+    --shadow-pane: 0 1px 3px rgb(0 0 0 / 30%);
+    --shadow-menu: 0 10px 28px rgb(0 0 0 / 45%);
+    --shadow-status: 0 6px 18px rgb(0 0 0 / 45%);
+    --shadow-tooltip: 0 4px 14px rgb(0 0 0 / 40%);
+    --shadow-dialog: 0 24px 64px rgb(0 0 0 / 55%);
     --scrim: rgb(0 0 0 / 45%);
+    --tooltip-bg: #f0f0f0;
+    --tooltip-fg: #1a1a1a;
+    --scroll-thumb: rgb(200 200 200 / 22%);
+    --scroll-thumb-hover: rgb(200 200 200 / 38%);
+    --ov-dim: rgb(0 0 0 / 28%);
+    --shade-dot: rgb(255 255 255 / 22%);
 
     --lane-blue: #6aa6ff;
     --lane-violet: #b48cff;
