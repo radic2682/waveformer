@@ -26,6 +26,8 @@ Stack: Tauri 2 (Rust shell) + React 19 + TypeScript + Vite. Window decorations a
 - `npx tauri build`: NSIS installer
 - `node scripts/release-scan.mjs`: pre-release scan for personal and company information
 - `node scripts/release-local.mjs`: dry run of the local release (`--build`, `--publish` for real)
+- `npm run setup:dev [-- --demo-existing=0.4.3 --demo-running --demo-fail --demo-update --demo-uninstall]`: the custom setup window with a fake backend. Never run the real setup or uninstall on this PC.
+- `node scripts/build-setup.mjs`: build and sign the custom setup exe (`npm run test:scripts` tests the release scripts)
 - `scripts/drive.mjs`, `scripts/drive-desktop.mjs`: drive the app with Playwright and take screenshots
 
 ## Folder map
@@ -34,7 +36,8 @@ Stack: Tauri 2 (Rust shell) + React 19 + TypeScript + Vite. Window decorations a
 - `src/app/`: React screens (`App.tsx`, `WaveEditor.tsx`, `WaveLayers.tsx` shared with image export)
 - `src/bridge/`: Tauri access with browser fallbacks
 - `src/ui/`: CSS (`tokens.css`, `app.css`)
-- `src-tauri/`: Rust shell, `tauri.conf.json`, `capabilities/`
+- `src-tauri/`: Rust shell, `tauri.conf.json`, `capabilities/`, `installer/` (NSIS hooks)
+- `setup/`: the custom setup window crate (`waveformer-setup`) and its UI; it runs the NSIS installer silently
 - `scripts/`: dev drivers and release scripts
 - `docs/`: `copy-guide.md`, `manual/ko.md`, `manual/en.md`, `images/`
 
