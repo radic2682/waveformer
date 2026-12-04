@@ -17,7 +17,8 @@ import { type SignalRow, type ValueMap, clockOf, clockSlice, breaksWindow, clock
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
-import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, rowShiftPx, waveBox } from '../core/geometry'
+import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
+import { shiftView } from '../core/rowshift'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
 import { analogBox, analogDetail, analogOf, analogSummary, rowChart } from '../core/analog'
 import { ACTIVITY_LEVELS, densityLayers, formatFrequency, segmentsIn } from '../core/density'
@@ -421,11 +422,14 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
         if (!band) return null
         const { top, bottom } = it.kind === 'row' && analogOf(it.row) ? analogBox(it.y, it.h) : waveBox(it.y, it.h, layout.rowH)
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} x0={win.x0} x1={win.x1} pal={pal} />
-        return (
+        // 행 밀기: 앞뒤 끝을 늘인 행을 그리고 문서 끝에서 자른다
+        const sv = shiftView(it.row, band.slots)
+        const dxPx = sv ? sv.dxSlots * band.slotW : 0
+        const wave = (
           <RowWave
             key={it.id}
-            row={it.row}
-            slots={band.slots}
+            row={sv ? sv.row : it.row}
+            slots={sv ? sv.slots : band.slots}
             slotW={band.slotW}
             slotNs={band.domain.period / 2}
             map={mapById(doc, it.row.valueMap)}
@@ -433,11 +437,21 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             top={top}
             bottom={bottom}
             edgeStyle={layout.edgeStyle}
-            x0={win.x0 - rowShiftPx(it.row, band.slotW)}
-            x1={win.x1 - rowShiftPx(it.row, band.slotW)}
+            x0={win.x0 - dxPx}
+            x1={win.x1 - dxPx}
             pal={pal}
             hatch={hatch}
           />
+        )
+        if (!sv) return wave
+        const clipX = -win.x0
+        const clipY = it.y - 3
+        const clipW = band.slots * band.slotW
+        const clipH = it.h + 6
+        return (
+          <svg key={it.id} x={clipX} y={clipY} width={clipW} height={clipH} viewBox={`${clipX} ${clipY} ${clipW} ${clipH}`} overflow="hidden">
+            {wave}
+          </svg>
         )
       })}
     </g>

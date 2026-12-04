@@ -9,6 +9,7 @@
  *  - 문서·어둡게 스타일: 이름 열을 글자 폭에 맞춰 줄이고 행 높이 36 으로 촘촘하게 둔다. 문서에 넣거나
  *    슬라이드에 얹을 때 빈 공간이 없는 쪽이 낫기 때문이다.
  */
+import { shiftView } from '../../core/rowshift'
 import { themedRowColor } from '../../core/laneColor'
 import { type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { buildMarkupSvg } from './markupSvg'
@@ -363,11 +364,15 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
             `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
           )
         }
-        const shiftDx = rowShiftPx(row, slotW)
+        // 행 밀기: 앞뒤 끝을 늘인 행을 그리고 마지막에 문서 끝에서 자른다(아날로그 행은 늘이지 않고 옮기기만 한다)
+        const sv = analogOf(row) ? null : shiftView(row, band.slots)
+        const shiftDx = sv ? sv.dxSlots * slotW : rowShiftPx(row, slotW)
+        const shifted = shiftDx !== 0 || sv !== null
         const w0 = waves.length
         const t0 = texts.length
         const bb0 = busBoxes.length
-        const values = rowValues(row, band.slots)
+        const srow = sv ? sv.row : row
+        const values = rowValues(srow, sv ? sv.slots : band.slots)
         if (row.kind === 'clock') {
           const shape = clockRowShape(values, slotW, top, bottom)
           const cc = rowColor ?? pal.clock
@@ -403,7 +408,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         } else {
           const rs = rowStyleOf(row)
           const isText = row.kind === 'text'
-          const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText, breaks: row.breaks })
+          const segs = busShape(values, slotW, top, bottom, edge, { style: rs, text: isText, breaks: srow.breaks })
           const map = mapById(doc, row.valueMap)
           const colored = row.colorByValue === true && !isText
           const data = segs.filter((s) => s.kind === 'data' && !colored).map((s) => s.d).join('')
@@ -449,9 +454,14 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
           if (t.length) texts.push(`<g transform="translate(${f(X0)} 0)" font-size="${FS.md}" font-weight="${FW.strong}" style="font-variant-numeric:tabular-nums" fill="${pal.ink}">${t.join('')}</g>`)
         }
         // 행 밀기: 이 행이 그린 것(이름 열 글자는 빼고)을 통째로 옮긴다
-        if (shiftDx !== 0) {
-          for (let i = w0; i < waves.length; i += 1) waves[i] = `<g transform="translate(${f(shiftDx)} 0)">${waves[i]}</g>`
-          for (let i = t0; i < texts.length; i += 1) texts[i] = `<g transform="translate(${f(shiftDx)} 0)">${texts[i]}</g>`
+        if (shifted) {
+          const cw = band.slots * slotW
+          const cy = y - 3
+          const ch = rh + 6
+          const clip = (inner: string, ox: number) => `<svg x="${f(ox)}" y="${f(cy)}" width="${f(cw)}" height="${f(ch)}" viewBox="${f(ox)} ${f(cy)} ${f(cw)} ${f(ch)}" overflow="hidden"><g transform="translate(${f(shiftDx)} 0)">${inner}</g></svg>`
+          for (let i = w0; i < waves.length; i += 1) waves[i] = clip(waves[i]!, 0)
+          // 글자는 이름 열 쪽 여백을 지나 파형 칸의 X0 에서 시작한다
+          for (let i = t0; i < texts.length; i += 1) texts[i] = clip(texts[i]!, X0)
           for (let i = bb0; i < busBoxes.length; i += 1) busBoxes[i] = { ...busBoxes[i]!, x0: busBoxes[i]!.x0 + shiftDx, x1: busBoxes[i]!.x1 + shiftDx }
         }
       }
@@ -461,8 +471,9 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     bands.push({ y0, y1: y })
     // 끊김 표시: 도메인 전체는 눈금부터 마지막 행까지, 행 하나는 그 행만 가른다
     for (const gp of d.gaps ?? []) {
-      const gx = gp.b * slotW
-      if (gp.b < 1 || gx >= W) continue
+      const gRow = gp.row === null ? undefined : d.rows.find((r) => r.id === gp.row)
+      const gx = gp.b * slotW + (gRow ? rowShiftPx(gRow, slotW) : 0)
+      if (gp.b < 1 || gx < 0 || gx >= W) continue
       if (gp.row === null) {
         if (y > y0) gapsOut.push(gapPiece(gx, y0, y, knock))
         if (o.ruler !== 'off') gapsOut.push(gapPiece(gx, rt, y0, pal.rulerBand ?? knock))

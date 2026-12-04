@@ -2,7 +2,7 @@
 
 /* 구간 선택 */
 .seg-hover { fill: var(--cell-hover); stroke: var(--accent); stroke-opacity: 0.45; stroke-width: 1; pointer-events: none; }
-.seg-outline { fill: none; stroke: var(--accent); stroke-width: 2.25; stroke-linejoin: round; pointer-events: none; }
+.seg-outline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: miter; stroke-miterlimit: 8; pointer-events: none; }
 .seg-handle { fill: var(--paper); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
 
 .wave-scroll.hz-move .wave-svg { cursor: move; }

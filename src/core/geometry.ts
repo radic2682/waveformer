@@ -714,13 +714,16 @@ export function layoutGaps(layout: Layout): GapSpan[] {
   const out: GapSpan[] = []
   for (const band of layout.bands) {
     for (const g of band.domain.gaps ?? []) {
-      const x = g.b * band.slotW
+      let x = g.b * band.slotW
       if (g.row === null) {
         out.push({ id: g.id, x, body: { y0: band.y0, y1: band.y1 }, head: { y0: band.y0 - HEADER_H, y1: band.y0 }, rowId: null, b: g.b, domainId: band.domain.id })
         continue
       }
       const it = layout.items.find((i) => i.kind === 'row' && i.id === g.row)
       if (!it) continue
+      // 행 밀기: 행의 물결표는 행과 함께 움직이고, 문서 밖으로 나가면 그리지 않는다
+      if (it.kind === 'row') x += rowShiftPx(it.row, band.slotW)
+      if (x < 0 || x > band.slots * band.slotW) continue
       out.push({ id: g.id, x, body: { y0: it.y + 2, y1: it.y + it.h - 2 }, head: null, rowId: g.row, b: g.b, domainId: band.domain.id })
     }
   }

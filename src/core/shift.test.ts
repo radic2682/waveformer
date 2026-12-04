@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { allAnchors, anchorPoint, layoutDoc, rowShiftPx } from './geometry'
+import { allAnchors, anchorPoint, layoutDoc, layoutGaps, rowShiftPx } from './geometry'
+import { addGap } from './gaps'
+import { shiftView } from './rowshift'
 import { type WaveDoc, coerceDoc, createDoc, normalizeShift, rowShift, setRange, setRowShift, shiftRowsBy, slotCount } from './model'
 import { readoutAt } from './readout'
 import { parseWaveFile, serializeDoc, toWaveJson } from './wavedrom'
+import { DEFAULT_OPTIONS } from '../app/export/options'
+import { estimateMeasure } from '../app/export/measure'
+import { buildExportSvg } from '../app/export/svg'
 
 function base(): WaveDoc {
   let doc = { ...createDoc(), cycles: 8 }
@@ -70,5 +75,56 @@ describe('row shift', () => {
     const r0 = readoutAt(b, plain, 4 * slotW + 2, it.y + it.h / 2)
     const r1 = readoutAt(doc, lay, 5 * slotW + 2, it.y + it.h / 2)
     expect(r1!.value).toBe(r0!.value)
+  })
+})
+
+describe('shifted row ends', () => {
+  const rowWith = (values: string[], shift: number) => ({ ...base().domains[0]!.rows[0]!, values, shift })
+
+  it('extends the first value back to 0 when shifted right', () => {
+    const v = shiftView(rowWith(['0', '0', '1', '1'], 0.5), 4)!
+    // one slot of padding, and nothing left over to move
+    expect(v.slots).toBe(5)
+    expect(v.row.values).toEqual(['0', '0', '0', '1', '1'])
+    expect(v.dxSlots).toBe(0)
+    const half = shiftView(rowWith(['0', '1', '1', '1'], 0.25), 4)!
+    expect(half.dxSlots).toBeCloseTo(-0.5, 9)
+    expect(half.row.values[0]).toBe('0')
+  })
+
+  it('extends the last value to the end when shifted left', () => {
+    const v = shiftView(rowWith(['0', '0', '1', '1'], -0.5), 4)!
+    expect(v.row.values).toEqual(['0', '0', '1', '1', '1'])
+    expect(v.dxSlots).toBe(-1)
+  })
+
+  it('turns into one flat value when shifted out of the diagram, and ignores unshifted rows', () => {
+    const out = shiftView(rowWith(['0', '1', '1', '1'], 10), 4)!
+    expect(out.row.values).toEqual(['0', '0', '0', '0'])
+    expect(out.dxSlots).toBe(0)
+    expect(shiftView(rowWith(['0'], 0), 4)).toBeNull()
+  })
+
+  it('moves a row gap with its row and hides it when it leaves the diagram', () => {
+    let doc = base()
+    const dom = doc.domains[0]!
+    const id = dom.rows[0]!.id
+    doc = addGap(doc, dom.id, 8, id, 'g')
+    const at = (d: WaveDoc) => layoutGaps(layoutDoc(d, 40, 'square')).map((s) => s.x)
+    const x0 = at(doc)[0]!
+    const slotW = layoutDoc(doc, 40, 'square').bands[0]!.slotW
+    expect(at(setRowShift(doc, [id], 1))[0]).toBeCloseTo(x0 + 2 * slotW, 6)
+    expect(at(setRowShift(doc, [id], 50))).toEqual([])
+  })
+})
+
+describe('shifted rows in the SVG export', () => {
+  const ctx = { zoom: 48, edgeStyle: 'square' as const, measure: estimateMeasure }
+  it('clips a shifted row at the diagram ends and leaves other rows alone', () => {
+    const b = base()
+    const plain = buildExportSvg(b, { ...DEFAULT_OPTIONS, format: 'svg' }, ctx).svg
+    const shifted = buildExportSvg(setRowShift(b, [b.domains[0]!.rows[0]!.id], 1.5), { ...DEFAULT_OPTIONS, format: 'svg' }, ctx).svg
+    expect(plain).not.toContain('overflow="hidden"')
+    expect(shifted.match(/overflow="hidden"/g)!.length).toBeGreaterThanOrEqual(1)
   })
 })

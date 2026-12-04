@@ -329,7 +329,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   /** 고른 물결표와 끌어 옮기는 중인 물결표, 마우스가 올라간 물결표 */
   const [selGap, setSelGap] = useState<{ domainId: string; id: string } | null>(null)
   const [hoverGap, setHoverGap] = useState<string | null>(null)
-  const gapDrag = useRef<{ domainId: string; id: string; b: number; began: boolean } | null>(null)
+  const gapDrag = useRef<{ domainId: string; id: string; b: number; began: boolean; dx: number } | null>(null)
   /** 물결표 넣기: 켜면 경계를 눌러(끌어 맞춰) 놓는다 */
   const [gapPlace, setGapPlace] = useState(false)
   const [gapGhost, setGapGhost] = useState<{ x: number; y0: number; y1: number; b: number; domainId: string; rowId: string | null } | null>(null)
@@ -459,11 +459,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!it) return null
     const band = bandOf(layout, it.domain.id)
     if (!band) return null
-    const b = nearestGapBoundary(p.x / band.slotW, band.slots, grain)
     const row = it.kind === 'row' && it.row.kind !== 'clock' && !wholeDomain ? it : null
+    const dx = row ? rowShiftPx(row.row, band.slotW) : 0
+    const b = nearestGapBoundary((p.x - dx) / band.slotW, band.slots, grain)
     const y0 = row ? row.y + 2 : band.y0 - HEADER_H
     const y1 = row ? row.y + row.h - 2 : band.y1
-    return { x: b * band.slotW, y0, y1, b, domainId: it.domain.id, rowId: row ? row.id : null }
+    return { x: b * band.slotW + dx, y0, y1, b, domainId: it.domain.id, rowId: row ? row.id : null }
   }
 
   // 문서가 바뀌어 사라진 칸을 가리키는 선택과 표지는 정리한다
@@ -597,13 +598,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     setRangeEdit({ kind, id, x, y: 13 })
   }
 
-  const gridCell = (domainId: string, x: number, y: number) => {
+  const gridCell = (domainId: string, x: number, y: number, viaRow?: number) => {
     const band = bandOf(layout, domainId)
     if (!band) return null
     const row = rowIndexAtY(layout, domainId, y)
     if (row < 0) return null
+    // 범위를 끌 때는 누르기 시작한 행의 칸을 기준으로 센다
+    const via = viaRow !== undefined ? doc.domains.find((d) => d.id === domainId)?.rows[viaRow] : undefined
     const hit = itemAtY(layout, y)
-    const dx = hit && hit.kind === 'row' ? rowShiftPx(hit.row, band.slotW) : 0
+    const dx = via ? rowShiftPx(via, band.slotW) : hit && hit.kind === 'row' ? rowShiftPx(hit.row, band.slotW) : 0
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor((x - dx) / band.slotW)))
     return { row, slot, slots: band.slots }
   }
@@ -768,7 +771,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (gh && !e.altKey && !e.ctrlKey && !e.metaKey) {
       clearAllSelection()
       setSelGap({ domainId: gh.domainId, id: gh.id })
-      gapDrag.current = { domainId: gh.domainId, id: gh.id, b: gh.b, began: false }
+      gapDrag.current = { domainId: gh.domainId, id: gh.id, b: gh.b, began: false, dx: gh.rowId ? rowDx(gh.rowId) : 0 }
       e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
@@ -890,7 +893,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (gd) {
       const band = bandOf(layout, gd.domainId)
       if (!band) return
-      const b = nearestGapBoundary(p.x / band.slotW, band.slots, 'full')
+      const b = nearestGapBoundary((p.x - gd.dx) / band.slotW, band.slots, 'full')
       if (b === gd.b) return
       if (!gd.began) {
         gd.began = true
@@ -949,7 +952,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (selDrag.current) {
       if (hoverCell) setHoverCell(null)
       const sd = selDrag.current
-      const grid = gridCell(sd.domainId, p.x, p.y)
+      const grid = gridCell(sd.domainId, p.x, p.y, sd.anchor.row)
       if (grid) changeSel(makeSelection(sd.domainId, sd.anchor, { row: grid.row, slot: grid.slot }, grain, grid.slots))
       return
     }
@@ -2425,21 +2428,25 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       })()
     : null
   const hoverRect = hoverCell && !busSel && !busEdit && !hoverBus?.ref && !markupOn ? cellRect(hoverCell) : null
-  const selRect = (() => {
-    if (!sel) return null
+  /** 고른 칸 범위의 상자. 행마다 밀기가 다르면 행마다 제 칸 자리에 따로 그린다. */
+  const selRects = (() => {
+    if (!sel) return []
     const band = bandOf(layout, sel.domainId)
-    if (!band) return null
-    const top = rowSpanY(layout, sel.domainId, sel.r0)
-    const bottom = rowSpanY(layout, sel.domainId, sel.r1)
-    if (!top || !bottom) return null
+    if (!band) return []
     const dom = doc.domains.find((d) => d.id === sel.domainId)
-    const dx = dom?.rows[sel.r0] ? rowShiftPx(dom.rows[sel.r0]!, band.slotW) : 0
-    return {
-      x: sel.s0 * band.slotW + dx,
-      y: top.y,
-      w: (sel.s1 - sel.s0) * band.slotW,
-      h: bottom.y + bottom.h - top.y,
+    const chosen = dom ? dom.rows.slice(sel.r0, sel.r1 + 1) : []
+    const dxs = chosen.map((r) => rowShiftPx(r, band.slotW))
+    const w = (sel.s1 - sel.s0) * band.slotW
+    if (dxs.every((d) => d === dxs[0])) {
+      const top = rowSpanY(layout, sel.domainId, sel.r0)
+      const bottom = rowSpanY(layout, sel.domainId, sel.r1)
+      if (!top || !bottom) return []
+      return [{ key: 'all', x: sel.s0 * band.slotW + (dxs[0] ?? 0), y: top.y, w, h: bottom.y + bottom.h - top.y }]
     }
+    return chosen.flatMap((r, i) => {
+      const it = itemById(layout, r.id)
+      return it ? [{ key: r.id, x: sel.s0 * band.slotW + dxs[i]!, y: it.y, w, h: it.h }] : []
+    })
   })()
   const culled = useMemo(() => cullByX(doc, layout, win, [selectedArrow, selDim]), [doc, layout, win, selectedArrow, selDim])
   const segRects = (segSel?.items ?? []).flatMap((i) => {
@@ -2780,11 +2787,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {hoverRect && <rect className="cell-hover" x={hoverRect.x} y={hoverRect.y + 3} width={hoverRect.w} height={hoverRect.h - 6} rx={3} />}
           {busSelRect && <rect className="cell-select" x={busSelRect.x} y={busSelRect.y + 3} width={busSelRect.w} height={busSelRect.h - 6} rx={3} />}
           {hoverSegRect && <rect className="seg-hover" x={hoverSegRect.x} y={hoverSegRect.y + 3} width={hoverSegRect.w} height={hoverSegRect.h - 6} rx={3} />}
-          {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
+          {selRects.map((r) => <rect key={r.key} className="range-select" x={r.x} y={r.y + 1.5} width={r.w} height={r.h - 3} rx={3} />)}
           {segRects.map((r) => (
             <g key={r.key} className="seg-sel" pointerEvents="none">
               {r.d ? <path className="seg-outline" d={r.d} transform={`translate(${r.dx} 0)`} /> : <rect className="seg-outline" x={r.x} y={r.y + 3} width={r.w} height={r.h - 6} rx={3} />}
-              {[r.x, r.x + r.w].map((hx, i) => (
+              {/* 윤곽을 따라 그린 상자는 뾰족한 끝을 가리지 않도록 손잡이를 두지 않는다(끝에 마우스를 올리면 커서가 바뀐다) */}
+              {!r.d && [r.x, r.x + r.w].map((hx, i) => (
                 <rect key={i} className="seg-handle" x={hx - 3} y={r.y + r.h / 2 - 8} width={6} height={16} rx={3} />
               ))}
             </g>

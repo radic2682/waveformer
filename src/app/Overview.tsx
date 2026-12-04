@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { type SignalRow, type WaveDoc, baseDomain, clockOf, clockValues, slotCount } from '../core/model'
 import type { RowFeeds } from '../core/feeds'
 import { formatTime } from '../core/timefmt'
+import { shiftedValuesRounded } from '../core/rowshift'
 import { type AggBins, type RowBins, aggregateBins, rowBinsFor } from '../core/overviewBins'
 import { drawOverview } from './overviewDraw'
 import { clampLeft, formatNs, leftForRectDrag, leftForTrackX, overviewRect, overviewToContent, viewForRectEdge, visibleCycleLabels, zoomAt } from '../core/viewport'
@@ -125,8 +126,10 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
           const feed = feeds?.(r, slots) ?? null
           rows.push(feed ? rowBinsFor(feed.ser, feed.ser, slots, bins, r.kind === 'bit') : null)
         } else {
-          const values = r.kind === 'clock' ? derivedClock(r, slots) : r.values
-          rows.push(rowBinsFor(values, values, slots, bins, r.kind === 'bit' || r.kind === 'clock', r.breaks))
+          // 행 밀기는 가장 가까운 칸으로 옮겨서 센다
+          const sh = shiftedValuesRounded(r, slots)
+          const values = r.kind === 'clock' ? derivedClock(r, slots) : (sh?.values ?? r.values)
+          rows.push(rowBinsFor(values, values, slots, bins, r.kind === 'bit' || r.kind === 'clock', sh ? sh.breaks : r.breaks))
         }
       }
     }
@@ -138,7 +141,10 @@ export function Overview({ doc, api, nameW, feeds }: { doc: WaveDoc; api: ViewCo
       const slots = slotCount(doc, d)
       for (const g of d.gaps ?? []) {
         const i = g.row === null ? null : rowIndex.get(g.row)
-        if (i !== undefined) gaps.push({ f: g.b / slots, row: i })
+        // 행의 물결표는 행이 밀린 만큼 함께 간다
+        const gRow = g.row === null ? undefined : d.rows.find((q) => q.id === g.row)
+        const at = g.b + Math.round(((gRow && gRow.kind !== 'clock' && !gRow.src ? gRow.shift : 0) ?? 0) * 2)
+        if (i !== undefined && at > 0 && at < slots) gaps.push({ f: at / slots, row: i })
       }
     }
     drawOverview(ctx, {

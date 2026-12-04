@@ -3,6 +3,7 @@
  * 색은 Pal 로 받는다 — 화면은 CSS 변수, 내보내기는 실제 색값.
  */
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
+import { shiftView } from '../core/rowshift'
 import { screenRowColor } from '../core/laneColor'
 import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
@@ -20,7 +21,6 @@ import {
   arrowGeom,
   bitShape,
   busShape,
-  rowShiftPx,
   clockPath,
   clockRowShape,
   dataOffset,
@@ -160,21 +160,33 @@ export function WaveBody({
         const el = renderItem(it)
         if (!el || it.kind !== 'row') return el
         const band = layout.bands.find((b) => b.domain.id === it.domain.id)
-        const dx = band ? rowShiftPx(it.row, band.slotW) : 0
-        return dx ? <g key={it.id} transform={`translate(${dx} 0)`}>{el}</g> : el
+        const sv = band ? shiftView(it.row, band.slots) : null
+        if (!band || !sv) return el
+        // 행 밀기: 늘인 끝까지 그린 행을 옮기고 문서 끝에서 자른다
+        const w = band.slots * band.slotW
+        const y = it.y - 3
+        const h = it.h + 6
+        return (
+          <svg key={it.id} x={0} y={y} width={w} height={h} viewBox={`0 ${y} ${w} ${h}`} overflow="hidden">
+            <g transform={`translate(${sv.dxSlots * band.slotW} 0)`}>{el}</g>
+          </svg>
+        )
       })}
     </g>
   )
 
-  function renderItem(it: Layout['items'][number]) {
+  function renderItem(item: Layout['items'][number]) {
     {
-        if (it.kind === 'header' || it.kind === 'empty') return null
-        const band = layout.bands.find((b) => b.domain.id === it.domain.id)
+        if (item.kind === 'header' || item.kind === 'empty') return null
+        const band = layout.bands.find((b) => b.domain.id === item.domain.id)
         if (!band) return null
+        const sv = item.kind === 'row' ? shiftView(item.row, band.slots) : null
+        const it = sv && item.kind === 'row' ? { ...item, row: sv.row } : item
+        const nSlots = sv ? sv.slots : band.slots
         const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
         if (it.kind === 'clock') return <ClockWave key={it.id} slots={band.slots} slotW={band.slotW} top={top} bottom={bottom} pal={pal} />
         const color = screenRowColor(it.row.color) ?? pal.wave
-        const values = rowValues(it.row, band.slots)
+        const values = rowValues(it.row, nSlots)
         if (it.row.kind === 'clock') {
           const shape = clockRowShape(values, band.slotW, top, bottom)
           return (
