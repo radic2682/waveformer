@@ -117,6 +117,7 @@ export const en: Messages = {
   'divider.add': 'Divider',
   'divider.addTip': 'Add a divider',
   'divider.labelPlaceholder': 'Title',
+  'divider.defaultLabel': 'Section',
   'divider.solid': 'Solid',
   'divider.dashed': 'Dashed',
   'divider.dotted': 'Dotted',

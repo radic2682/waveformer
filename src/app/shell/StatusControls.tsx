@@ -17,6 +17,8 @@ export interface ZoomControlProps {
   onTo: (z: number) => void
   onBy: (factor: number) => void
   onFit: () => void
+  /** 맞춤 상태: 창 크기가 바뀌어도 계속 맞춘다 */
+  fitOn?: boolean
   onActual: () => void
 }
 
@@ -32,7 +34,7 @@ export function sliderToZoom(v: number, min: number, max: number): number {
   return min * Math.exp((v / STEPS) * Math.log(max / min))
 }
 
-export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit, onActual }: ZoomControlProps) {
+export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit, fitOn = false, onActual }: ZoomControlProps) {
   const t = useT()
   return (
     <span className="ctl-group" role="group" aria-label={t('status.zoomGroup')}>
@@ -57,7 +59,7 @@ export function ZoomControl({ zoom, min, max, percent, slider, onTo, onBy, onFit
       <button type="button" className="ctl-pct" title={t('tb.zoomActualTip')} onClick={onActual}>
         {percent}
       </button>
-      <button type="button" className="ctl-btn ctl-fit" title={t('tb.fitTip')} onClick={onFit}>
+      <button type="button" className={`ctl-btn ctl-fit${fitOn ? ' on' : ''}`} aria-pressed={fitOn} title={t('tb.fitTip')} onClick={onFit}>
         <ArrowsHorizontal size={14} />
         <span>{t('status.fit')}</span>
       </button>

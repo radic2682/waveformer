@@ -87,3 +87,7 @@
 .nm-divider .nm-divline { order: 2; }
 .nm-divider .nm-handle, .nm-divider .nm-color { order: 0; }
 .nm-divider .nm-del { order: 3; }
+
+/* 칸막이는 이름 열에서 색 점 없이 선(또는 제목과 선)만 둔다. 선은 다른 행의 배지 오른쪽 끝까지 간다. */
+.nm-divider .nm-del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--paper); }
+.nm-divider .nm-divline { margin-right: 9px; }

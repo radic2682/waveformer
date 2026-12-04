@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { FitTracker } from './shell/fitState'
 import { flushSync } from 'react-dom'
 import { Eye, PaintBrush, Shapes, Waveform } from '@phosphor-icons/react'
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
@@ -156,6 +157,9 @@ export function App() {
     saveEdgeStyle(s)
   }
   const [zoom, setZoom] = useState(initial.active?.zoom ?? DEFAULT_ZOOM)
+  /** 맞춤 상태(탭마다). 켜져 있으면 창 크기가 바뀔 때 다시 맞춘다. */
+  const fitRef = useRef(new FitTracker())
+  const [, bumpFit] = useReducer((n: number) => n + 1, 0)
   const [selectedArrow, setSelectedArrow] = useState<string | null>(null)
   const [themePref, setThemePref] = useState<ThemePreference>(loadThemePreference)
   const [defaults, setDefaultsState] = useState<DocDefaults>(loadDefaults)
@@ -396,6 +400,8 @@ export function App() {
     historyRef.current.restore({ past: tab.past, present: tab.doc, future: tab.future })
     setSaved(tab.saved)
     setFile(tab.file)
+    // 탭을 바꿀 때의 확대 변화는 사용자가 한 것이 아니다
+    fitRef.current.guard(performance.now())
     setZoom(tab.zoom)
     setSelectedArrow(null)
     setStartOpen(false)
@@ -442,6 +448,11 @@ export function App() {
       }
       const active = tabsRef.current.tabs.find((t) => t.id === tabsRef.current.activeId)
       const tab: TabState = { id: newTabId(), doc: next, saved: next, past: [], future: [], file: ref, zoom: opts.fit ? autoFitZoom(next) : DEFAULT_ZOOM, scroll: { left: 0, top: 0 } }
+      // 열 때 맞춰서 여는 문서는 맞춤 상태로 시작한다
+      if (opts.fit) {
+        fitRef.current.set(tab.id, true)
+        fitRef.current.guard(performance.now())
+      }
       // 손대지 않은 빈 새 탭은 쌓지 않고 바꿔 쓴다
       commitTabs({ type: 'open', tab, replaceId: opts.replacePristine && active && isPristine(active) ? active.id : undefined })
       loadLive(tab)
@@ -917,7 +928,8 @@ export function App() {
 
   /* ── 단축키 ── */
   /** 문서 전체가 가로로 꼭 들어오는 zoom. 이름 열과 오른쪽 여백을 뺀 폭 기준. */
-  const fitZoom = useCallback(() => {
+  const fitZoomNow = useCallback(() => {
+    fitRef.current.guard(performance.now())
     const ctl = getViewControl()
     if (ctl) {
       ctl.fit()
@@ -929,6 +941,39 @@ export function App() {
     setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.floor(z))))
     requestAnimationFrame(() => sc?.scrollTo({ left: 0 }))
   }, [])
+  /** 맞춤 단추와 Ctrl+0: 맞추고, 그 탭을 맞춤 상태로 둔다 */
+  const fitZoom = useCallback(() => {
+    const id = tabsRef.current.activeId
+    if (id) fitRef.current.set(id, true)
+    fitZoomNow()
+    bumpFit()
+  }, [fitZoomNow])
+  // 확대가 바뀌면(사용자가 한 것이면) 맞춤 상태가 풀리고, 보이는 폭이나 사이클 수가 바뀌면 맞춤 상태에서는 다시 맞춘다
+  useEffect(() => {
+    const ctl = getViewControl()
+    if (!ctl) return
+    let last = ctl.store.get()
+    let raf = 0
+    const off = ctl.store.subscribe(() => {
+      const s = ctl.store.get()
+      const id = tabsRef.current.activeId
+      const zoomed = Math.abs(s.zoom / last.zoom - 1) > 1e-6
+      const resized = s.viewW !== last.viewW || s.cycles !== last.cycles
+      last = s
+      if (!id) return
+      if (zoomed && fitRef.current.userZoomed(id, performance.now())) bumpFit()
+      else if (resized && fitRef.current.isOn(id)) {
+        cancelAnimationFrame(raf)
+        raf = requestAnimationFrame(() => {
+          if (fitRef.current.isOn(tabsRef.current.activeId)) fitZoomNow()
+        })
+      }
+    })
+    return () => {
+      off()
+      cancelAnimationFrame(raf)
+    }
+  }, [tabsState.activeId, isVcd, fitZoomNow])
   const changeZoom = useCallback((z: number) => setZoom(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))), [])
   /** Zoom by a factor. The editor animates it and keeps the middle of the screen in place. */
   const zoomBy = useCallback((factor: number) => {
@@ -1494,6 +1539,7 @@ export function App() {
           onTo: (z) => zoomBy(z / zoom),
           onBy: zoomBy,
           onFit: fitZoom,
+          fitOn: fitRef.current.isOn(tabsState.activeId),
           onActual: zoomActual,
         }}
         rowHeight={{ px: rowH, min: ROW_PX_MIN, max: ROW_PX_MAX, presets: Object.values(ROW_HEIGHTS), onChange: saveRowHeightPx }}

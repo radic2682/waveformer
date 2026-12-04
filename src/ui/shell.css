@@ -247,3 +247,6 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 /* 좁은 창에서는 덜 중요한 칸부터 감춘다 */
 @media (max-width: 1300px) { .status-drop-1 { display: none; } .ctl-fit span { display: none; } }
 @media (max-width: 1150px) { .status-drop-2 { display: none; } .ctl-zoom { width: 80px; } .status-btn { font-size: 0; gap: 0; } .status-btn svg { font-size: 14px; } }
+
+.ctl-fit.on { background: var(--accent-soft); color: var(--accent-text); }
+.ctl-fit.on:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); }

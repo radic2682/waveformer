@@ -2652,16 +2652,16 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 >
                   <DotsSixVertical size={14} weight="bold" />
                 </span>
-                <button
+                {row.kind !== 'divider' && <button
                   type="button"
                   className="nm-color"
                   title={tr('row.colorTip')}
-                  style={{ background: screenRowColor(row.color) ?? (row.kind === 'divider' ? 'var(--text-dim)' : 'var(--wave)') }}
+                  style={{ background: screenRowColor(row.color) ?? 'var(--wave)' }}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setPop({ kind: 'color', rowId: row.id, x: r.left, y: r.bottom + 4 })
                   }}
-                />
+                />}
                 <InlineText
                   className="nm-name"
                   startOn="dblclick"

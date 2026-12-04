@@ -641,6 +641,8 @@ export function setDivider(doc: WaveDoc, rowId: string, patch: Partial<DividerSp
     const cur = normalizeDivider(row.divider)
     const next: SignalRow = { ...row, divider: normalizeDivider({ ...cur, ...patch }) }
     if (patch.label !== undefined) next.name = patch.label
+    // 제목 모양으로 바꿀 때 글자가 비어 있으면 기본 글자를 넣는다
+    else if (patch.style === 'title' && cur.style !== 'title' && !row.name) next.name = t('divider.defaultLabel')
     if (patch.color !== undefined) next.color = patch.color
     return JSON.stringify(next) === JSON.stringify(row) ? row : next
   })

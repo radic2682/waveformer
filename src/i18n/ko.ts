@@ -115,6 +115,7 @@ export const ko = {
   'divider.add': '칸막이',
   'divider.addTip': '칸막이를 넣습니다',
   'divider.labelPlaceholder': '제목',
+  'divider.defaultLabel': '구역',
   'divider.solid': '실선',
   'divider.dashed': '파선',
   'divider.dotted': '점선',
