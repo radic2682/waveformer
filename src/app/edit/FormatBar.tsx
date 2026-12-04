@@ -74,7 +74,7 @@ export function FormatBar(props: FormatBarProps) {
     // view actions on the chosen rows stay: colour, radix, chart view, value names
     if (target.mode === 'rows') {
       const rows = rowItems(target, props, t).filter((it) => !['name', 'kind', 'group'].includes(it.key))
-      return <Bar items={[...rows, ...dumpItems(props, t), { key: 'density', node: <DensityControl t={t} /> }]} resetKey="view-rows" label={t('fb.bar')} />
+      return <Bar items={[...rows, ...dumpItems(props, t)]} resetKey="view-rows" label={t('fb.bar')} />
     }
     const items: Item[] = [
       {
@@ -87,7 +87,6 @@ export function FormatBar(props: FormatBarProps) {
         ),
       },
       ...dumpItems(props, t),
-      { key: 'density', node: <DensityControl t={t} /> },
     ]
     return <Bar items={items} resetKey="view" label={t('fb.bar')} />
   }
@@ -249,57 +248,9 @@ function itemsFor(target: FormatTarget, p: FormatBarProps, t: Tr): Item[] {
   }
 }
 
-function noneItems(target: Extract<FormatTarget, { mode: 'none' }>, { doc, apply }: FormatBarProps, t: Tr): Item[] {
-  const d = target.domain
-  const list: Item[] = []
-  if (d) {
-    list.push({
-      key: 'period',
-      node: (
-        <>
-          {doc.domains.length > 1 && <Label>{d.name}</Label>}
-          <Label>{t('fb.period')}</Label>
-          <Field label={t('fb.period')} title={d.clock ? t('domain.periodTip') : t('domain.gridTip')} value={String(d.period)} width={64} suffix="ns" inputMode="decimal" align="center" onCommit={(v) => {
-            const n = Number(v)
-            if (Number.isFinite(n) && n > 0) apply((x) => updateDomain(x, d.id, { period: Math.round(n * 1000) / 1000 }))
-          }} />
-        </>
-      ),
-    })
-  }
-  list.push({
-    key: 'cycles',
-    node: (
-      <>
-        <Label>{t('tb.cycles')}</Label>
-        <span className="fb-stepper" role="group" aria-label={t('tb.cyclesGroup')} title={t('tb.cyclesTip')}>
-          <button type="button" className="tb-btn sm" title={t('tb.cyclesDown')} aria-label={t('tb.cyclesDown')} disabled={doc.cycles <= MIN_CYCLES} onClick={() => apply((x) => setCycles(x, x.cycles - 1))}>
-            <Minus size={13} />
-          </button>
-          <Field className="fb-cycles" label={t('tb.cyclesGroup')} value={String(doc.cycles)} width={44} align="center" inputMode="numeric" onCommit={(v) => {
-            const n = Math.round(Number(v))
-            if (Number.isFinite(n) && n >= MIN_CYCLES && n <= MAX_CYCLES) apply((x) => setCycles(x, n))
-          }} />
-          <button type="button" className="tb-btn sm" title={t('tb.cyclesUp')} aria-label={t('tb.cyclesUp')} disabled={doc.cycles >= MAX_CYCLES} onClick={() => apply((x) => setCycles(x, x.cycles + 1))}>
-            <Plus size={13} />
-          </button>
-        </span>
-      </>
-    ),
-  })
-  list.push({ key: 'density', node: <DensityControl t={t} /> })
-  return list
-}
-
-export function DensityControl({ t }: { t: Tr }) {
-  const density = useRowDensity()
-  const opts: RowDensity[] = ['compact', 'normal', 'roomy']
-  return (
-    <>
-      <Label>{t('fb.rowHeight')}</Label>
-      <Seg<RowDensity> label={t('fb.rowHeight')} value={density} onPick={saveRowDensity} options={opts.map((o) => ({ value: o, label: t(`set.density.${o}`) }))} />
-    </>
-  )
+/** 아무것도 고르지 않았을 때: 막대 높이를 그대로 두려고 안내 한 줄만 둔다(고를 때마다 화면이 아래로 밀리지 않게). 주기는 도메인 머리줄에서, 사이클 수와 행 높이는 상태 표시줄에서 바꾼다. */
+function noneItems(_target: Extract<FormatTarget, { mode: 'none' }>, _p: FormatBarProps, t: Tr): Item[] {
+  return [{ key: 'hint', node: <span className="fb-label">{t('fb.noneHint')}</span> }]
 }
 
 function selectionOf(domain: { id: string; rows: SignalRow[] }, rows: SignalRow[], s0: number, s1: number) {

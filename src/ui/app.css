@@ -106,7 +106,7 @@ img { -webkit-user-drag: none; }
 .tb-sep { flex: 0 0 auto; width: 1px; height: 20px; background: var(--divider); margin: 0 3px; }
 .tb-label { color: var(--text-muted); font-size: 12px; margin-right: 4px; white-space: nowrap; }
 
-.tb-btn, .tb-text, .tb-zoom {
+.tb-btn, .tb-text {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,9 +121,9 @@ img { -webkit-user-drag: none; }
 }
 .tb-btn.sm { height: 24px; min-width: 24px; padding: 0 4px; }
 .tb-text { padding: 0 9px; font-size: 12.5px; }
-.tb-zoom { min-width: 48px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.tb-btn:hover:not(:disabled), .tb-text:hover, .tb-zoom:hover { background: var(--chrome-hover); color: var(--ink); }
-.tb-btn:active:not(:disabled), .tb-text:active, .tb-zoom:active { background: var(--divider); }
+
+.tb-btn:hover:not(:disabled), .tb-text:hover { background: var(--chrome-hover); color: var(--ink); }
+.tb-btn:active:not(:disabled), .tb-text:active { background: var(--divider); }
 .tb-btn:disabled { opacity: .35; }
 
 .tb-num {

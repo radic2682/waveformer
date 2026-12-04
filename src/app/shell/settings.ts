@@ -63,9 +63,32 @@ export function loadRowDensity(): RowDensity {
   }
 }
 
+/** 슬라이더로 정한 행 높이(px). 없으면 고른 기본 높이(좁게·보통·넓게)를 쓴다. */
+const ROW_PX_KEY = 'waveformer.rowHeightPx'
+export const ROW_PX_MIN = ROW_HEIGHTS.compact
+export const ROW_PX_MAX = ROW_HEIGHTS.roomy
+
+function loadRowPx(): number | null {
+  try {
+    const n = Number(localStorage.getItem(ROW_PX_KEY))
+    return Number.isFinite(n) && n >= ROW_PX_MIN && n <= ROW_PX_MAX ? Math.round(n) : null
+  } catch {
+    return null
+  }
+}
+
+export function saveRowHeightPx(px: number): void {
+  try {
+    localStorage.setItem(ROW_PX_KEY, String(Math.max(ROW_PX_MIN, Math.min(ROW_PX_MAX, Math.round(px)))))
+  } catch {}
+  densityListeners.forEach((fn) => fn())
+}
+
 export function saveRowDensity(d: RowDensity): void {
   try {
     localStorage.setItem(DENSITY_KEY, d)
+    // 기본 높이를 고르면 슬라이더로 정한 값은 버린다
+    localStorage.removeItem(ROW_PX_KEY)
   } catch {}
   densityListeners.forEach((fn) => fn())
 }
@@ -81,7 +104,8 @@ export function useRowDensity(): RowDensity {
 
 /** 설정한 행 높이(px) */
 export function useRowHeight(): number {
-  return ROW_HEIGHTS[useRowDensity()]
+  const density = useRowDensity()
+  return useSyncExternalStore(subscribeDensity, () => loadRowPx() ?? ROW_HEIGHTS[density], () => ROW_HEIGHTS.normal)
 }
 
 /* ── 복사 테마 ── 툴바 복사 단추가 쓰는 내보내기 테마. 이 컴퓨터에 기억한다. */

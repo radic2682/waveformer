@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowsHorizontal, Eye, PaintBrush, Shapes, Waveform } from '@phosphor-icons/react'
+import { Eye, PaintBrush, Shapes, Waveform } from '@phosphor-icons/react'
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
 import { SignalPicker } from '../vcd/SignalPicker'
@@ -21,12 +21,10 @@ import {
   BracketsCurly,
   ImageSquare,
   LineSegment,
-  MagnifyingGlassMinus,
-  MagnifyingGlassPlus,
   PictureInPicture,
   Selection as SelectionIcon,
 } from '@phosphor-icons/react'
-import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow } from '../core/model'
+import { type Grain, type WaveDoc, createDoc, docWeight, nameWidthOf, addDomain, deleteArrow, setCycles } from '../core/model'
 import { parseWaveFile, serializeDoc } from '../core/wavedrom'
 import { markerSummary } from '../core/markers'
 import { type ThemePreference, loadEdgeStyle, loadThemePreference, saveEdgeStyle, saveThemePreference } from '../core/theme'
@@ -47,7 +45,7 @@ import { Dialog, UnsavedDialog, UnsavedManyDialog, type UnsavedChoice } from './
 import { SettingsDialog } from './shell/SettingsDialog'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, useCopyTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
 import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
@@ -86,7 +84,7 @@ import { ExportDialog } from './export/ExportDialog'
 import type { DumpExportEnv } from './export/dumpEnv'
 import { CopyThemeMenu } from './export/CopyThemeMenu'
 import { loadExportOptions } from './export/options'
-import { type EdgeStyle, fitZoomFor, layoutDoc } from '../core/geometry'
+import { type EdgeStyle, ROW_HEIGHTS, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
 import { routeSave } from '../core/saveTarget'
@@ -1326,19 +1324,6 @@ export function App() {
           <>
             <div className="tb-sep" />
             <div className="tb-group">
-              <button type="button" className="tb-btn" title={t('tb.zoomOutTip')} aria-label={t('tb.zoomOut')} onClick={() => zoomBy(1 / 1.2)}>
-                <MagnifyingGlassMinus size={17} />
-              </button>
-              <button type="button" className="tb-zoom" title={t('tb.zoomActualTip')} onClick={zoomActual}>
-                {zoomPct}
-              </button>
-              <button type="button" className="tb-btn" title={t('tb.zoomInTip')} aria-label={t('tb.zoomIn')} onClick={() => zoomBy(1.2)}>
-                <MagnifyingGlassPlus size={17} />
-              </button>
-              <div className="tb-sep" />
-              <button type="button" className="tb-btn" title={t('tb.fitTip')} aria-label={t('tb.fit')} onClick={fitZoom}>
-                <ArrowsHorizontal size={17} />
-              </button>
               <button type="button" className={`tb-btn${zoomBox ? ' on' : ''}`} title={t('tb.zoomBoxTip')} aria-label={t('tb.zoomBox')} aria-pressed={zoomBox} onClick={toggleZoomBox}>
                 <ZoomBoxIcon />
               </button>
@@ -1499,15 +1484,19 @@ export function App() {
         onShortcuts={() => setDlg({ k: 'shortcuts' })}
         draftAt={draftAt}
         cycles={doc.cycles}
-        onCycles={() => {
-          // The cycles field lives in the format bar's "nothing selected" mode
-          setPinNone(true)
-          requestAnimationFrame(() => {
-            const input = document.querySelector<HTMLInputElement>('.fb-cycles')
-            input?.focus()
-            input?.select()
-          })
+        onCyclesChange={(n) => editApply((d) => setCycles(d, n))}
+        zoomCtl={{
+          zoom,
+          min: ZOOM_MIN,
+          max: ZOOM_MAX,
+          percent: zoomPct,
+          slider: !isVcd,
+          onTo: (z) => zoomBy(z / zoom),
+          onBy: zoomBy,
+          onFit: fitZoom,
+          onActual: zoomActual,
         }}
+        rowHeight={{ px: rowH, min: ROW_PX_MIN, max: ROW_PX_MAX, presets: Object.values(ROW_HEIGHTS), onChange: saveRowHeightPx }}
         domains={doc.domains.length}
         arrows={doc.arrows.length}
         onArrows={() => setTool('draw')}

@@ -3,6 +3,8 @@ import type { Tool } from '../WaveEditor'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/react'
 import type { StatusChipId } from './statusItems'
+import { CyclesStepper, RowHeightControl, ZoomControl, type ZoomControlProps } from './StatusControls'
+import { MAX_CYCLES, MIN_CYCLES } from '../../core/model'
 
 export type HoverKind = 'cell' | 'handle' | 'color' | 'kind' | 'name' | 'insert' | 'arrow' | 'period' | 'delete' | 'addDomain' | 'overview' | null
 
@@ -65,7 +67,9 @@ export function StatusBar({
   onShortcuts,
   draftAt,
   cycles,
-  onCycles,
+  onCyclesChange,
+  zoomCtl,
+  rowHeight,
   domains,
   arrows,
   onArrows,
@@ -84,7 +88,10 @@ export function StatusBar({
   onShortcuts: () => void
   draftAt: number | null
   cycles: number
-  onCycles: () => void
+  onCyclesChange: (n: number) => void
+  /** 오른쪽 끝의 확대 조절. 없으면(시작 화면 등) 그리지 않는다. */
+  zoomCtl?: ZoomControlProps
+  rowHeight?: { px: number; min: number; max: number; presets: readonly number[]; onChange: (px: number) => void }
   domains: number
   arrows: number
   onArrows: () => void
@@ -131,19 +138,14 @@ export function StatusBar({
           </span>
         )}
         {draftAt !== null && (
-          <span className="status-chip" title={t('status.draftTip')}>
+          <span className="status-chip status-drop-1" title={t('status.draftTip')}>
             <span className="status-dot" />
             {t('status.draft', { time: clockTime(draftAt) })}
           </span>
         )}
-        {markers && <span className="status-chip static" title={t('status.markersTip')}>{markers}</span>}
+        {markers && <span className="status-chip static status-drop-2" title={t('status.markersTip')}>{markers}</span>}
         {chips.includes('span') && <span className="status-chip static">{t('status.span', { span: span ?? '' })}</span>}
         {chips.includes('shown') && <span className="status-chip static">{t('status.shown', { n: shown })}</span>}
-        {chips.includes('cycles') && (
-          <button type="button" className="status-chip" title={t('status.cyclesTip')} onClick={onCycles}>
-            {t('status.cycles', { n: cycles })}
-          </button>
-        )}
         {chips.includes('domains') && domains > 1 && <span className="status-chip static" title={t('status.domainsTip')}>{t('status.domains', { n: domains })}</span>}
         {chips.includes('arrows') && (
           <button type="button" className="status-chip" title={t('status.toDrawTip')} onClick={onArrows}>
@@ -151,6 +153,13 @@ export function StatusBar({
           </button>
         )}
       </span>
+      {(chips.includes('cycles') || rowHeight || zoomCtl) && (
+        <span className="status-controls">
+          {chips.includes('cycles') && <CyclesStepper cycles={cycles} min={MIN_CYCLES} max={MAX_CYCLES} onChange={onCyclesChange} />}
+          {rowHeight && <RowHeightControl {...rowHeight} />}
+          {zoomCtl && <ZoomControl {...zoomCtl} />}
+        </span>
+      )}
     </footer>
   )
 }

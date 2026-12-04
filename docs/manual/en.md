@@ -8,9 +8,9 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 ## Screen
 
 - Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
-- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Draw` with its `Copy format` mode, `Markup`), transition shape, cycle count, zoom, `+ clock`, image export and copy.
+- Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Draw` with its `Copy format` mode, `Markup`), transition shape, zoom box, overview, view mode, `+ clock`, image export and copy.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
-- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the cycle count, the domain count (when there is more than one) and the arrow count. The cycle and arrow chips are clickable.
+- Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: the cycle count (`-`, a number field, `+`), a row height slider (hover for the value in px; choosing Settings > row height resets it to a preset) and the zoom (`-`, a slider on a log scale, `+`, the percentage, which resets to 100%, and `Fit`). Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
 - When the window is narrow (below about 1040 px), transition shape, zoom and `+ clock` move into a `...` menu.
 
 ## Files
@@ -37,7 +37,7 @@ Choose the hand tool (H, `Draw` in the toolbar).
 - Click a cell to toggle High and Low. Drag across cells to paint the same value.
 - Shift+click sets X (unknown). Alt+click sets Z (high impedance). The right-click menu offers the same.
 - Editing always works in whole cycles. Older files that use half-cycle cells still open and draw as saved.
-- The cycle stepper in the toolbar sets how many cycles the diagram has.
+- The cycle stepper in the status bar sets how many cycles the diagram has.
 - To insert or delete a cycle, right-click a cell or the ruler. See `Insert and delete cycles` below.
 
 ### Transition shape

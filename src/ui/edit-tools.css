@@ -304,4 +304,3 @@
 .tab.on .tab-icon { color: var(--accent); }
 .seg button:disabled { opacity: .4; }
 .seg button:disabled:hover { background: none; color: inherit; }
-.tb-zoom:disabled { opacity: .4; }

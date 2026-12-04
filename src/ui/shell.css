@@ -177,3 +177,73 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 @media (prefers-reduced-motion: reduce) { .upd-fill.indeterminate { animation: none; width: 100%; opacity: .5; } }
 .upd-label { color: var(--text-muted); font-size: 12px; }
 .upd-err { color: var(--danger); }
+
+/* ── 상태 표시줄 오른쪽: 사이클 수, 행 높이, 확대 ─────────────────── */
+.statusbar { height: 32px; }
+.status-controls { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; height: 24px; }
+.ctl-group { display: inline-flex; align-items: center; gap: 3px; height: 24px; }
+.ctl-icon { color: var(--text-muted); flex: 0 0 auto; }
+.ctl-btn, .ctl-pct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.ctl-btn:hover:not(:disabled), .ctl-pct:hover { background: var(--chrome-hover); color: var(--ink); }
+.ctl-btn:active:not(:disabled), .ctl-pct:active { background: var(--divider); }
+.ctl-btn:disabled { opacity: .35; }
+.ctl-pct { min-width: 46px; padding: 0 6px; }
+.ctl-btn:focus-visible, .ctl-pct:focus-visible, .ctl-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ctl-fit { padding: 0 8px; }
+.ctl-num {
+  width: 38px;
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid var(--divider);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--text);
+  font-size: 11.5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ctl-num:hover { border-color: var(--divider-strong); }
+.ctl-unit { color: var(--text-muted); margin: 0 2px; }
+
+.ctl-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ctl-zoom { width: 110px; }
+.ctl-rowh { width: 64px; }
+.ctl-range:disabled { opacity: .4; cursor: default; }
+.ctl-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--divider-strong); }
+.ctl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+}
+.ctl-range:hover::-webkit-slider-thumb { background: var(--accent-soft); }
+.ctl-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+
+/* 좁은 창에서는 덜 중요한 칸부터 감춘다 */
+@media (max-width: 1300px) { .status-drop-1 { display: none; } .ctl-fit span { display: none; } }
+@media (max-width: 1150px) { .status-drop-2 { display: none; } .ctl-zoom { width: 80px; } .status-btn { font-size: 0; gap: 0; } .status-btn svg { font-size: 14px; } }
