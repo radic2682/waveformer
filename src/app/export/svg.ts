@@ -32,6 +32,7 @@ import {
   arrowGeom,
   bitShape,
   busShape,
+  rowShiftPx,
   clockPath,
   clockRowShape,
   dataOffset,
@@ -362,6 +363,10 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
             `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${rowColor ?? pal.ink}">${esc(fitName(row.name, suffixW))}${suffix}</text>`,
           )
         }
+        const shiftDx = rowShiftPx(row, slotW)
+        const w0 = waves.length
+        const t0 = texts.length
+        const bb0 = busBoxes.length
         const values = rowValues(row, band.slots)
         if (row.kind === 'clock') {
           const shape = clockRowShape(values, slotW, top, bottom)
@@ -442,6 +447,12 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
             t.push(`<text x="${f(s.tx)}" y="${f(mid + 4.2)}" text-anchor="${s.anchor}">${esc(shown)}</text>`)
           }
           if (t.length) texts.push(`<g transform="translate(${f(X0)} 0)" font-size="${FS.md}" font-weight="${FW.strong}" style="font-variant-numeric:tabular-nums" fill="${pal.ink}">${t.join('')}</g>`)
+        }
+        // 행 밀기: 이 행이 그린 것(이름 열 글자는 빼고)을 통째로 옮긴다
+        if (shiftDx !== 0) {
+          for (let i = w0; i < waves.length; i += 1) waves[i] = `<g transform="translate(${f(shiftDx)} 0)">${waves[i]}</g>`
+          for (let i = t0; i < texts.length; i += 1) texts[i] = `<g transform="translate(${f(shiftDx)} 0)">${texts[i]}</g>`
+          for (let i = bb0; i < busBoxes.length; i += 1) busBoxes[i] = { ...busBoxes[i]!, x0: busBoxes[i]!.x0 + shiftDx, x1: busBoxes[i]!.x1 + shiftDx }
         }
       }
       y += rh

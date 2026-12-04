@@ -146,6 +146,8 @@ Changes:
 | `set_bus_radix` | `row`, `radix: hex/dec/bin/none` (숫자 값은 새 진법으로 바뀜) |
 | `set_bus_width` | `row`, `width` |
 | `set_row_kind` | `row`, `kind: bit/bus` |
+| `set_row_shift` | `row`, `shift`(사이클, 0.25 같은 소수 가능, 양수가 오른쪽), `relative?`(지금 값에 더함. `0`이면 초기화. WaveDrom `phase`로 부호를 반대로 써서 저장) |
+| `add_gap` / `move_gap` / `remove_gap` | `cycle`(또는 `from_cycle`, `to_cycle`), `row?`(없으면 도메인 전체), `domain?` |
 
 ### 파형
 

@@ -92,6 +92,12 @@ export interface SignalRow {
   colorByValue?: boolean
   /** clock 행: 도메인 클럭에서 만들어 내는 값의 규칙. clock 행의 values 는 비어 있고 값은 여기서 나온다. */
   clock?: ClockSpec
+  /**
+   * 행 밀기: 이 행의 파형을 사이클 단위로 옆으로 민 정도. 양수는 오른쪽, 음수는 왼쪽(소수 가능).
+   * 값과 칸 번호는 그대로이고 그림과 눌리는 자리만 옮겨진다. WaveJSON 에는 WaveDrom 의 phase(부호 반대)로 쓴다.
+   * 클럭 행에는 쓰지 않는다. 0 이면 담지 않는다.
+   */
+  shift?: number
   /** 이 행이 속한 가장 안쪽 그룹의 id. 없으면 도메인에 바로 속한다. */
   group?: string | null
   /** bus·text 행의 칸 꾸밈. 빠진 항목은 행 종류의 기본값을 쓴다. */
@@ -572,6 +578,40 @@ export function updateRow(doc: WaveDoc, rowId: string, patch: Partial<Pick<Signa
   })
 }
 
+/** 행 밀기 값을 바르게 고친다: 유한한 수, 천분의 일 단위, 문서 길이 안. */
+export function normalizeShift(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0
+  const r = Math.round(v * 1000) / 1000
+  return Math.max(-MAX_CYCLES, Math.min(MAX_CYCLES, r)) + 0
+}
+
+/** 행의 밀기(사이클). 없으면 0. */
+export function rowShift(row: Pick<SignalRow, 'shift'>): number {
+  return row.shift ?? 0
+}
+
+/** 행들의 밀기를 같은 값으로 정한다(0 이면 지운다). 클럭 행은 건드리지 않는다. */
+export function setRowShift(doc: WaveDoc, rowIds: readonly string[], shift: number): WaveDoc {
+  const v = normalizeShift(shift)
+  return rowIds.reduce(
+    (acc, id) =>
+      mapRow(acc, id, (row) => {
+        if (row.kind === 'clock' || rowShift(row) === v) return row
+        const { shift: _drop, ...rest } = row
+        return v === 0 ? rest : { ...rest, shift: v }
+      }),
+    doc,
+  )
+}
+
+/** 행들의 밀기를 같은 만큼 더한다. 행마다 제 값에서 출발한다. */
+export function shiftRowsBy(doc: WaveDoc, rowIds: readonly string[], delta: number): WaveDoc {
+  return rowIds.reduce((acc, id) => {
+    const f = findRow(acc, id)
+    return f ? setRowShift(acc, [id], rowShift(f.row) + delta) : acc
+  }, doc)
+}
+
 /** 클럭 행의 분주·위상·게이트를 바꾼다. 클럭 행이 아니면 그대로. */
 export function setClockRow(doc: WaveDoc, rowId: string, patch: Partial<ClockSpec>): WaveDoc {
   return mapRow(doc, rowId, (row) => {
@@ -919,6 +959,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         ...(kind === 'bus' && coerceAnalog(r.analog) ? { analog: coerceAnalog(r.analog)! } : {}),
         ...(kind === 'bus' && typeof r.valueMap === 'string' ? { valueMap: r.valueMap } : {}),
         ...(kind === 'bus' && r.colorByValue === true ? { colorByValue: true } : {}),
+        ...(kind !== 'clock' && normalizeShift(r.shift) !== 0 ? { shift: normalizeShift(r.shift) } : {}),
         ...(typeof r.group === 'string' ? { group: r.group } : {}),
         ...(r.src && typeof (r.src as Record<string, unknown>).path === 'string' ? { src: { path: (r.src as { path: string }).path } } : {}),
         ...(kind !== 'bit' && coerceStyle(r.style) ? { style: coerceStyle(r.style)! } : {}),

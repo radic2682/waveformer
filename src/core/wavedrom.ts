@@ -28,6 +28,7 @@ import {
   MAX_CYCLES,
   newId,
   normalizeBreaks,
+  normalizeShift,
   packDoc,
   type RowGroup,
   rowValues,
@@ -42,7 +43,7 @@ import { domainGapBoundaries, rowGapBoundaries } from './gaps'
 import { compressRepeats, expandWaveData, hasRepeat } from './repeat'
 import { repeatDataMessage } from './repeatMsg'
 
-type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number }
+type WaveSignal = { name: string; wave: string; data?: string[]; node?: string; period?: number; phase?: number }
 type WaveItem = WaveSignal | Record<string, never> | WaveGroup
 type WaveGroup = [string, ...WaveItem[]]
 
@@ -201,6 +202,8 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
       }
       sig.wave = shorten(withGaps(sig.wave, rowGapBoundaries(d, r.id), false))
       if (factor !== 1) sig.period = factor
+      // 행 밀기는 WaveDrom 의 phase 로 쓴다. phase 는 양수가 왼쪽이라 부호가 반대이고, 단위는 도메인 클럭의 period 다.
+      if (r.shift) sig.phase = Math.round(-r.shift * clockPeriod * 1000) / 1000
       const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)))
       if (node) sig.node = node
       return sig
@@ -522,7 +525,9 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
     const rowGaps: { b: number; row: string }[] = []
     g.sigs.forEach((s, si) => {
       const charNs = s.period * NS_PER_UNIT
-      const offset = -s.phase * NS_PER_UNIT
+      // phase 는 파형을 옮기지 않고 행 밀기로 읽는다(밀기는 사이클 단위, 부호 반대)
+      const offset = 0
+      const shiftCycles = si === clockIdx ? 0 : normalizeShift(-s.phase / (clock ? clock.period : 1))
       maxTime = Math.max(maxTime, s.wave.length * charNs + offset)
       const rowId = si === clockIdx ? clockRowId(domain.id) : newId('r')
       // '|' 는 끊김: 클럭의 것은 도메인 전체, 그 밖의 신호는 그 행
@@ -573,6 +578,7 @@ function importWaveJson(signal: unknown[], edges: unknown[]): WaveDoc {
         color: null,
         values: rowValuesOut,
         ...(brk ? { breaks: brk.filter((b) => rowValuesOut[b] !== 'x') } : {}),
+        ...(shiftCycles !== 0 ? { shift: shiftCycles } : {}),
         ...(s.group ? { group: s.group } : {}),
       })
     })

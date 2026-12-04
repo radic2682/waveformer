@@ -39,6 +39,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 | draw tool / select tool | 그리기 / 선택 | Draw / Select | toolbar names `선택` / `그리기` / `마크업`. Dragging from a transition inside Draw links an arrow; Draw also holds the format copy mode (`서식 복사` / Copy format) |
 | range | 범위 | range | a selected block of cells |
 | markup | 마크업 | markup | shapes, text and strokes drawn over the waveform; the tool is `마크업` / Markup. Its kinds: 사각형 / Rectangle, 둥근 사각형 / Rounded rectangle, 타원 / Ellipse, 직선 / Line, 화살표 / Arrow, 글자 상자 / Text box, 범위 표시 / Range bracket |
+| row shift | 밀기 | shift | a row moved sideways by cycles (`+0.5T` is half a cycle right); menu `왼쪽으로 밀기` / `오른쪽으로 밀기` / `밀기 초기화` |
 | time marker | 표지 | marker | named A, B, C on the ruler |
 | ruler | 눈금 | ruler | cycle numbers on the header row |
 | gap (time break) | 물결표 | gap | double wavy line for skipped time |

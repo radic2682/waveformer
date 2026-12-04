@@ -1,9 +1,9 @@
-import { DotsThree, Eye, Minus, Plus } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, DotsThree, Eye, Minus, Plus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
 import { canMergeSegments, mergeSegments, setSegmentValue } from '../../core/segments'
-import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
+import { CLOCK_DIVS, type ClockSpec, type Grain, type Radix, type RowKind, type RowStyle, type SegAlign, type SegFill, type SegShape, type SignalRow, type WaveDoc, MAX_CYCLES, MIN_CYCLES, deleteArrow, rowShift, setRowShift, shiftRowsBy, setClockRow, setCycles, setRange, updateArrow, updateDomain, updateRow, valueAt } from '../../core/model'
 import { deleteDim, updateDim } from '../../core/annotations'
 import { groupRows, ungroup } from '../../core/groups'
 import { RADIUS_MAX, rowStyleOf, setRowStyle } from '../../core/rowstyle'
@@ -467,6 +467,19 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
   ]
 }
 
+/** 밀기 값을 "+0.5T" 꼴로 보인다 */
+function formatShift(v: number): string {
+  return v === 0 ? '0T' : `${v > 0 ? '+' : '-'}${Math.abs(v)}T`
+}
+
+/** "0.25", "+0.5T", "-1 T" 같은 입력을 수로 읽는다. 못 읽으면 null. */
+function parseShift(text: string): number | null {
+  const m = /^\s*([+\-−]?)\s*(\d*\.?\d+)\s*t?\s*$/i.exec(text.replace(',', '.'))
+  if (!m) return null
+  const n = Number(m[2])
+  return m[1] === '-' || m[1] === '−' ? -n : n
+}
+
 function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarProps, t: Tr): Item[] {
   const { apply } = p
   const { domain, rows } = target
@@ -478,6 +491,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
   const bits = common(rows, (r) => (r.kind === 'bit' ? 1 : r.width))
   const idx = rows.map((r) => domain.rows.findIndex((x) => x.id === r.id))
   const canGroup = rows.length >= 2 && groupId === null
+  const shiftValue = common(rows, (r) => rowShift(r))
   const list: Item[] = [
     {
       key: 'name',
@@ -516,6 +530,36 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
         </>
       ),
     },
+    ...(rows.every((r) => r.kind !== 'clock')
+      ? [
+          {
+            key: 'shift',
+            node: (
+              <>
+                <Label>{t('fb.shift')}</Label>
+                <Btn title={t('fb.shiftLeftTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, -0.5))}>
+                  <CaretLeft size={12} weight="bold" />
+                </Btn>
+                <Field
+                  label={t('fb.shift')}
+                  title={t('fb.shiftTip')}
+                  value={shiftValue === undefined ? '' : formatShift(shiftValue)}
+                  width={64}
+                  align="center"
+                  inputMode="decimal"
+                  onCommit={(v) => {
+                    const n = parseShift(v)
+                    if (n !== null) apply((d) => setRowShift(d, ids, n))
+                  }}
+                />
+                <Btn title={t('fb.shiftRightTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, 0.5))}>
+                  <CaretRight size={12} weight="bold" />
+                </Btn>
+              </>
+            ),
+          },
+        ]
+      : []),
     ...(rows.length && rows.every((r) => r.kind === 'bus')
       ? [
           {

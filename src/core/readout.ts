@@ -5,7 +5,7 @@
  */
 import { analogOf, numericOf } from './analog'
 import { formatBusValue, parseBusValue } from './busvalue'
-import { type Layout, bandOf, itemAtY } from './geometry'
+import { type Layout, bandOf, itemAtY, rowShiftPx } from './geometry'
 import type { RowFeeds } from './feeds'
 import { docSeries } from './rowseries'
 import { formatTime } from './timefmt'
@@ -43,7 +43,9 @@ export function readoutAt(doc: WaveDoc, layout: Layout, x: number, y: number, fe
   if (!band) return null
   const slots = band.slots
   const slotFloat = x / band.slotW
-  const slot = Math.max(0, Math.min(slots - 1, Math.floor(slotFloat)))
+  // 행 밀기: 이 행의 칸은 밀린 만큼 옆에서 시작한다
+  const dx = it.kind === 'row' ? rowShiftPx(it.row, band.slotW) : 0
+  const slot = Math.max(0, Math.min(slots - 1, Math.floor((x - dx) / band.slotW)))
   const cyc = slotFloat / 2
   const cycle = String(Math.round(Math.max(0, Math.floor(cyc * 2) / 2) * 10) / 10)
   // a dump shows the time of its file (ticks, in the file's unit), a diagram ns and the cycle
@@ -57,8 +59,8 @@ export function readoutAt(doc: WaveDoc, layout: Layout, x: number, y: number, fe
   if (row.src && !feed) return { ...base, row: row.name }
   const v = feed ? feed.ser.at(slot) : valueAt(row, slot)
   // the column under the cursor holds this many slots
-  const colEnd = Math.min(slots, Math.max(slot + 1, Math.ceil((x + 1) / band.slotW)))
-  const colStart = Math.max(0, Math.min(slot, Math.floor(x / band.slotW)))
+  const colEnd = Math.min(slots, Math.max(slot + 1, Math.ceil((x - dx + 1) / band.slotW)))
+  const colStart = Math.max(0, Math.min(slot, Math.floor((x - dx) / band.slotW)))
   let changes = 0
   let duty: number | null = null
   if (row.kind !== 'clock' && row.kind !== 'text') {

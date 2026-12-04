@@ -66,6 +66,7 @@ The popover also sets the width in bits (2 to 1024).
 - Rename: click the name.
 - Color: click the color dot at the left of the name.
 - Delete: the trash button in the name column, or right-click the row and choose `Delete row`.
+- Shift: move a row sideways without changing its values. Right-click the row and choose `Shift left`, `Shift right` or `Reset shift`, press Alt+Left or Alt+Right on the chosen rows (half a cycle each), or type a number such as `0.25` in the `Shift` field of the format bar. A shift of `+0.5T` moves the row half a cycle to the right. Several chosen rows shift together, and each change is one undo step. WaveJSON stores it as the WaveDrom `phase` of the signal, with the opposite sign because WaveDrom moves the wave left for a positive phase.
 - A domain with no rows shows a placeholder row (`No signals`) with `+ signal` and `+ bus` buttons.
 
 ## Clock domains

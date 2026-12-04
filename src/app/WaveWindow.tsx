@@ -17,7 +17,7 @@ import { type SignalRow, type ValueMap, clockOf, clockSlice, breaksWindow, clock
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
 import { FS, FW } from '../core/typography'
-import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
+import { HEADER_H, type EdgeStyle, type Layout, anchorPoint, bitShape, busShape, clockRowShape, fitText, rowShiftPx, waveBox } from '../core/geometry'
 import { bitSummary, busSummary, clockBand, clockHighsRange, clockPathRange, summaryOrigin } from '../core/lod'
 import { analogBox, analogDetail, analogOf, analogSummary, rowChart } from '../core/analog'
 import { ACTIVITY_LEVELS, densityLayers, formatFrequency, segmentsIn } from '../core/density'
@@ -433,8 +433,8 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             top={top}
             bottom={bottom}
             edgeStyle={layout.edgeStyle}
-            x0={win.x0}
-            x1={win.x1}
+            x0={win.x0 - rowShiftPx(it.row, band.slotW)}
+            x1={win.x1 - rowShiftPx(it.row, band.slotW)}
             pal={pal}
             hatch={hatch}
           />

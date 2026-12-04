@@ -26,6 +26,7 @@ Examples
 - add_signal / add_bus / create_diagram: after the wave ends the last value holds to the end of the diagram. set_wave changes only the cells the string covers.
 - set_wave with from_cycle 4 and wave \`".1"\`: the "." continues the value that precedes cycle 4.
 - Text rows (add_text, or set_row_kind text) are label lanes: \`"z=.=z"\` with \`values ["IDLE","ADDR"]\`; z (or x) is an empty span that draws no box.
+- A row can be nudged sideways with set_row_shift (cycles, decimals allowed, + is right); the wave string and values are not changed.
 - Time breaks (the double wavy line for skipped time) are not in the wave string: use add_gap with a cycle boundary, on one row or on the whole domain; move_gap and remove_gap change it later.
 
 ### Repeats (long waves)

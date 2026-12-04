@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Binary, Clock, Copy, Files, Folders, PencilSimple, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowCounterClockwise, Binary, Clock, Copy, Files, Folders, PencilSimple, Palette, TextT, Trash, WaveSquare, X } from '@phosphor-icons/react'
 import type { RowKind } from '../../core/model'
 import { Floating } from '../Floating'
 import { type MenuEntry, joinMenu } from '../menu/model'
@@ -12,6 +12,8 @@ export interface RowActions {
   onMove: (dir: -1 | 1) => void
   onDuplicate: () => void
   onDelete: () => void
+  /** 행 밀기: 반 사이클씩 옮기고, null 이면 되돌린다 */
+  onShift?: (delta: number | null) => void
 }
 
 /** 여러 행을 고르면 이름 열 아래에 뜨는 줄 */
@@ -126,6 +128,7 @@ export function rowMenuItems({
   extra,
   kind,
   onRename,
+  shifted,
 }: {
   count: number
   canUp: boolean
@@ -139,6 +142,8 @@ export function rowMenuItems({
   kind?: RowKind
   /** 행 하나를 골랐을 때만 */
   onRename?: () => void
+  /** 고른 행 중 밀린 행이 있는가("밀기 초기화"를 켠다) */
+  shifted?: boolean
 }): MenuEntry[] {
   const many = count > 1
   return joinMenu(
@@ -157,6 +162,11 @@ export function rowMenuItems({
       { key: 'up', icon: ArrowUp, label: t('rowMenu.up'), disabled: !canUp, onSelect: () => actions.onMove(-1) },
       { key: 'down', icon: ArrowDown, label: t('rowMenu.down'), disabled: !canDown, onSelect: () => actions.onMove(1) },
       { key: 'group', icon: Folders, label: t('edit.group'), shortcut: 'Ctrl+G', onSelect: onGroup },
+    ],
+    actions.onShift && [
+      { key: 'shift-left', icon: ArrowLeft, label: t('rowMenu.shiftLeft'), shortcut: 'Alt+←', onSelect: () => actions.onShift?.(-0.5) },
+      { key: 'shift-right', icon: ArrowRight, label: t('rowMenu.shiftRight'), shortcut: 'Alt+→', onSelect: () => actions.onShift?.(0.5) },
+      { key: 'shift-reset', icon: ArrowCounterClockwise, label: t('rowMenu.shiftReset'), disabled: !shifted, onSelect: () => actions.onShift?.(null) },
     ],
     extra,
     [{ key: 'delete', icon: Trash, label: many ? t('rowMenu.deleteN', { count }) : t('rowMenu.delete'), danger: true, onSelect: actions.onDelete }],

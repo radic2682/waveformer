@@ -240,6 +240,11 @@ export interface AnchorPoint extends Anchor {
  * 모든 행의 전이 지점. 클럭 행은 모든 반주기 경계(0 포함)가 전이다.
  * range 를 주면 그 가로 구간(content x) 안의 지점만 모은다 — 긴 문서에서 화면 밖 지점까지 만들지 않으려는 것이다.
  */
+/** 행 밀기가 옮기는 가로 거리(px). 클럭 행과 도메인 클럭은 밀지 않는다. */
+export function rowShiftPx(row: { kind: string; shift?: number }, slotW: number): number {
+  return row.kind === 'clock' || !row.shift ? 0 : row.shift * 2 * slotW
+}
+
 export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): AnchorPoint[] {
   const out: AnchorPoint[] = []
   for (const it of layout.items) {
@@ -247,18 +252,19 @@ export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): 
     const band = bandOf(layout, it.domain.id)
     if (!band) continue
     const cy = it.y + it.h / 2
+    const dx = it.kind === 'row' ? rowShiftPx(it.row, band.slotW) : 0
     // 칸 번호 범위(여유 두 칸)
-    const lo = range ? Math.max(0, Math.floor(range.x0 / band.slotW) - 2) : 0
-    const hi = range ? Math.min(band.slots, Math.ceil(range.x1 / band.slotW) + 2) : band.slots
+    const lo = range ? Math.max(0, Math.floor((range.x0 - dx) / band.slotW) - 2) : 0
+    const hi = range ? Math.min(band.slots, Math.ceil((range.x1 - dx) / band.slotW) + 2) : band.slots
     if (it.kind === 'clock') {
       for (let b = lo; b < hi; b += 1) out.push({ rowId: it.id, b, x: b * band.slotW, y: cy })
     } else {
       const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
       if (range) {
         const tl = transitionList(it.row.values, band.slots, it.row.breaks)
-        for (let i = lowerBound(tl, Math.max(1, lo)); i < tl.length && tl[i]! < hi; i += 1) out.push({ rowId: it.id, b: tl[i]!, x: tl[i]! * band.slotW + off, y: cy })
+        for (let i = lowerBound(tl, Math.max(1, lo)); i < tl.length && tl[i]! < hi; i += 1) out.push({ rowId: it.id, b: tl[i]!, x: tl[i]! * band.slotW + off + dx, y: cy })
       } else {
-        for (const b of transitions(rowValues(it.row, band.slots), it.row.breaks)) out.push({ rowId: it.id, b, x: b * band.slotW + off, y: cy })
+        for (const b of transitions(rowValues(it.row, band.slots), it.row.breaks)) out.push({ rowId: it.id, b, x: b * band.slotW + off + dx, y: cy })
       }
     }
   }
@@ -273,14 +279,15 @@ export function anchorPoint(layout: Layout, anchor: Anchor): { x: number; y: num
     const gi = layout.groups.find((g) => g.id === hid.groupId)
     const band = bandOf(layout, hid.domain.id)
     if (!gi || !band) return null
-    return { x: anchor.b * band.slotW + dataOffset(band.slotW, hid.row.kind, layout.edgeStyle), y: gi.y + gi.h / 2 }
+    return { x: anchor.b * band.slotW + dataOffset(band.slotW, hid.row.kind, layout.edgeStyle) + rowShiftPx(hid.row, band.slotW), y: gi.y + gi.h / 2 }
   }
   const it = itemById(layout, anchor.rowId)
   if (!it || it.kind === 'header' || it.kind === 'empty') return null
   const band = bandOf(layout, it.domain.id)
   if (!band) return null
   const off = it.kind === 'row' ? dataOffset(band.slotW, it.row.kind, layout.edgeStyle) : 0
-  return { x: anchor.b * band.slotW + off, y: it.y + it.h / 2 }
+  const dx = it.kind === 'row' ? rowShiftPx(it.row, band.slotW) : 0
+  return { x: anchor.b * band.slotW + off + dx, y: it.y + it.h / 2 }
 }
 
 export function nearestAnchor(anchors: readonly AnchorPoint[], x: number, y: number, radius: number): AnchorPoint | null {

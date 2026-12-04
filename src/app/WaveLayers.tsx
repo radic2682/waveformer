@@ -20,6 +20,7 @@ import {
   arrowGeom,
   bitShape,
   busShape,
+  rowShiftPx,
   clockPath,
   clockRowShape,
   dataOffset,
@@ -156,6 +157,17 @@ export function WaveBody({
       })}
 
       {layout.items.map((it) => {
+        const el = renderItem(it)
+        if (!el || it.kind !== 'row') return el
+        const band = layout.bands.find((b) => b.domain.id === it.domain.id)
+        const dx = band ? rowShiftPx(it.row, band.slotW) : 0
+        return dx ? <g key={it.id} transform={`translate(${dx} 0)`}>{el}</g> : el
+      })}
+    </g>
+  )
+
+  function renderItem(it: Layout['items'][number]) {
+    {
         if (it.kind === 'header' || it.kind === 'empty') return null
         const band = layout.bands.find((b) => b.domain.id === it.domain.id)
         if (!band) return null
@@ -225,9 +237,8 @@ export function WaveBody({
             })}
           </g>
         )
-      })}
-    </g>
-  )
+    }
+  }
 }
 
 /**

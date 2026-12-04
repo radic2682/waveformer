@@ -34,6 +34,9 @@ import {
   setRange,
   setDomainClock,
   setRowKind,
+  setRowShift,
+  shiftRowsBy,
+  rowShift,
   setClockRow,
   clockOf,
   clockChipText,
@@ -61,6 +64,7 @@ import {
   rowIndexAtY,
   rowSpanY,
   busShape,
+  rowShiftPx,
   HEADER_H,
   layoutGaps,
   type GapSpan,
@@ -517,22 +521,32 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** 행 밀기로 이 행이 옮겨진 가로 거리(px) */
+  const rowDx = useCallback(
+    (rowId: string): number => {
+      const it = itemById(layout, rowId)
+      const band = it ? bandOf(layout, it.domain.id) : undefined
+      return it && it.kind === 'row' && band ? rowShiftPx(it.row, band.slotW) : 0
+    },
+    [layout],
+  )
+
   const cellAt = useCallback(
     (rowId: string, domainId: string, x: number): Cell | null => {
       const band = bandOf(layout, domainId)
       if (!band) return null
-      const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
+      const slot = Math.max(0, Math.min(band.slots - 1, Math.floor((x - rowDx(rowId)) / band.slotW)))
       const [start, e] = grainRange(slot, grain)
       return { rowId, domainId, start, end: Math.min(e, band.slots) }
     },
-    [layout, grain],
+    [layout, grain, rowDx],
   )
 
   const cellRect = (c: Cell) => {
     const band = bandOf(layout, c.domainId)
     const it = itemById(layout, c.rowId)
     if (!band || !it) return null
-    return { x: c.start * band.slotW, w: (c.end - c.start) * band.slotW, y: it.y, h: it.h }
+    return { x: c.start * band.slotW + rowDx(c.rowId), w: (c.end - c.start) * band.slotW, y: it.y, h: it.h }
   }
 
   /* ── 줌(Ctrl+휠)과 가로 스크롤 ── */
@@ -588,7 +602,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!band) return null
     const row = rowIndexAtY(layout, domainId, y)
     if (row < 0) return null
-    const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
+    const hit = itemAtY(layout, y)
+    const dx = hit && hit.kind === 'row' ? rowShiftPx(hit.row, band.slotW) : 0
+    const slot = Math.max(0, Math.min(band.slots - 1, Math.floor((x - dx) / band.slotW)))
     return { row, slot, slots: band.slots }
   }
 
@@ -623,6 +639,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   function segHit(it: RowLayoutItem, x: number): { seg: { start: number; end: number; value: Value }; zone: 'move' | 'start' | 'end' } | null {
     const band = bandOf(layout, it.domain.id)
     if (!band) return null
+    x -= rowShiftPx(it.row, band.slotW)
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
     const seg = segmentAt(rowValues(it.row, band.slots), slot, emptyFor(it.row.kind), it.row.breaks)
     if (!seg) return null
@@ -1788,6 +1805,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     apply((d) => duplicateRows(d, ordered, fresh).doc)
     setRowPick({ ids: fresh, anchor: fresh[0] ?? null })
   }
+  /** 행 밀기: 한 번이 실행 취소 한 번이다. delta 가 null 이면 되돌린다. */
+  function shiftRows(ids: string[], delta: number | null) {
+    if (viewMode || ids.length === 0) return
+    apply((d) => (delta === null ? setRowShift(d, ids, 0) : shiftRowsBy(d, ids, delta)))
+  }
+  /** 밀기를 적용할 행: 고른 행, 없으면 범위·구간 선택이 걸친 행, 없으면 마지막으로 누른 칸의 행 */
+  function shiftTargetIds(): string[] {
+    if (rowPick.ids.length) return rowPick.ids
+    if (sel) return doc.domains.find((d) => d.id === sel.domainId)?.rows.slice(sel.r0, sel.r1 + 1).map((r) => r.id) ?? []
+    if (segSel) return [...new Set(segSel.items.map((i) => i.rowId))]
+    return cursor ? [cursor.rowId] : []
+  }
   function rowActions(ids: string[]): RowActions {
     return {
       onColor: (c) => vApply((d) => setRowsColor(d, ids, c)),
@@ -1795,6 +1824,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       onMove: (dir) => vApply((d) => moveRowsBy(d, ids, dir)),
       onDuplicate: () => duplicateIds(ids),
       onDelete: () => listApply((d) => deleteRows(d, ids)),
+      onShift: (delta) => shiftRows(ids, delta),
     }
   }
   /** Ctrl+D: 고른 행, 없으면 범위 선택이 걸친 행을 복제한다 */
@@ -1942,6 +1972,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         onColor: () => setBulkColor({ x, y, ids }),
         onGroup: () => doGroup(ids),
         kind: single?.kind,
+        shifted: ids.some((rid) => rowShift(findRow(doc, rid)?.row ?? {}) !== 0),
         onRename: single ? () => startRename(id) : undefined,
         extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : busRows.length === ids.length ? busViewMenuItems({
           analog: busRows.every((r) => r.analog?.mode === 'step') ? 'step' : busRows.every((r) => r.analog?.mode === 'interp') ? 'interp' : null,
@@ -2178,6 +2209,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       e.preventDefault()
       return
     }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) {
+      const ids = shiftTargetIds()
+      if (ids.length) {
+        shiftRows(ids, k === 'arrowleft' ? -0.5 : 0.5)
+        e.preventDefault()
+      }
+      return
+    }
     if (e.altKey) return
     if (selGap && !viewMode && (k === 'delete' || k === 'backspace')) {
       const g = selGap
@@ -2391,8 +2430,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const top = rowSpanY(layout, sel.domainId, sel.r0)
     const bottom = rowSpanY(layout, sel.domainId, sel.r1)
     if (!top || !bottom) return null
+    const dom = doc.domains.find((d) => d.id === sel.domainId)
+    const dx = dom?.rows[sel.r0] ? rowShiftPx(dom.rows[sel.r0]!, band.slotW) : 0
     return {
-      x: sel.s0 * band.slotW,
+      x: sel.s0 * band.slotW + dx,
       y: top.y,
       w: (sel.s1 - sel.s0) * band.slotW,
       h: bottom.y + bottom.h - top.y,
@@ -2401,7 +2442,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const culled = useMemo(() => cullByX(doc, layout, win, [selectedArrow, selDim]), [doc, layout, win, selectedArrow, selDim])
   const segRects = (segSel?.items ?? []).flatMap((i) => {
     const r = cellRect({ rowId: i.rowId, domainId: segSel!.domainId, start: i.start, end: i.end })
-    return r ? [{ key: `${i.rowId}:${i.start}:${i.end}`, ...r, d: segOutline(i) }] : []
+    return r ? [{ key: `${i.rowId}:${i.start}:${i.end}`, ...r, d: segOutline(i), dx: rowDx(i.rowId) }] : []
   })
   /** 고른 구간 상자의 윤곽(육각형·둥근 상자 그대로). 모양을 못 구하면 null 이고 사각형으로 그린다. */
   function segOutline(i: { rowId: string; start: number; end: number }): string | null {
@@ -2740,7 +2781,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
           {segRects.map((r) => (
             <g key={r.key} className="seg-sel" pointerEvents="none">
-              {r.d ? <path className="seg-outline" d={r.d} /> : <rect className="seg-outline" x={r.x} y={r.y + 3} width={r.w} height={r.h - 6} rx={3} />}
+              {r.d ? <path className="seg-outline" d={r.d} transform={`translate(${r.dx} 0)`} /> : <rect className="seg-outline" x={r.x} y={r.y + 3} width={r.w} height={r.h - 6} rx={3} />}
               {[r.x, r.x + r.w].map((hx, i) => (
                 <rect key={i} className="seg-handle" x={hx - 3} y={r.y + r.h / 2 - 8} width={6} height={16} rx={3} />
               ))}

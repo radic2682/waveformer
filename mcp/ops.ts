@@ -49,6 +49,9 @@ import {
   setNameWidth,
   setRange,
   setRowKind,
+  rowShift,
+  setRowShift,
+  shiftRowsBy,
   slotCount,
   updateArrow,
   updateDomain,
@@ -857,6 +860,18 @@ export const OPS: OpDef[] = [
       if (a.apply_to_kind) next = applyStyleToKind(next, ref.id)
       const s = rowStyleOf(resolveSignalRow(next, ref.id).row)
       return { doc: next, note: `"${ref.row.name}" style: ${s.shape}${s.shape === 'round' ? ` r${s.radius}` : ''}, fill ${s.fill}, ${s.border ? 'border' : 'no border'}, ${s.align}.` }
+    },
+  ),
+  defineOp(
+    'set_row_shift',
+    'Shift a signal, bus or text row sideways by a number of cycles; decimals such as 0.25 are fine. Positive moves the row right, negative left. Values and cell positions stay the same, only the drawing (and arrows attached to the row) move. WaveJSON export writes it as the row phase. With relative true the number is added to the current shift; shift 0 resets it. Clock rows cannot be shifted.',
+    { row: rowArg, shift: z.number().min(-1000).max(1000).describe('Shift in cycles (+ right, - left).'), relative: z.boolean().optional().describe('Add to the current shift instead of replacing it.') },
+    (doc, a) => {
+      const ref = resolveSignalRow(doc, a.row)
+      if (ref.row.kind === 'clock') throw new ToolError(`"${ref.row.name}" is a clock row and cannot be shifted.`)
+      const next = a.relative ? shiftRowsBy(doc, [ref.id], a.shift) : setRowShift(doc, [ref.id], a.shift)
+      const now = rowShift(resolveSignalRow(next, ref.id).row)
+      return { doc: next, note: `"${ref.row.name}" is shifted by ${now} cycles.` }
     },
   ),
   defineOp(
