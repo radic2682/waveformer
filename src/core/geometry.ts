@@ -615,27 +615,83 @@ export interface ArrowGeom {
   tip: { x: number; y: number }
   /** 화살촉 밑변의 가운데 */
   base: { x: number; y: number }
+  /** 레이블 가운데. 곡선의 가운데(mid)에서 labelAt 만큼 옮긴 자리 */
+  label: { x: number; y: number }
   /** 곡선이면 3차 베지어 제어점, 직선이면 null */
   bezier: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] | null
 }
 
 const CURVE_BEND = (32 * Math.PI) / 180
 
+type Pt = { x: number; y: number }
+export interface ArrowShapeOpts {
+  /** 코드 기준 곡선 휘어짐(model 의 ArrowOffset). 없으면 기본 곡선 */
+  bend?: { u: number; v: number } | null
+  /** 코드 기준 레이블 이동 */
+  labelAt?: { u: number; v: number } | null
+}
+
+/** 코드(p1→p2) 기준 (u, v)를 화면 벡터로. v 는 코드를 90도 돌린 방향이다. */
+export function chordVector(p1: Pt, p2: Pt, o: { u: number; v: number }): Pt {
+  const dx = p2.x - p1.x
+  const dy = p2.y - p1.y
+  return { x: o.u * dx - o.v * dy, y: o.u * dy + o.v * dx }
+}
+
+/** chordVector 의 반대: 화면 벡터를 코드 기준 (u, v)로. 코드가 점이면 null. */
+export function vectorToChord(p1: Pt, p2: Pt, vec: Pt): { u: number; v: number } | null {
+  const dx = p2.x - p1.x
+  const dy = p2.y - p1.y
+  const l2 = dx * dx + dy * dy
+  if (l2 < 1e-6) return null
+  return { u: (vec.x * dx + vec.y * dy) / l2, v: (-vec.x * dy + vec.y * dx) / l2 }
+}
+
+/**
+ * 곡선 화살표의 기본 휘어짐(화면 벡터). 바로 아래나 위의 행으로 가는 짧고 가파른 화살표는 S 자가
+ * 거의 직선으로 보이므로 오른쪽으로 불룩하게 휘어 촉과 레이블이 선과 겹치지 않게 한다.
+ * 가로로 충분히 먼 화살표는 null(기본 S 곡선)이다.
+ */
+export function defaultBendVec(p1: Pt, p2: Pt): Pt | null {
+  const dx = p2.x - p1.x
+  const dy = p2.y - p1.y
+  const len = Math.hypot(dx, dy)
+  if (len <= 6) return null
+  const w = Math.max(0, 1 - Math.abs(dx) / 72)
+  if (w < 0.08 || Math.abs(dy) < 4) return null
+  return { x: Math.min(40 * w, len * 0.6), y: 0 }
+}
+
 /**
  * 두 전이를 잇는 화살표. 직선은 곧게, 곡선은 S 자로 휘되 양 끝 접선이 같아서
  * 곡선의 마지막 부분이 화살촉 방향과 같게 들어간다. 위쪽 끝은 두 점을 잇는 방향에서
  * 최대 32도까지만 수평 쪽으로 눕는다 — 더 눕히면 촉이 납작해 보인다.
  */
-export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: number }, curve: boolean): ArrowGeom {
+export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: number }, curve: boolean, opts: ArrowShapeOpts = {}): ArrowGeom {
   const dx = p2.x - p1.x
   const dy = p2.y - p1.y
   const len = Math.hypot(dx, dy)
+  const cmid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
+  // 곡선이 지나가는 가운데 점까지의 벡터: 정한 휘어짐, 없으면 기본 휘어짐
+  const bendVec: Pt | null = curve && len > 6 ? (opts.bend ? chordVector(p1, p2, opts.bend) : defaultBendVec(p1, p2)) : null
+  const ctrl: Pt | null = bendVec ? { x: cmid.x + 2 * bendVec.x, y: cmid.y + 2 * bendVec.y } : null
+  const placeLabel = (mid: Pt): Pt => {
+    if (!opts.labelAt) return mid
+    const v = chordVector(p1, p2, opts.labelAt)
+    return { x: mid.x + v.x, y: mid.y + v.y }
+  }
   const hl = Math.max(4.5, Math.min(ARROW_HEAD.len, len * 0.55))
   const size: ArrowHeadSize = { len: hl, half: (hl * ARROW_HEAD.half) / ARROW_HEAD.len }
   const lap = Math.min(1.5, hl * 0.4)
   let u: { x: number; y: number }
   let bez: ArrowGeom['bezier'] = null
-  if (curve && len > 6) {
+  if (ctrl) {
+    // 끝에서 제어점 쪽으로 들어오는 방향
+    const cx = p2.x - ctrl.x
+    const cy = p2.y - ctrl.y
+    const cl = Math.hypot(cx, cy)
+    u = cl > 1e-6 ? { x: cx / cl, y: cy / cl } : { x: 1, y: 0 }
+  } else if (curve && len > 6) {
     const sx = dx >= 0 ? 1 : -1
     const theta = Math.atan2(dy, Math.max(Math.abs(dx), 1e-6))
     const bend = Math.sign(theta) * Math.min(Math.abs(theta), CURVE_BEND * Math.min(1, len / 70))
@@ -649,7 +705,14 @@ export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: numb
   const end = { x: p2.x - u.x * (hl - lap), y: p2.y - u.y * (hl - lap) }
   let d: string
   let mid: { x: number; y: number }
-  if (curve && len > 6) {
+  if (ctrl) {
+    // 2차 곡선을 3차로 올려 쓴다
+    const c1 = { x: p1.x + (2 / 3) * (ctrl.x - p1.x), y: p1.y + (2 / 3) * (ctrl.y - p1.y) }
+    const c2 = { x: base.x + (2 / 3) * (ctrl.x - base.x), y: base.y + (2 / 3) * (ctrl.y - base.y) }
+    bez = [p1, c1, c2, base]
+    d = `M${f(p1.x)} ${f(p1.y)}C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(base.x)} ${f(base.y)}L${f(end.x)} ${f(end.y)}`
+    mid = { x: (p1.x + 3 * c1.x + 3 * c2.x + base.x) / 8, y: (p1.y + 3 * c1.y + 3 * c2.y + base.y) / 8 }
+  } else if (curve && len > 6) {
     const k = Math.hypot(base.x - p1.x, base.y - p1.y) * 0.3
     const c1 = { x: p1.x + u.x * k, y: p1.y + u.y * k }
     const c2 = { x: base.x - u.x * k, y: base.y - u.y * k }
@@ -660,7 +723,7 @@ export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: numb
     d = `M${f(p1.x)} ${f(p1.y)}L${f(end.x)} ${f(end.y)}`
     mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
   }
-  return { d, head: head.points, mid, dir: u, tip: p2, base, bezier: bez }
+  return { d, head: head.points, mid, label: placeLabel(mid), dir: u, tip: p2, base, bezier: bez }
 }
 
 /* ── 시간 치수 ─────────────────────────────────────────────────────── */

@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { SignalRow } from '../core/model'
+import type { Anchor, ArrowOffset, SignalRow } from '../core/model'
 import type { Layout } from '../core/geometry'
 import { DOC_SOURCE, type RowFeeds, type WaveSource } from '../core/feeds'
 import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Minus, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
@@ -43,6 +43,7 @@ import {
   clockOf,
   clockChipText,
   updateArrow,
+  setArrowEnds,
   updateDomain,
   updateRow,
   valueAt,
@@ -56,6 +57,7 @@ import {
   allAnchors,
   anchorPoint,
   arrowGeom,
+  vectorToChord,
   bandOf,
   dimGeom,
   groupAtY,
@@ -347,6 +349,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   useEffect(() => onGapPlace?.(gapPlace), [gapPlace, onGapPlace])
   useEffect(() => () => onGapPlace?.(false), [onGapPlace])
   const [gapGhost, setGapGhost] = useState<{ x: number; y0: number; y1: number; b: number; domainId: string; rowId: string | null } | null>(null)
+  type ArrowPatch = { shape?: 'curve' | 'straight'; bend?: ArrowOffset | null; labelAt?: ArrowOffset | null; from?: Anchor; to?: Anchor }
+  const [arrowEdit, setArrowEdit] = useState<{ id: string; patch: ArrowPatch } | null>(null)
+  const [arrowGhost, setArrowGhost] = useState<{ from: { x: number; y: number }; to: { x: number; y: number }; end: 'from' | 'to' } | null>(null)
   const [connect, setConnect] = useState<{ from: AnchorPoint; x: number; y: number; dim: boolean } | null>(null)
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
   const [busSel, setBusSel] = useState<{ rowId: string; domainId: string; a: number; b: number } | null>(null)
@@ -2101,8 +2106,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       const p1 = arrow && anchorPoint(layout, arrow.from)
       const p2 = arrow && anchorPoint(layout, arrow.to)
       if (arrow && p1 && p2) {
-        const g = arrowGeom(p1, p2, arrow.shape === 'curve')
-        arrowHandlers.onContextMenu(arrow.id, fake(g.mid.x, g.mid.y))
+        const g = arrowGeom(p1, p2, arrow.shape === 'curve', { bend: arrow.bend, labelAt: arrow.labelAt })
+        arrowHandlers.onContextMenu(arrow.id, fake(g.label.x, g.label.y))
         return true
       }
     }
@@ -2355,14 +2360,78 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     },
   }
 
+  /** 화살표 고치기: 레이블 옮기기, 곡선 굽히기, 끝점 옮기기. 끌어서 미리 보고 놓을 때 실행 취소 한 번으로 적용한다. */
+  function startArrowEdit(kind: 'label' | 'bend' | 'from' | 'to', id: string, e: ReactPointerEvent) {
+    if (e.button !== 0 || viewMode) return
+    e.stopPropagation()
+    e.preventDefault()
+    const arrow = doc.arrows.find((a) => a.id === id)
+    if (!arrow) return
+    onSelectArrow(id)
+    changeSel(null)
+    setSelDim(null)
+    const lay = layout
+    const p1 = anchorPoint(lay, arrow.from)
+    const p2 = anchorPoint(lay, arrow.to)
+    if (!p1 || !p2) return
+    const start = local(e)
+    const snapAnchors = kind === 'from' || kind === 'to' ? allAnchors(lay, win) : []
+    const startLabelAt = arrow.labelAt ?? { u: 0, v: 0 }
+    let patch: ArrowPatch | null = null
+    let moved = false
+    const move = (ev: PointerEvent) => {
+      const p = local(ev)
+      if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 3) return
+      moved = true
+      if (kind === 'label') {
+        const d = vectorToChord(p1, p2, { x: p.x - start.x, y: p.y - start.y })
+        patch = d ? { labelAt: { u: startLabelAt.u + d.u, v: startLabelAt.v + d.v } } : null
+      } else if (kind === 'bend') {
+        const off = vectorToChord(p1, p2, { x: p.x - (p1.x + p2.x) / 2, y: p.y - (p1.y + p2.y) / 2 })
+        patch = off ? (Math.hypot(p.x - (p1.x + p2.x) / 2, p.y - (p1.y + p2.y) / 2) < 3 ? { shape: 'straight', bend: null } : { shape: 'curve', bend: off }) : null
+      } else {
+        const near = nearestAnchor(snapAnchors, p.x, p.y, SNAP + 2)
+        setHoverAnchor(near)
+        patch = near ? { [kind]: { rowId: near.rowId, b: near.b } } : null
+        setArrowGhost(near ? null : { from: kind === 'from' ? p2 : p1, to: p, end: kind })
+      }
+      setArrowEdit({ id, patch: patch ?? {} })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      setArrowEdit(null)
+      setArrowGhost(null)
+      setHoverAnchor(null)
+      const p = patch
+      if (!moved || !p) return
+      if ('from' in p || 'to' in p) apply((d) => setArrowEnds(d, id, { from: p.from, to: p.to }))
+      else apply((d) => updateArrow(d, id, p))
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+  const arrowEditHandlers = {
+    ...arrowHandlers,
+    onLabelDown: (id: string, e: ReactPointerEvent) => (tool === 'painter' || tool === 'markup' ? arrowHandlers.onDown(id, e) : startArrowEdit('label', id, e)),
+    onBendDown: (id: string, e: ReactPointerEvent) => startArrowEdit('bend', id, e),
+    onBendDouble: (id: string, e: React.MouseEvent) => {
+      e.stopPropagation()
+      apply((d) => updateArrow(d, id, { shape: 'straight', bend: null }))
+    },
+    onEndDown: (id: string, end: 'from' | 'to', e: ReactPointerEvent) => startArrowEdit(end, id, e),
+  }
+
   function openLabelEdit(id: string) {
     const arrow = doc.arrows.find((a) => a.id === id)
     if (!arrow) return
     const p1 = anchorPoint(layout, arrow.from)
     const p2 = anchorPoint(layout, arrow.to)
     if (!p1 || !p2) return
-    const g = arrowGeom(p1, p2, arrow.shape === 'curve')
-    setLabelEdit({ arrowId: id, x: g.mid.x, y: g.mid.y })
+    const g = arrowGeom(p1, p2, arrow.shape === 'curve', { bend: arrow.bend, labelAt: arrow.labelAt })
+    setLabelEdit({ arrowId: id, x: g.label.x, y: g.label.y })
   }
 
   /* ── 행 끌어 옮기기 ── */
@@ -2518,6 +2587,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     })
   })()
   const culled = useMemo(() => cullByX(doc, layout, win, [selectedArrow, selDim]), [doc, layout, win, selectedArrow, selDim])
+  // 끌고 있는 화살표는 미리 보이는 모양으로 그린다
+  const arrowsShown = useMemo(() => {
+    if (!arrowEdit) return culled
+    const { id, patch } = arrowEdit
+    return { ...culled, arrows: culled.arrows.map((a) => {
+      if (a.id !== id) return a
+      const next = { ...a, ...patch } as typeof a & { bend?: ArrowOffset | null; labelAt?: ArrowOffset | null }
+      if (next.bend == null) delete next.bend
+      if (next.labelAt == null) delete next.labelAt
+      return next as typeof a
+    }) }
+  }, [culled, arrowEdit])
   const segRects = (segSel?.items ?? []).flatMap((i) => {
     const r = cellRect({ rowId: i.rowId, domainId: segSel!.domainId, start: i.start, end: i.end })
     return r ? [{ key: `${i.rowId}:${i.start}:${i.end}`, ...r, d: segOutline(i), dx: rowDx(i.rowId) }] : []
@@ -2892,7 +2973,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           ))}
           {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x - 2.5} y={pasteRect.y - 0.5} width={pasteRect.w + 5} height={pasteRect.h + 1} rx={4} />}
           <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} feeds={feeds} />
-          <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
+          <ArrowsBody doc={arrowsShown} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={viewMode || isDump ? arrowHandlers : arrowEditHandlers} />
+          {arrowGhost && <ConnectPreview from={arrowGhost.end === 'to' ? arrowGhost.from : arrowGhost.to} to={arrowGhost.end === 'to' ? arrowGhost.to : arrowGhost.from} dim={false} />}
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="head" />

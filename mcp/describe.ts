@@ -119,6 +119,8 @@ export function viewDoc(doc: WaveDoc, win?: CycleWindow): DocView {
       to: `${rowLabel(doc, a.to.rowId)}@${formatCycle(a.to.b)}`,
       label: a.label,
       style: a.shape,
+      ...(a.bend ? { bend: { along: a.bend.u, across: a.bend.v } } : {}),
+      ...(a.labelAt ? { label_offset: { along: a.labelAt.u, across: a.labelAt.v } } : {}),
     })),
     dimensions: (doc.dims ?? []).map((a, i) => ({
       n: i + 1,

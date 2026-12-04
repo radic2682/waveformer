@@ -512,6 +512,16 @@ function mkDescribe(doc: WaveDoc, item: MarkupItem): string {
   return markupLine(doc, item, (doc.markup ?? []).findIndex((m) => m.id === item.id) + 1).trim()
 }
 
+const arrowOffsetArg = z.object({
+  along: z.number().min(-5).max(5).describe('Fraction of the arrow length along it, from the start toward the end. 0 is the middle.'),
+  across: z.number().min(-5).max(5).describe('Fraction of the arrow length sideways. Positive is to the right of the direction of travel on screen, negative to the left.'),
+})
+const arrowShapeArgs = {
+  bend: arrowOffsetArg.nullable().optional().describe('Bends the arrow: where its middle passes, as an offset from the middle of the straight line (a fraction of the length, so it holds when the view is zoomed). Setting it makes the arrow curved. null clears it (back to the default curve). A short arrow between neighbouring rows already gets a sideways bow by default, so you rarely need this. Stored in the file next to the arrow; WaveDrom still sees a plain edge.'),
+  label_offset: arrowOffsetArg.nullable().optional().describe('Moves the label away from the middle of the arrow, in the same units as bend. null puts it back in the middle.'),
+}
+const toOffset = (o: { along: number; across: number }) => ({ u: o.along, v: o.across })
+
 export const OPS: OpDef[] = [
   defineOp(
     'add_signal',
@@ -1127,7 +1137,7 @@ export const OPS: OpDef[] = [
   defineOp(
     'add_arrow',
     'Add a causality arrow between two edges, e.g. req rising -> ack rising. Endpoints are {row, cycle}; use row "clock:clk" to attach to a clock edge. The arrow points from `from` to `to`.',
-    { from: endpoint, to: endpoint, label: z.string().max(60).optional().describe('Text drawn on the arrow, e.g. "t_setup".'), style: z.enum(['curve', 'straight']).optional().describe('Default "curve".') },
+    { from: endpoint, to: endpoint, label: z.string().max(60).optional().describe('Text drawn on the arrow, e.g. "t_setup".'), style: z.enum(['curve', 'straight']).optional().describe('Default "curve".'), ...arrowShapeArgs },
     (doc, a) => {
       const from = resolveAnchor(doc, a.from, 'from')
       const to = resolveAnchor(doc, a.to, 'to')
@@ -1146,17 +1156,29 @@ export const OPS: OpDef[] = [
         }
       }
       const added = addArrow(doc, from, to)
-      const patched = updateArrow(added.doc, added.arrowId, { label: a.label ?? '', shape: a.style ?? 'curve' })
+      const patched = updateArrow(added.doc, added.arrowId, {
+        label: a.label ?? '',
+        shape: a.style ?? 'curve',
+        ...(a.bend && a.style !== 'straight' ? { bend: toOffset(a.bend) } : {}),
+        ...(a.label_offset ? { labelAt: toOffset(a.label_offset) } : {}),
+      })
       return { doc: patched, note: [`Added arrow #${patched.arrows.length}.`, ...warns].join(' ') }
     },
   ),
   defineOp(
     'update_arrow',
-    'Change an arrow\'s label and/or style. Identify it by id or "#n" (see describe_diagram).',
-    { arrow: z.string().min(1).describe('Arrow id or "#n".'), label: z.string().max(60).optional(), style: z.enum(['curve', 'straight']).optional() },
+    "Change an arrow's label, style, bend (the curve) and/or label position. Identify it by id or '#n' (see describe_diagram). Style \"straight\" also clears the bend.",
+    { arrow: z.string().min(1).describe('Arrow id or "#n".'), label: z.string().max(60).optional(), style: z.enum(['curve', 'straight']).optional(), ...arrowShapeArgs },
     (doc, a) => {
       const arrow = resolveArrow(doc, a.arrow)
-      return { doc: updateArrow(doc, arrow.id, { ...(a.label !== undefined ? { label: a.label } : {}), ...(a.style ? { shape: a.style } : {}) }) }
+      return {
+        doc: updateArrow(doc, arrow.id, {
+          ...(a.label !== undefined ? { label: a.label } : {}),
+          ...(a.style ? { shape: a.style } : a.bend ? { shape: 'curve' as const } : {}),
+          ...(a.style === 'straight' ? { bend: null } : a.bend !== undefined ? { bend: a.bend ? toOffset(a.bend) : null } : {}),
+          ...(a.label_offset !== undefined ? { labelAt: a.label_offset ? toOffset(a.label_offset) : null } : {}),
+        }),
+      }
     },
   ),
   defineOp('remove_arrow', 'Remove an arrow by id or "#n".', { arrow: z.string().min(1).describe('Arrow id or "#n".') }, (doc, a) => {

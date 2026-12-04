@@ -386,6 +386,13 @@ export interface ArrowHandlers {
   onDown?: (id: string, e: ReactPointerEvent) => void
   onDoubleClick?: (id: string, e: ReactMouseEvent) => void
   onContextMenu?: (id: string, e: ReactMouseEvent) => void
+  /** 선택한 화살표의 레이블을 잡았다 */
+  onLabelDown?: (id: string, e: ReactPointerEvent) => void
+  /** 선택한 화살표의 가운데 손잡이(곡선)를 잡았다 */
+  onBendDown?: (id: string, e: ReactPointerEvent) => void
+  onBendDouble?: (id: string, e: ReactMouseEvent) => void
+  /** 선택한 화살표의 끝점을 잡았다 */
+  onEndDown?: (id: string, end: 'from' | 'to', e: ReactPointerEvent) => void
 }
 
 export function ArrowsBody({
@@ -401,13 +408,15 @@ export function ArrowsBody({
   selectedId?: string | null
   handlers?: ArrowHandlers
 }) {
+  // 선택한 화살표를 맨 위에 그린다. 눈금이나 도메인 머리줄 위에 걸쳐도 선, 레이블, 손잡이가 눌린다.
+  const ordered = selectedId ? [...doc.arrows.filter((a) => a.id !== selectedId), ...doc.arrows.filter((a) => a.id === selectedId)] : doc.arrows
   return (
-    <g>
-      {doc.arrows.map((a) => {
+    <g className="arrows-body">
+      {ordered.map((a) => {
         const p1 = anchorPoint(layout, a.from)
         const p2 = anchorPoint(layout, a.to)
         if (!p1 || !p2) return null
-        const g = arrowGeom(p1, p2, a.shape === 'curve')
+        const g = arrowGeom(p1, p2, a.shape === 'curve', { bend: a.bend, labelAt: a.labelAt })
         const selected = a.id === selectedId
         const color = selected ? pal.arrowSel : pal.arrow
         const labelW = Math.ceil(textWidthEst(a.label, FS.sm)) + 12
@@ -416,14 +425,6 @@ export function ArrowsBody({
             <path d={g.d} fill="none" stroke={color} strokeWidth={selected ? 2 : 1.4} />
             <polygon points={g.head} fill={color} />
             <circle cx={p1.x} cy={p1.y} r={2.6} fill={color} />
-            {a.label && (
-              <g>
-                <rect x={g.mid.x - labelW / 2} y={g.mid.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
-                <text x={g.mid.x} y={g.mid.y + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color}>
-                  {a.label}
-                </text>
-              </g>
-            )}
             {handlers && (
               <path
                 d={g.d}
@@ -435,6 +436,35 @@ export function ArrowsBody({
                 onDoubleClick={(e) => handlers.onDoubleClick?.(a.id, e)}
                 onContextMenu={(e) => handlers.onContextMenu?.(a.id, e)}
               />
+            )}
+            {a.label && (
+              <g
+                className={selected && handlers ? 'arrow-label arrow-label-sel' : 'arrow-label'}
+                onPointerDown={handlers ? (e) => (selected && handlers.onLabelDown ? handlers.onLabelDown(a.id, e) : handlers.onDown?.(a.id, e)) : undefined}
+                onDoubleClick={handlers ? (e) => handlers.onDoubleClick?.(a.id, e) : undefined}
+                onContextMenu={handlers ? (e) => handlers.onContextMenu?.(a.id, e) : undefined}
+              >
+                <rect x={g.label.x - labelW / 2} y={g.label.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
+                <text x={g.label.x} y={g.label.y + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color} pointerEvents="none">
+                  {a.label}
+                </text>
+              </g>
+            )}
+            {selected && handlers?.onBendDown && (
+              <g className="arrow-handles">
+                {(['from', 'to'] as const).map((end) => {
+                  const p = end === 'from' ? p1 : p2
+                  return <circle key={end} className="arrow-end-handle" cx={p.x} cy={p.y} r={5.5} onPointerDown={(e) => handlers.onEndDown?.(a.id, end, e)} />
+                })}
+                <circle
+                  className="arrow-bend-handle"
+                  cx={g.mid.x}
+                  cy={g.mid.y}
+                  r={5}
+                  onPointerDown={(e) => handlers.onBendDown?.(a.id, e)}
+                  onDoubleClick={(e) => handlers.onBendDouble?.(a.id, e)}
+                />
+              </g>
             )}
           </g>
         )

@@ -91,3 +91,11 @@
 /* 칸막이는 이름 열에서 색 점 없이 선(또는 제목과 선)만 둔다. 선은 다른 행의 배지 오른쪽 끝까지 간다. */
 .nm-divider .nm-del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--paper); }
 .nm-divider .nm-divline { margin-right: 9px; }
+
+/* 화살표: 레이블은 눌리고, 선택한 화살표는 끝점과 가운데에 손잡이가 생긴다 */
+.arrow-label { cursor: pointer; }
+.arrow-label-sel { cursor: grab; }
+.arrow-bend-handle { fill: var(--paper); stroke: var(--accent); stroke-width: 2; cursor: move; }
+.arrow-bend-handle:hover { fill: var(--accent); }
+.arrow-end-handle { fill: var(--accent); fill-opacity: .18; stroke: var(--accent); stroke-width: 1.5; cursor: crosshair; }
+.arrow-end-handle:hover { fill-opacity: .5; }

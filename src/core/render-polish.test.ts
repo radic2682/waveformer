@@ -167,8 +167,9 @@ describe('arrowheads', () => {
   }
 
   it('does not lay a steep curve flatter than 32 degrees off the chord at the head', () => {
-    const g = arrowGeom({ x: 10, y: 20 }, { x: 24, y: 160 }, true)
-    expect(angleBetween(g.dir, { x: 14, y: 140 })).toBeLessThanOrEqual(32.01)
+    // wide enough for the usual S curve (steeper, shorter arrows get the sideways default bow instead)
+    const g = arrowGeom({ x: 10, y: 20 }, { x: 100, y: 200 }, true)
+    expect(angleBetween(g.dir, { x: 90, y: 180 })).toBeLessThanOrEqual(32.01)
   })
 
   it('dimension heads point along a horizontal line with the line entering the base', () => {

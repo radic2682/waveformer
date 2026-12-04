@@ -351,3 +351,20 @@ describe('groups and dimensions (doc v3)', () => {
     expect(svg).toContain('t_resp 20 ns')
   })
 })
+
+describe('arrow shape', () => {
+  it('sets, describes and clears the bend and the label offset', () => {
+    let doc = run(handshake(), { op: 'add_arrow', from: { row: 'req', cycle: 2 }, to: { row: 'ack', cycle: 4 }, label: 't', label_offset: { along: 0.2, across: -0.1 } })
+    expect(doc.arrows[0]!.labelAt).toEqual({ u: 0.2, v: -0.1 })
+    doc = run(doc, { op: 'update_arrow', arrow: '#1', bend: { along: 0, across: 0.3 } })
+    expect(doc.arrows[0]).toMatchObject({ shape: 'curve', bend: { u: 0, v: 0.3 } })
+    const view = viewDoc(trimDoc(doc)).arrows[0]!
+    expect(view).toMatchObject({ bend: { along: 0, across: 0.3 }, label_offset: { along: 0.2, across: -0.1 } })
+    // the file keeps the shape, WaveDrom's edge stays plain
+    const back = parseWaveFile(serializeDoc(doc))
+    expect(back.arrows[0]).toMatchObject({ bend: { u: 0, v: 0.3 }, labelAt: { u: 0.2, v: -0.1 } })
+    doc = run(doc, { op: 'update_arrow', arrow: '#1', style: 'straight', label_offset: null })
+    expect(doc.arrows[0]).not.toHaveProperty('bend')
+    expect(doc.arrows[0]).not.toHaveProperty('labelAt')
+  })
+})

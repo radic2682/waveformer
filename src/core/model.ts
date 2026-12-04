@@ -170,13 +170,35 @@ export interface Anchor {
   b: number
 }
 
+/**
+ * 화살표의 곡선과 레이블 자리를 두 끝점을 잇는 선(코드)을 기준으로 적는다. 코드의 가운데에서
+ * u 는 코드 방향으로 코드 길이의 몇 배, v 는 코드를 왼쪽으로 90도 돌린 방향으로 코드 길이의 몇 배다.
+ * 화면 픽셀이 아니라서 확대나 행 높이를 바꿔도 모양이 따라온다.
+ */
+export interface ArrowOffset {
+  u: number
+  v: number
+}
+
 export interface Arrow {
   id: string
   from: Anchor
   to: Anchor
   label: string
   shape: ArrowShape
+  /** 곡선이 코드 가운데에서 얼마나 벗어나는가. 없으면 기본 곡선. */
+  bend?: ArrowOffset
+  /** 레이블이 기본 자리(곡선의 가운데)에서 얼마나 벗어나는가 */
+  labelAt?: ArrowOffset
 }
+
+function cleanOffset(raw: unknown): ArrowOffset | undefined {
+  const o = raw as Record<string, unknown> | null | undefined
+  if (!o || typeof o.u !== 'number' || typeof o.v !== 'number' || !Number.isFinite(o.u) || !Number.isFinite(o.v)) return undefined
+  const r = (n: number) => Math.round(Math.max(-20, Math.min(20, n)) * 10000) / 10000
+  return { u: r(o.u), v: r(o.v) }
+}
+export { cleanOffset as cleanArrowOffset }
 
 export type DimSide = 'above' | 'below'
 
@@ -854,12 +876,41 @@ export function addArrow(doc: WaveDoc, from: Anchor, to: Anchor, id = newId('a')
   return { doc: { ...doc, arrows: [...doc.arrows, arrow] }, arrowId: arrow.id }
 }
 
-export function updateArrow(doc: WaveDoc, arrowId: string, patch: Partial<Pick<Arrow, 'label' | 'shape'>>): WaveDoc {
+export function updateArrow(
+  doc: WaveDoc,
+  arrowId: string,
+  patch: Partial<Pick<Arrow, 'label' | 'shape'>> & { bend?: ArrowOffset | null; labelAt?: ArrowOffset | null },
+): WaveDoc {
   const arrow = doc.arrows.find((a) => a.id === arrowId)
   if (!arrow) return doc
-  const keys = Object.keys(patch) as (keyof typeof patch)[]
-  if (keys.every((k) => arrow[k] === patch[k])) return doc
-  return { ...doc, arrows: doc.arrows.map((a) => (a.id === arrowId ? { ...a, ...patch } : a)) }
+  if ('bend' in patch || 'labelAt' in patch) {
+    const next: Arrow = { ...arrow }
+    if (patch.label !== undefined) next.label = patch.label
+    if (patch.shape !== undefined) next.shape = patch.shape
+    for (const k of ['bend', 'labelAt'] as const) {
+      if (!(k in patch)) continue
+      const v = cleanOffset(patch[k])
+      if (v && (v.u !== 0 || v.v !== 0)) next[k] = v
+      else delete next[k]
+    }
+    return JSON.stringify(next) === JSON.stringify(arrow) ? doc : { ...doc, arrows: doc.arrows.map((a) => (a.id === arrowId ? next : a)) }
+  }
+  const basic: Partial<Pick<Arrow, 'label' | 'shape'>> = { ...(patch.label !== undefined ? { label: patch.label } : {}), ...(patch.shape !== undefined ? { shape: patch.shape } : {}) }
+  const keys = Object.keys(basic) as (keyof typeof basic)[]
+  if (keys.every((k) => arrow[k] === basic[k])) return doc
+  return { ...doc, arrows: doc.arrows.map((a) => (a.id === arrowId ? { ...a, ...basic } : a)) }
+}
+
+/** 화살표의 끝점을 다른 전이로 옮긴다. 두 끝이 같아지거나 같은 화살표가 이미 있으면 그대로 둔다. */
+export function setArrowEnds(doc: WaveDoc, arrowId: string, ends: { from?: Anchor; to?: Anchor }): WaveDoc {
+  const arrow = doc.arrows.find((a) => a.id === arrowId)
+  if (!arrow) return doc
+  const from = ends.from ?? arrow.from
+  const to = ends.to ?? arrow.to
+  if (from.rowId === to.rowId && from.b === to.b) return doc
+  if (from.rowId === arrow.from.rowId && from.b === arrow.from.b && to.rowId === arrow.to.rowId && to.b === arrow.to.b) return doc
+  if (doc.arrows.some((x) => x.id !== arrowId && x.from.rowId === from.rowId && x.from.b === from.b && x.to.rowId === to.rowId && x.to.b === to.b)) return doc
+  return { ...doc, arrows: doc.arrows.map((a) => (a.id === arrowId ? { ...a, from: { rowId: from.rowId, b: from.b }, to: { rowId: to.rowId, b: to.b } } : a)) }
 }
 
 export function deleteArrow(doc: WaveDoc, arrowId: string): WaveDoc {
@@ -1048,6 +1099,8 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
         to: { rowId: to.rowId, b: Number(to.b) || 0 },
         label: typeof a.label === 'string' ? a.label : '',
         shape: a.shape === 'straight' ? 'straight' : 'curve',
+        ...(cleanOffset(a.bend) ? { bend: cleanOffset(a.bend)! } : {}),
+        ...(cleanOffset(a.labelAt) ? { labelAt: cleanOffset(a.labelAt)! } : {}),
       })
     }
   }

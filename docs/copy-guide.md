@@ -36,7 +36,7 @@ Keep these terms fixed everywhere (UI, README, manual).
 | period | 주기 | period | in ns |
 | edge | edge | edge | clock edge, kept in English |
 | gated clock | gated clock | gated clock | kept in English |
-| edit tool / select tool | 편집 / 선택 | Edit / Select | toolbar names `선택` / `편집` / `마크업`. Dragging from a transition inside Edit links an arrow; Edit also holds the format copy mode (`서식 복사` / Copy format) |
+| edit tool / select tool | 편집 / 선택 | Edit / Select | toolbar names `선택` / `편집` / `마크업`. Dragging from a transition inside Edit links an arrow, and the `화살표` / Arrow mode does only that; Edit also holds the format copy mode (`서식 복사` / Copy format) |
 | range | 범위 | range | a selected block of cells |
 | markup | 마크업 | markup | shapes, text and strokes drawn over the waveform; the tool is `마크업` / Markup. Its kinds: 사각형 / Rectangle, 둥근 사각형 / Rounded rectangle, 타원 / Ellipse, 직선 / Line, 화살표 / Arrow, 글자 상자 / Text box, 범위 표시 / Range bracket |
 | row shift | 밀기 | shift | a row moved sideways by cycles (`+0.5T` is half a cycle right); menu `왼쪽으로 밀기` / `오른쪽으로 밀기` / `밀기 초기화` |

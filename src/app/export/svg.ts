@@ -539,8 +539,9 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     if (!p1r || !p2r || cy1 === undefined || cy2 === undefined) continue
     const p1 = { x: p1r.x, y: cy1 }
     const p2 = { x: p2r.x, y: cy2 }
-    const g0 = arrowGeom(p1, p2, a.shape === 'curve')
-    const { d, mid } = g0
+    const g0 = arrowGeom(p1, p2, a.shape === 'curve', { bend: a.bend, labelAt: a.labelAt })
+    const { d } = g0
+    const mid = g0.label
     let g = ''
     if (bg !== null) g += `<path d="${d}" stroke="${knock}" stroke-width="${f(arrowW + 3.5)}" stroke-linecap="butt"/>`
     g += `<path d="${d}" stroke="${pal.arrow}" stroke-width="${f(arrowW)}" stroke-linecap="butt"/>`
