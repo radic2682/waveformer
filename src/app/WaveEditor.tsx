@@ -60,7 +60,11 @@ import {
   nearestAnchor,
   rowIndexAtY,
   rowSpanY,
+  busShape,
+  segments as segmentsOf,
+  waveBox,
 } from '../core/geometry'
+import { rowStyleOf } from '../core/rowstyle'
 import { screenRowColor } from '../core/laneColor'
 import { freqLabel } from '../core/clocklabel'
 import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
@@ -408,6 +412,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     )
   }
 
+  /** 빈 곳을 누르면 고른 것을 모두 푼다 */
+  function clearAllSelection() {
+    changeSel(null)
+    pickRange(null, null)
+    setSelDim(null)
+    setBusSel(null)
+    setCursor(null)
+    anchorRef.current = null
+    setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
+    onSelectArrow(null)
+  }
+
   // 문서가 바뀌어 사라진 칸을 가리키는 선택과 표지는 정리한다
   useEffect(() => {
     setRowPick((p) => pruneRowPick(doc, p))
@@ -716,9 +732,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     onSelectArrow(null)
     pickRange(null, null)
     const it = itemAtY(layout, p.y)
-    if (!it || it.kind !== 'row') return
-    const cell = cellAt(it.id, it.domain.id, p.x)
-    if (!cell) return
+    const cell = it && it.kind === 'row' ? cellAt(it.id, it.domain.id, p.x) : null
+    if (!it || it.kind !== 'row' || !cell) {
+      clearAllSelection()
+      return
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
     if (it.row.kind === 'clock') {
       // 클럭 행의 값은 규칙에서 나온다. 칸을 고치지 않고 행을 고른다.
@@ -2256,18 +2274,25 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const culled = useMemo(() => cullByX(doc, layout, win, [selectedArrow, selDim]), [doc, layout, win, selectedArrow, selDim])
   const segRects = (segSel?.items ?? []).flatMap((i) => {
     const r = cellRect({ rowId: i.rowId, domainId: segSel!.domainId, start: i.start, end: i.end })
-    return r ? [{ key: `${i.rowId}:${i.start}:${i.end}`, ...r }] : []
+    return r ? [{ key: `${i.rowId}:${i.start}:${i.end}`, ...r, d: segOutline(i) }] : []
   })
+  /** 고른 구간 상자의 윤곽(육각형·둥근 상자 그대로). 모양을 못 구하면 null 이고 사각형으로 그린다. */
+  function segOutline(i: { rowId: string; start: number; end: number }): string | null {
+    const it = itemById(layout, i.rowId)
+    const band = bandOf(layout, segSel!.domainId)
+    if (!it || it.kind !== 'row' || !band || !isSegRow(it.row.kind)) return null
+    const values = Array.from({ length: band.slots }, (_, k) => valueAt(it.row, k))
+    const text = it.row.kind === 'text'
+    const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
+    const shapes = busShape(values, band.slotW, top, bottom, edgeStyle, { style: rowStyleOf(it.row), text, breaks: it.row.breaks })
+    const k = segmentsOf(values, it.row.breaks).findIndex((s) => s.start <= i.start && i.start < s.end)
+    const sh = shapes[k]
+    return sh && (sh.kind === 'data' || sh.kind === 'x') ? sh.d : null
+  }
   const hoverSegRect =
     hoverBus?.ref && !busSel && !busEdit && !segGesture.current
       ? cellRect({ rowId: hoverBus.ref.rowId, domainId: itemById(layout, hoverBus.ref.rowId)?.domain.id ?? '', start: hoverBus.ref.start, end: hoverBus.ref.end })
       : null
-  const cursorLine = (() => {
-    if (!cursor) return null
-    const it = itemById(layout, cursor.rowId)
-    const band = it ? bandOf(layout, it.domain.id) : undefined
-    return it && band ? { x: cursor.slot * band.slotW, y: it.y, h: it.h } : null
-  })()
   const pasteRect = (() => {
     if (!pasteFlash) return null
     const band = bandOf(layout, pasteFlash.domainId)
@@ -2289,12 +2314,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         <FindBar find={find} width={NAME_W} />
         {markupOn && <MarkupBar host={markupHost ?? null} tools={markupTools} doc={doc} layout={layout} apply={vApply} begin={vBegin} end={vEnd} onDone={finishMarkup} />}
       </div>
-      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }}>
+      <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }} onPointerDown={(e) => e.button === 0 && e.target === e.currentTarget && tool !== 'painter' && !zoomBox && clearAllSelection()}>
         {/* 이름 열 — 가로 스크롤해도 왼쪽에 붙어 있다 */}
         <div
           className={`name-col${find.open && find.filter ? ' find-filter' : ''}`}
           ref={nameColRef}
           style={{ height: layout.height + endPad + bulkPad, width: NAME_W, flexBasis: NAME_W }}
+          onPointerDown={(e) => e.button === 0 && e.target === e.currentTarget && tool !== 'painter' && !zoomBox && clearAllSelection()}
         >
           {layout.items.map((it) => {
             if (it.kind === 'header') {
@@ -2577,14 +2603,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {selRect && <rect className="range-select" x={selRect.x} y={selRect.y + 1.5} width={selRect.w} height={selRect.h - 3} rx={3} />}
           {segRects.map((r) => (
             <g key={r.key} className="seg-sel" pointerEvents="none">
-              <rect className="seg-outline" x={r.x} y={r.y + 3} width={r.w} height={r.h - 6} rx={3} />
+              {r.d ? <path className="seg-outline" d={r.d} /> : <rect className="seg-outline" x={r.x} y={r.y + 3} width={r.w} height={r.h - 6} rx={3} />}
               {[r.x, r.x + r.w].map((hx, i) => (
                 <rect key={i} className="seg-handle" x={hx - 3} y={r.y + r.h / 2 - 8} width={6} height={16} rx={3} />
               ))}
             </g>
           ))}
           {pasteRect && <rect key={pasteFlash?.key} className="paste-flash" x={pasteRect.x - 2.5} y={pasteRect.y - 0.5} width={pasteRect.w + 5} height={pasteRect.h + 1} rx={4} />}
-          {cursorLine && tool !== 'markup' && <line className="cell-cursor" x1={cursorLine.x} x2={cursorLine.x} y1={cursorLine.y + 2} y2={cursorLine.y + cursorLine.h - 2} />}
           <GroupsBody layout={layout} pal={SCREEN_PAL} win={win} feeds={feeds} />
           <ArrowsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selectedArrow} handlers={arrowHandlers} />
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
