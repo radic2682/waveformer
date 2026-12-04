@@ -726,6 +726,36 @@ export function arrowGeom(p1: { x: number; y: number }, p2: { x: number; y: numb
   return { d, head: head.points, mid, label: placeLabel(mid), dir: u, tip: p2, base, bezier: bez }
 }
 
+/**
+ * 선택한 화살표의 굽힘 손잡이 자리. 보통은 곡선의 가운데이지만, 레이블 상자가 거기 걸려 있으면
+ * 곡선을 따라 가운데에서 가장 가까운 레이블 밖의 점으로 비킨다. 손잡이는 레이블 글자 위에 앉지 않는다.
+ * labelW 는 레이블 상자의 폭(없으면 null).
+ */
+export function arrowHandlePoint(g: ArrowGeom, p1: Pt, p2: Pt, labelW: number | null): Pt {
+  if (labelW === null) return g.mid
+  const hx = labelW / 2 + 9
+  const hy = 8.5 + 9
+  const inside = (p: Pt) => Math.abs(p.x - g.label.x) < hx && Math.abs(p.y - g.label.y) < hy
+  if (!inside(g.mid)) return g.mid
+  const at = (t: number): Pt => {
+    if (g.bezier) {
+      const [a, b, c, d] = g.bezier
+      const u = 1 - t
+      return { x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y }
+    }
+    return { x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t }
+  }
+  for (let k = 1; k <= 38; k += 1) {
+    for (const s of [1, -1]) {
+      const t = 0.5 + s * k * 0.0125
+      if (t < 0.06 || t > 0.94) continue
+      const p = at(t)
+      if (!inside(p)) return p
+    }
+  }
+  return g.mid
+}
+
 /* ── 시간 치수 ─────────────────────────────────────────────────────── */
 
 /** 치수 글자의 화면 폭 추정(11px): 한글은 두 칸 */

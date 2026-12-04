@@ -175,6 +175,9 @@ describe('domain, clock, annotation, group menus', () => {
     expect(find(arrowMenuItems({ curved: true, act }), '직선으로 바꾸기')).toBeTruthy()
     expect(find(arrowMenuItems({ curved: false, act }), '곡선으로 바꾸기')).toBeTruthy()
     expect(find(arrowMenuItems({ curved: false, act }), '화살표 지우기')?.danger).toBe(true)
+    // the label reset only shows when the label was moved
+    expect(find(arrowMenuItems({ curved: true, act }), '레이블 위치 되돌리기')).toBeUndefined()
+    expect(find(arrowMenuItems({ curved: true, act: { ...act, resetLabel: noop } }), '레이블 위치 되돌리기')).toBeTruthy()
     const d = { edit: noop, reset: noop, flip: noop, delete: noop }
     expect(find(dimMenuItems({ hasCustomText: false, above: true, act: d }), '측정값으로 되돌리기')).toBeUndefined()
     expect(find(dimMenuItems({ hasCustomText: true, above: true, act: d }), '측정값으로 되돌리기')).toBeTruthy()

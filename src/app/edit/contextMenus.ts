@@ -348,11 +348,12 @@ export function derivedClockMenuItems(c: { extra?: readonly MenuEntry[]; cycles:
 export function arrowMenuItems(c: {
   curved: boolean
   extra?: readonly MenuEntry[]
-  act: { editLabel: () => void; toggleShape: () => void; delete: () => void }
+  act: { editLabel: () => void; toggleShape: () => void; resetLabel?: () => void; delete: () => void }
 }): MenuEntry[] {
   return joinMenu(
     [
       { key: 'label', icon: TextT, label: t('arrow.editLabel'), onSelect: c.act.editLabel },
+      c.act.resetLabel && { key: 'label-reset', icon: ArrowCounterClockwise, label: t('arrow.resetLabel'), onSelect: c.act.resetLabel },
       c.curved
         ? { key: 'shape', icon: LineSegment, label: t('arrow.toStraight'), onSelect: c.act.toggleShape }
         : { key: 'shape', icon: ArrowBendDownRight, label: t('arrow.toCurved'), onSelect: c.act.toggleShape },

@@ -757,6 +757,7 @@ export const en: Messages = {
   'dim.placeAbove': 'Place above',
   'dim.delete': 'Delete dimension',
   'arrow.editLabel': 'Change label…',
+  'arrow.resetLabel': 'Reset label position',
   'arrow.toStraight': 'Make straight',
   'arrow.toCurved': 'Make curved',
   'arrow.delete': 'Delete arrow',

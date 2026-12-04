@@ -19,6 +19,7 @@ import {
   type Layout,
   anchorPoint,
   arrowGeom,
+  arrowHandlePoint,
   bitShape,
   busShape,
   dividerStrokes,
@@ -420,6 +421,7 @@ export function ArrowsBody({
         const selected = a.id === selectedId
         const color = selected ? pal.arrowSel : pal.arrow
         const labelW = Math.ceil(textWidthEst(a.label, FS.sm)) + 12
+        const handlePt = arrowHandlePoint(g, p1, p2, a.label ? labelW : null)
         return (
           <g key={a.id} className="arrow">
             <path d={g.d} fill="none" stroke={color} strokeWidth={selected ? 2 : 1.4} />
@@ -458,8 +460,8 @@ export function ArrowsBody({
                 })}
                 <circle
                   className="arrow-bend-handle"
-                  cx={g.mid.x}
-                  cy={g.mid.y}
+                  cx={handlePt.x}
+                  cy={handlePt.y}
                   r={5}
                   onPointerDown={(e) => handlers.onBendDown?.(a.id, e)}
                   onDoubleClick={(e) => handlers.onBendDouble?.(a.id, e)}

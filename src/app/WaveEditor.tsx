@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import type { Anchor, ArrowOffset, SignalRow } from '../core/model'
+import { FS, textWidthEst } from '../core/typography'
 import type { Layout } from '../core/geometry'
 import { DOC_SOURCE, type RowFeeds, type WaveSource } from '../core/feeds'
 import { CaretDown, CaretRight, Clock, DotsSixVertical, LinkBreak, Minus, Plus, SlidersHorizontal, Trash } from '@phosphor-icons/react'
@@ -57,6 +58,7 @@ import {
   allAnchors,
   anchorPoint,
   arrowGeom,
+  arrowHandlePoint,
   vectorToChord,
   bandOf,
   dimGeom,
@@ -886,7 +888,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   function updateReadout(e: ReactPointerEvent<SVGSVGElement>, p: { x: number; y: number }) {
-    const busy = altDown.current || gapDrag.current || gapPlace || connect || rangeDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
+    const busy = tool === 'link' || arrowEdit || altDown.current || gapDrag.current || gapPlace || connect || rangeDrag.current || segGesture.current || painterDrag.current || selDrag.current || paint.current || busSel || busEdit
     const r = busy || tool === 'markup' ? null : readoutAt(doc, layout, p.x, p.y, feeds)
     readoutRef.current?.show(
       e.clientX,
@@ -2361,6 +2363,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           act: {
             editLabel: () => openLabelEdit(id),
             toggleShape: () => apply((d) => updateArrow(d, id, { shape: arrow.shape === 'curve' ? 'straight' : 'curve' })),
+            resetLabel: arrow.labelAt ? () => apply((d) => updateArrow(d, id, { labelAt: null })) : undefined,
             delete: () => apply((d) => deleteArrow(d, id)),
           },
         }),
@@ -2382,6 +2385,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const p1 = anchorPoint(lay, arrow.from)
     const p2 = anchorPoint(lay, arrow.to)
     if (!p1 || !p2) return
+    // 굽힘 손잡이가 레이블을 피해 곡선 가운데에서 비켜 있으면, 끄는 점과 곡선 가운데의 어긋남을 맞춘다
+    const g0 = arrowGeom(p1, p2, arrow.shape === 'curve', { bend: arrow.bend, labelAt: arrow.labelAt })
+    const hp = arrowHandlePoint(g0, p1, p2, arrow.label ? Math.ceil(textWidthEst(arrow.label, FS.sm)) + 12 : null)
+    const grab = kind === 'bend' ? { x: hp.x - g0.mid.x, y: hp.y - g0.mid.y } : { x: 0, y: 0 }
+    readoutRef.current?.show(0, 0, null)
     const start = local(e)
     const snapAnchors = kind === 'from' || kind === 'to' ? allAnchors(lay, win) : []
     const startLabelAt = arrow.labelAt ?? { u: 0, v: 0 }
@@ -2395,8 +2403,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         const d = vectorToChord(p1, p2, { x: p.x - start.x, y: p.y - start.y })
         patch = d ? { labelAt: { u: startLabelAt.u + d.u, v: startLabelAt.v + d.v } } : null
       } else if (kind === 'bend') {
-        const off = vectorToChord(p1, p2, { x: p.x - (p1.x + p2.x) / 2, y: p.y - (p1.y + p2.y) / 2 })
-        patch = off ? (Math.hypot(p.x - (p1.x + p2.x) / 2, p.y - (p1.y + p2.y) / 2) < 3 ? { shape: 'straight', bend: null } : { shape: 'curve', bend: off }) : null
+        const vx = p.x - grab.x - (p1.x + p2.x) / 2
+        const vy = p.y - grab.y - (p1.y + p2.y) / 2
+        const off = vectorToChord(p1, p2, { x: vx, y: vy })
+        patch = off ? (Math.hypot(vx, vy) < 3 ? { shape: 'straight', bend: null } : { shape: 'curve', bend: off }) : null
       } else {
         const near = nearestAnchor(snapAnchors, p.x, p.y, SNAP + 2)
         setHoverAnchor(near)

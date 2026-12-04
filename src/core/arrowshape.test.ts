@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addArrow, createDoc, setArrowEnds, updateArrow, type WaveDoc } from './model'
-import { arrowGeom, chordVector, defaultBendVec, vectorToChord } from './geometry'
+import { arrowGeom, arrowHandlePoint, chordVector, defaultBendVec, vectorToChord } from './geometry'
 import { parseWaveFile, serializeDoc, toWaveJson } from './wavedrom'
 
 function withArrow(): { doc: WaveDoc; id: string } {
@@ -89,5 +89,30 @@ describe('arrow shape', () => {
     expect(arrowGeom(p1, p2, false).mid).toEqual({ x: 103, y: 60 })
     // a long sideways arrow keeps the usual S curve
     expect(defaultBendVec({ x: 0, y: 40 }, { x: 300, y: 80 })).toBeNull()
+  })
+})
+
+describe('bend handle', () => {
+  it('sits at the middle without a label and clear of the label box with one', () => {
+    const p1 = { x: 0, y: 0 }
+    const p2 = { x: 200, y: 60 }
+    const g = arrowGeom(p1, p2, false)
+    expect(arrowHandlePoint(g, p1, p2, null)).toEqual(g.mid)
+    const w = 44
+    const h = arrowHandlePoint(g, p1, p2, w)
+    expect(h).not.toEqual(g.mid)
+    expect(Math.abs(h.x - g.label.x) >= w / 2 + 9 || Math.abs(h.y - g.label.y) >= 17.5).toBe(true)
+    // the handle stays on the arrow
+    expect(Math.abs((h.y - p1.y) - (h.x - p1.x) * 0.3)).toBeLessThan(0.01)
+    // a label moved far away leaves the handle at the middle
+    const moved = arrowGeom(p1, p2, false, { labelAt: { u: 0, v: 0.5 } })
+    expect(arrowHandlePoint(moved, p1, p2, w)).toEqual(moved.mid)
+  })
+  it('also works on a bent arrow', () => {
+    const p1 = { x: 0, y: 0 }
+    const p2 = { x: 120, y: 80 }
+    const g = arrowGeom(p1, p2, true, { bend: { u: 0, v: 0.3 } })
+    const h = arrowHandlePoint(g, p1, p2, 44)
+    expect(Math.abs(h.x - g.label.x) >= 31 || Math.abs(h.y - g.label.y) >= 17.5).toBe(true)
   })
 })

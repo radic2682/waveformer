@@ -755,6 +755,7 @@ export const ko = {
   'dim.placeAbove': '위에 놓기',
   'dim.delete': '치수 지우기',
   'arrow.editLabel': '레이블 바꾸기…',
+  'arrow.resetLabel': '레이블 위치 되돌리기',
   'arrow.toStraight': '직선으로 바꾸기',
   'arrow.toCurved': '곡선으로 바꾸기',
   'arrow.delete': '화살표 지우기',
