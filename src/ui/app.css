@@ -435,7 +435,7 @@ img { -webkit-user-drag: none; }
   border: 0;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--on-solid, #fff);
+  color: var(--on-solid);
   box-shadow: 0 1px 3px var(--shadow-soft);
   transform: translateY(-50%);
   transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
