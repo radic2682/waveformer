@@ -279,6 +279,8 @@ function viewModeKeyOk(e: KeyboardEvent, k: string): boolean {
   return k.startsWith('arrow') || k === 'home' || k === 'end' || k === 'escape' || k === '+' || k === '=' || k === '-' || k === '_'
 }
 
+const NO_ANCHORS: AnchorPoint[] = []
+
 export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom, onFitZoom, onActualZoom, apply, begin, end, selectedArrow, onSelectArrow, overview = false, onToggleOverview: onOverview, onSelectionInfo, onGapPlace, commandsRef, onTool, painterSticky, onNotice, markup = false, markupHost, onMarkupDone, viewMode = false, source, viewApply, viewBegin, viewEnd, onPickSignals, selectedRegion, onSelectRegion, selectedMarker, onSelectMarker, zoomBox = false, onZoomBoxChange }: Props) {
   const tr = useT()
   const src = source ?? DOC_SOURCE
@@ -346,7 +348,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     el.addEventListener('scroll', on, { passive: true })
     return () => el.removeEventListener('scroll', on)
   })
-  const anchors = useMemo(() => (tool === 'link' || tool === 'draw' ? allAnchors(layout, win) : []), [layout, tool, win])
+  // snap points: built when a pointer handler first asks for them after the layout or window changed, not on every layout change
+  const anchorCache = useRef<{ layout: Layout; tool: Tool; win: typeof win; list: AnchorPoint[] } | null>(null)
+  function getAnchors(): AnchorPoint[] {
+    if (tool !== 'link' && tool !== 'draw') return NO_ANCHORS
+    const c = anchorCache.current
+    if (c && c.layout === layout && c.tool === tool && c.win === win) return c.list
+    const list = allAnchors(layout, win)
+    anchorCache.current = { layout, tool, win, list }
+    return list
+  }
+  const anchors = tool === 'link' ? getAnchors() : NO_ANCHORS
 
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
   const readoutRef = useRef<HoverReadoutHandle>(null)
@@ -780,7 +792,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     // Alt+끌기는 확대 상자. 끌지 않고 놓으면 예전처럼 Alt+클릭(Z 칠하기)이다.
     // 구간 위에서 누르면 구간을 끄는 동작이고, 그 안의 Alt 는 놓을 때 끼워 넣기로만 쓴다.
-    if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e) && !(tool === 'draw' && nearestAnchor(anchors, local(e).x, local(e).y, DRAW_LINK_SNAP))) {
+    if (e.altKey && tool !== 'link' && tool !== 'painter' && !itemAtYIsHeader(local(e).y) && !pressesSegment(e) && !(tool === 'draw' && nearestAnchor(getAnchors(), local(e).x, local(e).y, DRAW_LINK_SNAP))) {
       e.currentTarget.setPointerCapture(e.pointerId)
       const p = local(e)
       altDown.current = { snap: snapOf(e), x: p.x, y: p.y, banding: false }
@@ -825,7 +837,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (tool === 'link' || (tool === 'draw' && !noLink)) {
-      const a = nearestAnchor(anchors, p.x, p.y, tool === 'link' ? SNAP : DRAW_LINK_SNAP)
+      const a = nearestAnchor(getAnchors(), p.x, p.y, tool === 'link' ? SNAP : DRAW_LINK_SNAP)
       if (a) {
         setConnect({ from: a, x: p.x, y: p.y, dim: (linkMode === 'dim') !== e.altKey })
         linkStart.current = tool === 'draw' ? { snap: e, x: p.x, y: p.y } : null
@@ -945,7 +957,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     if (connect) {
-      const target = nearestAnchor(anchors, p.x, p.y, SNAP)
+      const target = nearestAnchor(getAnchors(), p.x, p.y, SNAP)
       setHoverAnchor(target && !(target.rowId === connect.from.rowId && target.b === connect.from.b) ? target : null)
       setConnect({ ...connect, x: p.x, y: p.y })
       return
@@ -1058,13 +1070,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       if (gh !== hoverGap) setHoverGap(gh)
     }
     if (tool === 'link') {
-      setHoverAnchor(nearestAnchor(anchors, p.x, p.y, SNAP))
+      setHoverAnchor(nearestAnchor(getAnchors(), p.x, p.y, SNAP))
       setHoverRow(it && it.kind !== 'header' ? it.id : null)
       return
     }
     if (tool === 'markup') return
     if (tool === 'draw') {
-      const a = nearestAnchor(anchors, p.x, p.y, DRAW_LINK_SNAP)
+      const a = nearestAnchor(getAnchors(), p.x, p.y, DRAW_LINK_SNAP)
       if ((a?.rowId !== hoverAnchor?.rowId || a?.b !== hoverAnchor?.b) && !(a === null && hoverAnchor === null)) setHoverAnchor(a)
     }
     let zone: HoverBus | null = null
@@ -1119,7 +1131,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       downAt(start.snap, true)
     } else if (connect) {
       const p = local(e)
-      const target = nearestAnchor(anchors, p.x, p.y, tool === 'draw' ? SNAP : SNAP)
+      const target = nearestAnchor(getAnchors(), p.x, p.y, tool === 'draw' ? SNAP : SNAP)
       const from = connect.from
       linkStart.current = null
       setConnect(null)
@@ -1976,7 +1988,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
   const dimHandlers = {
     onDown(id: string, e: ReactPointerEvent) {
-      if (tool === 'link' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
+      if (tool === 'link' && nearestAnchor(getAnchors(), local(e).x, local(e).y, 9)) return
       e.stopPropagation()
       if (tool === 'painter') return paintOne({ kind: 'dimension', id })
       if (tool === 'markup') return
@@ -2369,7 +2381,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const arrowHandlers = {
     onDown(id: string, e: ReactPointerEvent) {
       // 점 도구로 화살표 끝의 연결점을 잡을 때는 화살표가 가로채지 않는다
-      if (tool === 'link' && nearestAnchor(anchors, local(e).x, local(e).y, 9)) return
+      if (tool === 'link' && nearestAnchor(getAnchors(), local(e).x, local(e).y, 9)) return
       e.stopPropagation()
       if (tool === 'painter') return paintOne({ kind: 'arrow', id })
       if (tool === 'markup') return

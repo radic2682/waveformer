@@ -176,8 +176,9 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
         const w = (s1 - s0) * slotW
         if (sg.value === 'x' || sg.value === 'z') continue
         if (row.colorByValue && w >= 1) lanes[valueLaneIndex(sg.value, row.radix)]!.push(`M${f((s0 - k0 * cell) * slotW)} ${f(top)}H${f((s1 - k0 * cell) * slotW)}V${f(bottom)}H${f((s0 - k0 * cell) * slotW)}Z`)
+        if (w < 26) continue
         const text = fitText(busLabelOf(row, map, sg.value), w - 10, 6.8)
-        if (w >= 26 && text && text !== '…') labels.push({ x: f(((s0 + s1) / 2 - k0 * cell) * slotW), text })
+        if (text && text !== '…') labels.push({ x: f(((s0 + s1) / 2 - k0 * cell) * slotW), text })
       }
     }
     const periodNs = (half: number) => half * 2 * slotNs

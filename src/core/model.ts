@@ -1009,13 +1009,24 @@ export function runsOf(values: readonly Value[]): [Value, number][] {
   return runs
 }
 
+/** Runs of a long values array, kept per array: an edit makes a new array, so unchanged rows are not walked again on every autosave. */
+const RUNS_CACHE = new WeakMap<readonly Value[], ReturnType<typeof runsOf>>()
+function packedRuns(values: readonly Value[]): ReturnType<typeof runsOf> {
+  let r = RUNS_CACHE.get(values)
+  if (!r) {
+    r = runsOf(values)
+    RUNS_CACHE.set(values, r)
+  }
+  return r
+}
+
 /** JSON 에 쓸 문서. values 가 긴 행은 runs 로 바꿔 파일과 임시 저장 크기를 줄인다. */
 export function packDoc(doc: WaveDoc): WaveDoc {
   return {
     ...doc,
     domains: doc.domains.map((d) => ({
       ...d,
-      rows: d.rows.map((r) => (r.values.length < PACK_MIN_SLOTS ? r : ({ ...r, values: undefined, runs: runsOf(r.values) } as unknown as SignalRow))),
+      rows: d.rows.map((r) => (r.values.length < PACK_MIN_SLOTS ? r : ({ ...r, values: undefined, runs: packedRuns(r.values) } as unknown as SignalRow))),
     })),
   }
 }

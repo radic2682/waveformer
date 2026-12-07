@@ -46,3 +46,15 @@ describe('insert presets', () => {
     expect(rowValues(bus!, 2)).toEqual(['x', 'x'])
   })
 })
+
+describe('serializeSession', () => {
+  it('writes what the plain stringify of the packed tabs writes, also on a second call with the same document', async () => {
+    const { serializeSession } = await import('./draft')
+    const { packDoc } = await import('./model')
+    const doc = createDoc()
+    const input = { tabs: [{ id: 'a', doc, file: { path: null, name: 'x' }, dirty: true, zoom: 40 }, { id: 'b', doc, file: { path: 'p', name: 'y' }, dirty: false, zoom: null, viewMode: true }], activeId: 'b' }
+    const want = JSON.parse(JSON.stringify({ tabs: input.tabs.map((t) => ({ ...t, doc: packDoc(t.doc) })), activeId: 'b', at: 5 }))
+    expect(JSON.parse(serializeSession(input, 5))).toEqual(want)
+    expect(JSON.parse(serializeSession({ ...input, tabs: [{ ...input.tabs[0]!, zoom: 80 }] }, 6))).toEqual({ ...want, tabs: [{ ...want.tabs[0], zoom: 80 }], activeId: 'b', at: 6 })
+  })
+})

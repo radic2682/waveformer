@@ -44,11 +44,21 @@ export function formatBusValue(n: bigint, radix: Radix, width: number): Value {
   return v.toString(2).padStart(w, '0')
 }
 
+const DISPLAY_CACHE = new Map<string, Value>()
+const DISPLAY_CACHE_MAX = 20000
+
 /** 칸에 보일 글자. 읽을 수 없는 값(x, z, 문자열)은 그대로 둔다. */
 export function displayBusValue(value: Value, radix: Radix | undefined, width: number): Value {
   if (!radix || value === 'x' || value === 'z') return value
+  // the same few values come back on every redraw of a long row, so the bigint round trip is kept
+  const key = `${radix}|${width}|${value}`
+  const hit = DISPLAY_CACHE.get(key)
+  if (hit !== undefined) return hit
   const n = parseBusValue(value, radix)
-  return n === null ? value : formatBusValue(n, radix, width)
+  const out = n === null ? value : formatBusValue(n, radix, width)
+  if (DISPLAY_CACHE.size >= DISPLAY_CACHE_MAX) DISPLAY_CACHE.clear()
+  DISPLAY_CACHE.set(key, out)
+  return out
 }
 
 /** 행의 진법을 바꾸고 읽을 수 있는 값은 새 진법 글자로 바꾼다. radix 가 null 이면 입력한 그대로로 돌린다. */

@@ -83,8 +83,23 @@ export interface Session {
 const SESSION_KEY = 'waveformer.session.v1'
 export const MAX_SESSION_TABS = 24
 
+/** The packed JSON of a document, kept per document object: autosave runs after every zoom and scroll too, and the document did not change then. */
+const DOC_JSON = new WeakMap<WaveDoc, string>()
+function docJson(doc: WaveDoc): string {
+  let j = DOC_JSON.get(doc)
+  if (j === undefined) {
+    j = JSON.stringify(packDoc(doc))
+    DOC_JSON.set(doc, j)
+  }
+  return j
+}
+
 export function serializeSession(s: Omit<Session, 'at'>, at: number): string {
-  return JSON.stringify({ tabs: s.tabs.map((t) => ({ ...t, doc: packDoc(t.doc) })), activeId: s.activeId, at })
+  const tabs = s.tabs.map((t) => {
+    const head = JSON.stringify({ ...t, doc: undefined })
+    return `${head.slice(0, -1)},"doc":${docJson(t.doc)}}`
+  })
+  return `{"tabs":[${tabs.join(',')}],"activeId":${JSON.stringify(s.activeId)},"at":${at}}`
 }
 
 function coerceFile(raw: unknown): { path: string | null; name: string } {
