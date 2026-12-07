@@ -1,5 +1,6 @@
 import { isValidElement, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { Check } from '@phosphor-icons/react'
 import { fitMenuInViewport } from './fit'
 import { isChoiceRow, isNote, isSeparator, type MenuChoice, type MenuEntry, type MenuIcon } from './model'
 
@@ -168,6 +169,7 @@ export function ContextMenu({
             <span className="app-context-label">{e.label}</span>
             {e.detail ? <span className="app-context-detail">{e.detail}</span> : null}
             {e.shortcut ? <kbd className="app-context-kbd">{e.shortcut}</kbd> : null}
+            {e.current ? <Check size={14} weight="bold" className="app-context-check" aria-hidden="true" /> : null}
           </button>
         )
       })}

@@ -36,7 +36,7 @@ import {
   setDomainClock,
   setRowKind,
   insertDivider,
-  DIVIDER_STYLES,
+  setDivider,
   setRowShift,
   shiftRowsBy,
   rowShift,
@@ -64,6 +64,8 @@ import {
   dimGeom,
   groupAtY,
   itemAtY,
+  dividerAtY,
+  dividerHitBox,
   itemById,
   layoutDoc,
   SCREEN_GAPS,
@@ -121,6 +123,7 @@ import { type RowPick, canMoveRows, chipInsertSlot, slotAroundRows, deleteRows, 
 import { type PatternSpec, applyPattern } from '../core/patterns'
 import { FindBar, findRows, revealRow, useFind } from './edit/find'
 import { registerEditorControl } from './mcp/editorControl'
+import { dividerStyleEntries } from './edit/dividerMenu'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
 import { HoverReadout, type HoverReadoutHandle } from './HoverReadout'
 import { ValueMapDialog } from './ValueMapDialog'
@@ -358,6 +361,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const paint = useRef<{ rowId: string; domainId: string; value: Value; last: number } | null>(null)
   const [busSel, setBusSel] = useState<{ rowId: string; domainId: string; a: number; b: number } | null>(null)
   const [busEdit, setBusEdit] = useState<Cell | null>(null)
+  /** Divider row under the pointer (name column or wave area); its whole hit box gets a tint. */
+  const [hoverDiv, setHoverDiv] = useState<string | null>(null)
   const [insertHover, setInsertHover] = useState<{ domainId: string; index: number; y: number; group?: string | null } | null>(null)
   const [drag, setDrag] = useState<{ rowId: string; domainId: string; target: number; y: number; group?: string | null; isGroup?: boolean } | null>(null)
   const [labelEdit, setLabelEdit] = useState<{ arrowId: string; x: number; y: number } | null>(null)
@@ -833,6 +838,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     onSelectArrow(null)
     pickRange(null, null)
+    if (tool === 'select' || tool === 'draw') {
+      // a divider is thin: its whole hit box (at least 24px) picks the row
+      const dv = dividerAtY(layout, p.y)
+      if (dv) {
+        changeSel(null)
+        setRowPick({ ids: [dv.id], anchor: dv.id })
+        return
+      }
+    }
     const it = itemAtY(layout, p.y)
     const cell = it && it.kind === 'row' ? cellAt(it.id, it.domain.id, p.x) : null
     if (!it || it.kind !== 'row' || !cell) {
@@ -908,6 +922,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       return
     }
     updateReadout(e, p)
+    {
+      const dv = (tool === 'select' || tool === 'draw') && !altDown.current && !connect ? (dividerAtY(layout, p.y)?.id ?? null) : null
+      if (dv !== hoverDiv) setHoverDiv(dv)
+    }
     const ad = altDown.current
     if (ad) {
       if (!ad.banding && Math.hypot(p.x - ad.x, p.y - ad.y) > 4) ad.banding = true
@@ -1163,6 +1181,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     setRulerHover(null)
     setRangeHover(null)
     setHoverGap(null)
+    setHoverDiv(null)
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -2014,6 +2033,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const x = e.clientX
     const y = e.clientY
     const single = ids.length === 1 ? findRow(doc, id)?.row : undefined
+    const dividerStyles = ids.map((rid) => findRow(doc, rid)?.row.divider?.style ?? 'solid')
     const busRows = ids.map((rid) => findRow(doc, rid)?.row).filter((r): r is NonNullable<typeof r> => !!r && r.kind === 'bus')
     setMenu({
       x,
@@ -2028,7 +2048,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
         kind: single?.kind,
         shifted: ids.some((rid) => rowShift(findRow(doc, rid)?.row ?? {}) !== 0),
         onRename: single ? () => startRename(id) : undefined,
-        extra: single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : busRows.length === ids.length ? busViewMenuItems({
+        extra: ids.every((rid) => findRow(doc, rid)?.row.kind === 'divider') ? dividerStyleEntries({ current: dividerStyles.every((st) => st === dividerStyles[0]) ? dividerStyles[0] : null, keyPrefix: 'dstyle', onPick: (st) => apply((d) => ids.reduce((acc, rid) => setDivider(acc, rid, { style: st }), d)) }) : single?.kind === 'clock' ? [{ key: 'clock-settings', icon: SlidersHorizontal, label: tr('cm.clockSettings'), onSelect: () => setPop({ kind: 'type', rowId: id, x, y }) }] : busRows.length === ids.length ? busViewMenuItems({
           analog: busRows.every((r) => r.analog?.mode === 'step') ? 'step' : busRows.every((r) => r.analog?.mode === 'interp') ? 'interp' : null,
           colorByValue: busRows.every((r) => r.colorByValue === true),
           onAnalog: (m) => vApply((d) => ids.reduce((acc, rid) => setRowAnalog(acc, rid, m === null ? null : { mode: m }), d)),
@@ -2530,17 +2550,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
   /** 칸막이를 끼운다. 모양은 작은 메뉴에서 고른다. */
   function dividerMenu(x: number, y: number, domainId: string, index: number, group?: string | null) {
-    const items: MenuEntry[] = DIVIDER_STYLES.map((s) => ({
-      key: `divider-${s}`,
-      icon: Minus,
-      label: tr(`divider.${s}` as MessageKey),
-      onSelect: () => {
+    const items: MenuEntry[] = dividerStyleEntries({
+      onPick: (s) => {
         const id = newId('r')
         apply((d) => insertDivider(d, domainId, index, s, id, group).doc)
         setInsertHover(null)
         setRowPick({ ids: [id], anchor: id })
       },
-    }))
+    })
     showMenu(x, y, 'ctx.t.row', items)
   }
 
@@ -2551,6 +2568,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }, [layout, doc.arrows, busEdit, labelEdit])
 
   /* ── 그리기 ── */
+  /** Hover and selection tint of divider rows: the full hit box, at least 24px tall. */
+  const dividerTints = layout.items.flatMap((it) => {
+    if (it.kind !== 'row' || it.row.kind !== 'divider') return []
+    const picked = pickedSet.has(it.id)
+    if (!picked && hoverDiv !== it.id) return []
+    const box = dividerHitBox(it.y, it.h)
+    return [{ id: it.id, y: box.y, h: box.h, picked, blank: (it.row.divider?.style ?? 'solid') === 'blank' }]
+  })
   const busEditRect = busEdit ? cellRect(busEdit) : null
   const busEditRow = busEdit ? itemById(layout, busEdit.rowId) : null
   const busSelRect = busSel
@@ -2755,10 +2780,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
             return (
               <div
                 key={it.id}
-                className={`nm-row${row.kind === 'divider' ? ' nm-divider' : ''}${drag?.rowId === it.id ? ' nm-dragging' : ''}${it.depth ? ' nm-grouped' : ''}${rowMarks(it.id)}`}
+                className={`nm-row${row.kind === 'divider' ? ' nm-divider' : ''}${drag?.rowId === it.id ? ' nm-dragging' : ''}${it.depth ? ' nm-grouped' : ''}${row.kind === 'divider' && hoverDiv === it.id ? ' nm-hot' : ''}${rowMarks(it.id)}`}
                 data-dstyle={row.kind === 'divider' ? (row.divider?.style ?? 'solid') : undefined}
                 style={{ top: it.y, height: it.h, '--depth': it.depth ?? 0, ...(row.kind === 'divider' && row.color ? { '--divc': screenRowColor(row.color) } : {}) } as React.CSSProperties}
                 onClickCapture={(e) => onRowClick(e, it.id)}
+                onMouseEnter={row.kind === 'divider' ? () => setHoverDiv(it.id) : undefined}
+                onMouseLeave={row.kind === 'divider' ? () => setHoverDiv((cur) => (cur === it.id ? null : cur)) : undefined}
                 onDoubleClick={() => tool !== 'painter' && setRowPick({ ids: [it.id], anchor: it.id })}
                 onContextMenu={(e) => onRowMenu(e, it.id)}
               >
@@ -2961,6 +2988,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               <line x1={0} x2={nav.viewW} y1={b.top + 0.5} y2={b.top + 0.5} />
               <line x1={0} x2={nav.viewW} y1={b.bottom - 0.5} y2={b.bottom - 0.5} />
             </g>
+          ))}
+          {dividerTints.map((d) => (
+            <rect key={d.id} className={`div-tint${d.picked ? ' picked' : ''}${d.blank ? ' blank' : ''}`} x={0} y={d.y} width={nav.viewW} height={d.h} rx={4} pointerEvents="none" />
           ))}
           <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="body" />

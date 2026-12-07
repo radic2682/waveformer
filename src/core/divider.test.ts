@@ -70,7 +70,7 @@ describe('dividers', () => {
   it('draws dividers in the SVG export', () => {
     const { doc, id } = withDivider('thick')
     const svg = (d: WaveDoc) => buildExportSvg(d, { ...DEFAULT_OPTIONS, format: 'svg' }, { zoom: 48, edgeStyle: 'square', measure: estimateMeasure }).svg
-    expect(svg(doc)).toContain('stroke-width="3.2"')
-    expect(svg(setDivider(doc, id, { style: 'blank' }))).not.toContain('stroke-width="3.2"')
+    expect(svg(doc)).toContain('stroke-width="2.5"')
+    expect(svg(setDivider(doc, id, { style: 'blank' }))).not.toContain('stroke-width="2.5"')
   })
 })

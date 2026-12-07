@@ -362,15 +362,24 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         const rowColor = themedRowColor(row.color, style.lanes)
         const color = rowColor ?? pal.wave
         if (row.kind === 'divider') {
-          // 칸막이: 파형 폭 전체에 선을 긋고, 제목은 이름 열에 쓴다
+          // Divider: the line runs across the wave area, and the name column shows the title with the line going on after it
           const dmid = y + rh / 2
           const lineColor = rowColor ?? pal.inkDim
-          const strokes = dividerStrokes(row.divider?.style ?? 'solid', 0, W, dmid)
-          if (strokes.length) {
-            waves.push(`<g>${strokes.map((s) => `<path d="${s.d}" fill="none" stroke="${lineColor}" stroke-width="${f(s.w)}" stroke-opacity="0.75"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} stroke-linecap="${s.round ? 'round' : 'butt'}"/>`).join('')}</g>`)
-          }
-          if (o.names && row.name) {
-            texts.push(`<text x="${f(X0 - 14)}" y="${f(dmid + 4.5)}" text-anchor="end" font-size="${FS.md}" font-weight="${FW.strong}" fill="${rowColor ?? pal.inkDim}">${esc(fitName(row.name))}</text>`)
+          const lineOpacity = rowColor ? 0.85 : 0.55
+          const dstyle = row.divider?.style ?? 'solid'
+          const strokeMarkup = (strokes: ReturnType<typeof dividerStrokes>) =>
+            strokes.map((s) => `<path d="${s.d}" fill="none" stroke="${lineColor}" stroke-width="${f(s.w)}" stroke-opacity="${lineOpacity}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} stroke-linecap="${s.round ? 'round' : 'butt'}"/>`).join('')
+          const strokes = dividerStrokes(dstyle, 0, W, dmid)
+          if (strokes.length) waves.push(`<g>${strokeMarkup(strokes)}</g>`)
+          if (o.names) {
+            let lineFrom = ox + 12
+            if (dstyle === 'title' && row.name) {
+              const label = fitName(row.name)
+              texts.push(`<text x="${f(ox + 12)}" y="${f(dmid + 4)}" font-size="11.5" font-weight="600" fill="${rowColor ?? pal.inkDim}">${esc(label)}</text>`)
+              lineFrom = ox + 12 + measure(label, `600 11.5px ${SANS}`) + 8
+            }
+            const nameStrokes = dividerStrokes(dstyle, lineFrom - 8, X0, dmid)
+            if (nameStrokes.length) texts.push(`<g>${strokeMarkup(nameStrokes)}</g>`)
           }
           y += rh
           if (((tick += 1) & 7) === 0) yield

@@ -53,6 +53,8 @@ export interface Pal {
   arrowSel: string
   labelBg: string
   divider: string
+  /** Muted line colour of a divider row that has no colour of its own */
+  rule?: string
   marker: string
   markerInk: string
   /** marks of short pulses (screen: the accent color); falls back to the marker color in an image */
@@ -74,6 +76,7 @@ export const SCREEN_PAL: Pal = {
   arrowSel: 'var(--arrow-sel)',
   labelBg: 'var(--paper)',
   divider: 'var(--divider)',
+  rule: 'var(--divider-strong)',
   marker: 'var(--marker)',
   markerInk: 'var(--marker-ink)',
 }
@@ -101,11 +104,11 @@ export const EXPORT_PAL: Pal = {
 export function DividerWave({ row, y, h, width, x0 = 0, pal }: { row: { color: string | null; divider?: { style: string } }; y: number; h: number; width: number; x0?: number; pal: Pal }) {
   const strokes = dividerStrokes(row.divider?.style ?? 'solid', -x0, width - x0, y + h / 2)
   if (strokes.length === 0) return null
-  const color = screenRowColor(row.color) ?? pal.textDim
+  const color = screenRowColor(row.color) ?? pal.rule ?? pal.textDim
   return (
     <g>
       {strokes.map((s, i) => (
-        <path key={i} d={s.d} fill="none" stroke={color} strokeWidth={s.w} strokeDasharray={s.dash} strokeLinecap={s.round ? 'round' : 'butt'} opacity={0.75} />
+        <path key={i} d={s.d} fill="none" stroke={color} strokeWidth={s.w} strokeDasharray={s.dash} strokeLinecap={s.round ? 'round' : 'butt'} opacity={row.color ? 0.85 : 1} />
       ))}
     </g>
   )

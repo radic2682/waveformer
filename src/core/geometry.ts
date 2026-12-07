@@ -280,22 +280,52 @@ export interface DividerStroke {
   round?: boolean
 }
 
-/** 칸막이 선 하나(또는 두 줄)의 획. x0..x1 에 걸쳐 높이 mid 에 긋는다. blank 는 선이 없다. */
+/** Gap between a divider line's ends and the edge of the wave area (px). */
+export const DIVIDER_INSET = 8
+
+/** Smallest height of the hover and click area of a divider row (px). The line itself stays thin. */
+export const DIVIDER_HIT_MIN = 24
+
+/** The hover and click box of a divider row that sits at y with height h: at least DIVIDER_HIT_MIN tall, centred on the row. */
+export function dividerHitBox(y: number, h: number): { y: number; h: number } {
+  const hh = Math.max(h, DIVIDER_HIT_MIN)
+  return { y: y + h / 2 - hh / 2, h: hh }
+}
+
+/** The divider row whose hit box holds y (the nearest centre wins where two overlap). */
+export function dividerAtY(layout: Layout, y: number): { id: string; y: number; h: number } | null {
+  let best: { id: string; y: number; h: number; d: number } | null = null
+  for (const it of layout.items) {
+    if (it.kind !== 'row' || it.row.kind !== 'divider') continue
+    const box = dividerHitBox(it.y, it.h)
+    if (y < box.y || y >= box.y + box.h) continue
+    const d = Math.abs(y - (it.y + it.h / 2))
+    if (!best || d < best.d) best = { id: it.id, y: it.y, h: it.h, d }
+  }
+  return best ? { id: best.id, y: best.y, h: best.h } : null
+}
+
+/**
+ * A divider's strokes over x0..x1 at height mid. Every stroke has rounded caps and the ends are inset
+ * by DIVIDER_INSET so the line sits inside the wave area's grid. blank has no line.
+ */
 export function dividerStrokes(style: string, x0: number, x1: number, mid: number): DividerStroke[] {
-  const h = (y: number) => `M${f(x0)} ${f(y)}H${f(x1)}`
+  const a = x0 + DIVIDER_INSET
+  const b = x1 - DIVIDER_INSET
+  const h = (y: number) => `M${f(a)} ${f(y)}H${f(Math.max(a, b))}`
   switch (style) {
     case 'blank':
       return []
     case 'dashed':
-      return [{ d: h(mid), w: 1.3, dash: '7 4' }]
+      return [{ d: h(mid), w: 1.25, dash: '5 5', round: true }]
     case 'dotted':
-      return [{ d: h(mid), w: 1.8, dash: '0.1 4.2', round: true }]
+      return [{ d: h(mid), w: 1.8, dash: '0.1 4.6', round: true }]
     case 'thick':
-      return [{ d: h(mid), w: 3.2 }]
+      return [{ d: h(mid), w: 2.5, round: true }]
     case 'double':
-      return [{ d: h(mid - 2.2), w: 1.1 }, { d: h(mid + 2.2), w: 1.1 }]
+      return [{ d: h(mid - 1.5), w: 1.1, round: true }, { d: h(mid + 1.5), w: 1.1, round: true }]
     default:
-      return [{ d: h(mid), w: 1.3 }]
+      return [{ d: h(mid), w: 1.25, round: true }]
   }
 }
 
