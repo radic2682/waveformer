@@ -65,9 +65,12 @@ export async function mcpSetEnabled(enabled: boolean): Promise<McpStatus | null>
   if (!isDesktop()) {
     if (!preview) return null
     fake = { ...fake, enabled, running: enabled }
+    if (enabled) window.dispatchEvent(new Event('wf-mcp-enabled'))
     return { ...fake }
   }
   await invoke('mcp_set_enabled', { enabled })
+  // the tool table is loaded on first use (see app/mcp/useMcpBridge.ts)
+  if (enabled) window.dispatchEvent(new Event('wf-mcp-enabled'))
   return mcpStatus()
 }
 

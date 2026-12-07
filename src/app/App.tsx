@@ -93,8 +93,8 @@ import { type EdgeStyle, END_PAD, ROW_HEIGHTS, SCREEN_GAPS, fitZoomFor, layoutDo
 import { useLang, useT } from '../i18n/react'
 import { displayName, untitledFile } from '../core/untitled'
 import { routeSave } from '../core/saveTarget'
-import { type AppApi, createAppHost, useMcpBridge } from './mcp/useMcpBridge'
-import { AiActivityPill } from './mcp/AiActivityPill'
+import { type AppApi, useMcpBridge } from './mcp/useMcpBridge'
+const AiActivityPill = lazy(() => import('./mcp/AiActivityPill').then((m) => ({ default: m.AiActivityPill })))
 
 
 const DEFAULT_ZOOM = 48
@@ -1212,8 +1212,8 @@ export function App() {
       return id === tabsRef.current.activeId ? dumpActions.exportEnv() : { source: ds, visible: null, viewW: 1200 }
     },
   }
-  const mcpHost = useMemo(() => createAppHost(() => apiRef.current), [])
-  useMcpBridge(mcpHost)
+  const getMcpApi = useCallback(() => apiRef.current, [])
+  const mcpHost = useMcpBridge(getMcpApi)
   const tabItems: TabItem[] = tabsState.tabs.map((t) =>
     t.id === tabsState.activeId
       ? { id: t.id, name: file.name, path: file.path, dirty, kind: t.kind ?? 'diagram' }
@@ -1748,7 +1748,7 @@ export function App() {
           <div className="drop-card">{t('app.drop')}</div>
         </div>
       )}
-      <AiActivityPill host={mcpHost} onSettings={() => setDlg({ k: 'settings', section: 'ai' })} />
+      {mcpHost && <Suspense fallback={null}><AiActivityPill host={mcpHost} onSettings={() => setDlg({ k: 'settings', section: 'ai' })} /></Suspense>}
       {toast && <div className="toast">{toast}</div>}
     </div>
   )
