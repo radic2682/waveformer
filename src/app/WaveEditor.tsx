@@ -123,7 +123,6 @@ import { type RowPick, canMoveRows, chipInsertSlot, slotAroundRows, deleteRows, 
 import { type PatternSpec, applyPattern } from '../core/patterns'
 import { FindBar, findRows, revealRow, useFind } from './edit/find'
 import { registerEditorControl } from './mcp/editorControl'
-import { prewarmIndexes } from '../core/prewarm'
 import { dividerStyleEntries } from './edit/dividerMenu'
 import { addRowMenuItems } from './edit/addRowMenu'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
@@ -339,8 +338,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const gaps = useMemo(() => ({ ...SCREEN_GAPS, tail: chipsH }), [chipsH])
   const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH, gaps), [doc, zoom, edgeStyle, rowH, gaps])
   const win = nav.getWindow(layout.height)
-  // long rows: build their zoom-out indexes while idle, so the first fit or zoom-out does not stall
-  useEffect(() => prewarmIndexes(doc), [doc])
   // marker flags, region names and the ruler numbers under them follow the visible range (moved by hand while scrolling)
   useLayoutEffect(() => {
     placeFlags(svgRef.current, nav.leftNow(), nav.viewW)
