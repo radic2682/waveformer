@@ -376,6 +376,47 @@ export function anchorPoint(layout: Layout, anchor: Anchor): { x: number; y: num
   return { x: anchor.b * band.slotW + off + dx, y: it.y + it.h / 2 }
 }
 
+/**
+ * The same answer as nearestAnchor(allAnchors(layout), x, y, radius), without building the anchor list: only the rows within
+ * reach vertically are looked at, and in each one only the transitions inside the radius (binary search). Hover over a
+ * long diagram costs the rows, not the number of transitions.
+ */
+export function nearestAnchorIn(layout: Layout, x: number, y: number, radius: number): AnchorPoint | null {
+  let best: AnchorPoint | null = null
+  let bestD = radius * radius
+  for (const it of layout.items) {
+    if (it.kind === 'header' || it.kind === 'empty') continue
+    if (it.kind === 'row' && it.row.kind === 'divider') continue
+    const cy = it.y + it.h / 2
+    const dyp = (cy - y) * 1.6
+    if (dyp * dyp > bestD) continue
+    const band = bandOf(layout, it.domain.id)
+    if (!band) continue
+    const dx = it.kind === 'row' ? rowShiftPx(it.row, band.slotW) : 0
+    const take = (b: number, ax: number) => {
+      const ddx = ax - x
+      const d = ddx * ddx + dyp * dyp
+      if (d <= bestD) {
+        bestD = d
+        best = { rowId: it.id, b, x: ax, y: cy }
+      }
+    }
+    const reach = Math.sqrt(bestD)
+    if (it.kind === 'clock') {
+      const b0 = Math.max(0, Math.ceil((x - reach) / band.slotW))
+      const b1 = Math.min(band.slots - 1, Math.floor((x + reach) / band.slotW))
+      for (let b = b0; b <= b1; b += 1) take(b, b * band.slotW)
+    } else {
+      const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
+      const b0 = Math.max(1, Math.ceil((x - reach - off - dx) / band.slotW))
+      const b1 = Math.min(band.slots - 1, Math.floor((x + reach - off - dx) / band.slotW))
+      const tl = transitionList(it.row.values, band.slots, it.row.breaks)
+      for (let i = lowerBound(tl, b0); i < tl.length && tl[i]! <= b1; i += 1) take(tl[i]!, tl[i]! * band.slotW + off + dx)
+    }
+  }
+  return best
+}
+
 export function nearestAnchor(anchors: readonly AnchorPoint[], x: number, y: number, radius: number): AnchorPoint | null {
   let best: AnchorPoint | null = null
   let bestD = radius * radius

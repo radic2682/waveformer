@@ -83,3 +83,47 @@ describe('windowed row readers match the whole-row ones', () => {
     }
   })
 })
+
+import { allAnchors, layoutDoc, nearestAnchor, nearestAnchorIn } from './geometry'
+import { createDoc, newRow, setRowKind } from './model'
+
+describe('nearestAnchorIn', () => {
+  it('answers like nearestAnchor over the full anchor list', () => {
+    let hits = 0
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const r = rng(seed * 7)
+      let doc = createDoc()
+      const dom = doc.domains[0]!
+      const n = 48
+      dom.rows = dom.rows.map((row, i) => {
+        const vals: Value[] = []
+        const kind = i % 2 === 0 ? 'bit' : 'bus'
+        const pool = kind === 'bit' ? ['0', '1', 'x', 'z'] : ['A', 'B', 'x']
+        while (vals.length < n) {
+          const v = pool[Math.floor(r() * pool.length)]!
+          for (let k = 0, len = 1 + Math.floor(r() * 5); k < len && vals.length < n; k += 1) vals.push(v)
+        }
+        const br = kind === 'bus' ? [5, 9].filter(() => r() < 0.5) : undefined
+        return { ...newRow(kind, row.name, n), kind, values: vals, ...(br && br.length ? { breaks: br } : {}) }
+      })
+      doc = { ...doc, domains: [dom] }
+      void setRowKind
+      for (const zoom of [12, 30, 48]) {
+        for (const edge of ['square', 'slope'] as const) {
+          const layout = layoutDoc(doc, zoom, edge)
+          const all = allAnchors(layout)
+          for (let t = 0; t < 40; t += 1) {
+            const x = r() * layout.width
+            const y = r() * layout.height
+            for (const rad of [6, 14]) {
+              const got = nearestAnchorIn(layout, x, y, rad)
+              if (got) hits += 1
+              expect(got).toEqual(nearestAnchor(all, x, y, rad))
+            }
+          }
+        }
+      }
+    }
+    expect(hits).toBeGreaterThan(50)
+  })
+})
