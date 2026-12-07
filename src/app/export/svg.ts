@@ -23,6 +23,7 @@ import { clockRowLabel } from '../../core/clocklabel'
 import { formatFrequency, formatPeriod } from '../../core/period'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
 import { dimText, dimsOf } from '../../core/annotations'
+import { clampFlagLeft } from '../../core/flagclamp'
 import { formatDelta, markerDelta, markerLabel } from '../../core/markers'
 import { nameWidthOf } from '../../core/model'
 import {
@@ -530,8 +531,10 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   }
 
   /** 글자 아래를 바탕색으로 지운 레이블. 투명 배경이어도 스타일 바탕색으로 지운다. */
-  const labelBox = (text: string, cx: number, cy: number, border = false): string => {
+  const labelBox = (text: string, cx0: number, cy: number, border = false): string => {
     const w = Math.ceil(measure(text, fLbl)) + 12
+    // a label near the edge of the picture moves inward instead of being cut
+    const cx = clampFlagLeft(cx0, w, 0, W) + w / 2
     return (
       `<rect x="${f(cx - w / 2)}" y="${f(cy - 8.5)}" width="${f(w)}" height="17" rx="4" fill="${knock}" stroke="${border ? pal.arrow : 'none'}" stroke-width="${f(Math.max(hair, 0.8))}"/>` +
       `<text x="${f(cx)}" y="${f(cy + 3.9)}" text-anchor="middle" font-size="${FS.sm}" fill="${pal.arrow}" stroke="none">${esc(text)}</text>`
@@ -599,9 +602,13 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
       }
       if (bottomY > from) dline += `M${f(x)} ${f(from)}V${f(bottomY)}`
       if (dline) markers.push(`<path d="${dline}" stroke="${pal.marker}" stroke-width="${f(hair)}" stroke-dasharray="4 3" stroke-linecap="butt"/>`)
-      markers.push(`<rect x="${f(xOf(m.t) - 7)}" y="${f(mt)}" width="14" height="14" rx="3.5" fill="${pal.marker}" stroke="none"/>`)
+      // the flag stays inside the picture: held at the left or right edge it grows toward the inside, the line stays put
+      const name = labelOf(m.id)
+      const fw = Math.max(14, Math.ceil(measure(name, fLbl)) + 8)
+      const fl = clampFlagLeft(xOf(m.t), fw, 0, W)
+      markers.push(`<rect x="${f(fl)}" y="${f(mt)}" width="${f(fw)}" height="14" rx="3.5" fill="${pal.marker}" stroke="none"/>`)
       markers.push(
-        `<text x="${f(xOf(m.t))}" y="${f(mt + 10.6)}" text-anchor="middle" font-size="${FS.sm}" font-weight="${FW.strong}" fill="${pal.markerInk}" stroke="none">${esc(labelOf(m.id))}</text>`,
+        `<text x="${f(fl + fw / 2)}" y="${f(mt + 10.6)}" text-anchor="middle" font-size="${FS.sm}" font-weight="${FW.strong}" fill="${pal.markerInk}" stroke="none">${esc(name)}</text>`,
       )
     }
     sorted.slice(1).forEach((m, i) => {

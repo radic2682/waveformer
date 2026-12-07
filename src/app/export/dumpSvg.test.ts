@@ -41,6 +41,15 @@ const opts = (patch: Partial<ExportOptions> = {}): ExportOptions => normalizeOpt
 const base = { visible: null, viewW: 1000, edgeStyle: 'square' as const, measure: estimateMeasure }
 
 describe('dump export drawing', () => {
+  it('keeps a marker flag at time 0 inside the picture and the line at the true time', () => {
+    const { doc, feeds } = setup()
+    const withMarker: WaveDoc = { ...doc, markers: [{ id: 'm1', t: 0 }] }
+    const b = buildDumpSvg(withMarker, opts(), { ...base, feeds })
+    const flag = /<g class="mk-flag" data-cx="0" data-w="16" transform="translate\(([\d.]+) 0\)">/.exec(b.svg)
+    expect(flag).not.toBeNull()
+    expect(Number(flag![1])).toBe(8)
+  })
+
   it('draws the burst as an activity band and only the lone pulse as a mark', () => {
     const { doc, feeds } = setup()
     const b = buildDumpSvg(doc, opts(), { ...base, feeds })

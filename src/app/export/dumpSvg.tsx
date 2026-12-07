@@ -182,14 +182,16 @@ export function buildDumpSvg(doc0: WaveDoc, o: ExportOptions, ctx: DumpBuildCont
   const pad = 8
   const drawWin = { x0: Math.max(0, left - pad), x1: left + waveW + pad, y0: 0, y1: layout.height }
 
+  // flags stay inside the exported range
+  const view = { lo: left, hi: left + waveW }
   const body = markup(
     <g>
       <WaveDefs pal={colours} prefix="ex" />
       <RegionsBody regions={doc.regions ?? []} layout={layout} pal={colours} win={drawWin} part="body" />
-      <WaveWindow doc={doc} layout={layout} pal={colours} prefix="ex" showHalf={false} win={drawWin} feeds={ctx.feeds} grid={o.grid} />
+      <WaveWindow doc={doc} layout={layout} pal={colours} prefix="ex" showHalf={false} win={drawWin} feeds={ctx.feeds} grid={o.grid} view={view} />
       <GroupsBody layout={layout} pal={colours} win={drawWin} feeds={ctx.feeds} />
-      <RegionsBody regions={doc.regions ?? []} layout={layout} pal={colours} win={drawWin} part="head" />
-      <MarkersBody doc={doc} layout={layout} pal={colours} win={drawWin} />
+      <RegionsBody regions={doc.regions ?? []} layout={layout} pal={colours} win={drawWin} part="head" view={view} />
+      <MarkersBody doc={doc} layout={layout} pal={colours} win={drawWin} view={view} />
     </g>,
   )
   const waves = resolveVars(body, th.vars)

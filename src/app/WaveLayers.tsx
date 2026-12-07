@@ -8,6 +8,7 @@ import { screenRowColor } from '../core/laneColor'
 import { type WaveDoc, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { rowStyleOf } from '../core/rowstyle'
+import { clampFlagLeft, clampRegionLabelX, flagShift } from '../core/flagclamp'
 import { markerGapText, markerLabel } from '../core/markers'
 import type { RowFeeds } from '../core/feeds'
 import { REGION_COLORS, type Region } from '../core/model'
@@ -328,11 +329,23 @@ function textWidth(text: string): number {
 
 export interface Block { x0: number; x1: number; pill?: { cx: number; w: number; text: string } }
 
+/** a marker's flag is wider than the letter when it carries a name */
+export function markerFlagW(text: string): number {
+  return Math.max(16, Math.round(text.length * 7 + 9))
+}
+
+/** the visible range flags are kept inside */
+export interface FlagView { lo: number; hi: number }
+
 /** 머리줄에서 표지 이름표와 간격 표시가 차지하는 가로 구간. 눈금 숫자는 이 구간을 피한다. */
-export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
+export function markerBlocks(doc: WaveDoc, layout: Layout, view: FlagView = { lo: 0, hi: layout.width }): Block[] {
   const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
   const xOf = (t: number) => t * layout.pxPerNs
-  const out: Block[] = sorted.map((m) => ({ x0: xOf(m.t) - 10, x1: xOf(m.t) + 10 }))
+  const out: Block[] = sorted.map((m) => {
+    const w = markerFlagW(markerLabel(doc, m.id))
+    const l = clampFlagLeft(xOf(m.t), w, view.lo, view.hi)
+    return { x0: Math.min(l, xOf(m.t) - 8) - 2, x1: Math.max(l + w, xOf(m.t) + 8) + 2 }
+  })
   sorted.slice(1).forEach((m, i) => {
     const a = sorted[i]!
     const text = markerGapText(doc, a, m)
@@ -347,11 +360,13 @@ export function markerBlocks(doc: WaveDoc, layout: Layout): Block[] {
 }
 
 /** 시간 표지: 세로선, 머리줄의 이름표, 이웃한 표지 사이의 간격 */
-export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win?: { x0: number; x1: number } }) {
+/** `live`: the editor places the flags itself while scrolling (placeFlags), so no shift is drawn here */
+export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win, view, live = false }: { doc: WaveDoc; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win?: { x0: number; x1: number }; view?: FlagView; live?: boolean }) {
   if (doc.markers.length === 0) return null
   const all = doc.markers.slice().sort((a, b) => a.t - b.t)
   // with a window (a long dump) the marks are drawn relative to its left edge, so far-out x stays a small number
   const x0 = win ? win.x0 : 0
+  const fv = view ?? { lo: 0, hi: layout.width }
   const xOf = (t: number) => t * layout.pxPerNs - x0
   const sorted = win ? all.filter((m) => m.t * layout.pxPerNs >= win.x0 - 24 && m.t * layout.pxPerNs <= win.x1 + 24) : all
   const pills = markerBlocks(doc, layout).filter((b) => b.pill && (!win || (b.pill.cx >= win.x0 - 200 && b.pill.cx <= win.x1 + 200))).map((b) => ({ pill: { ...b.pill!, cx: b.pill!.cx - x0 } }))
@@ -363,19 +378,22 @@ export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win }: { do
         const hot = sel || m.id === hoverId
         const text = markerLabel(doc, m.id)
         // a name is wider than the letter: the tag grows with it
-        const w = Math.max(16, Math.round(text.length * 7 + 9))
+        const w = markerFlagW(text)
+        const shift = live ? 0 : flagShift(m.t * layout.pxPerNs, w, fv.lo, fv.hi)
         return (
           <g key={m.id}>
             <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={hot ? 1.8 : 1.2} strokeDasharray={hot ? undefined : '5 3'} />
-            <rect x={x - w / 2} y={5} width={w} height={16} rx={4} fill={pal.marker} stroke={sel ? pal.markerInk : 'none'} strokeWidth={sel ? 1.2 : 0} />
-            <text x={x} y={16.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
-              {text}
-            </text>
+            <g className="mk-flag" data-cx={m.t * layout.pxPerNs} data-w={w} transform={shift ? `translate(${shift} 0)` : undefined}>
+              <rect x={x - w / 2} y={5} width={w} height={16} rx={4} fill={pal.marker} stroke={sel ? pal.markerInk : 'none'} strokeWidth={sel ? 1.2 : 0} />
+              <text x={x} y={16.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
+                {text}
+              </text>
+            </g>
           </g>
         )
       })}
       {pills.map(({ pill }) => (
-        <g key={pill!.cx}>
+        <g key={pill!.cx} className="mk-pill" data-a={pill!.cx - pill!.w / 2 - 2 + x0} data-b={pill!.cx + pill!.w / 2 + 2 + x0}>
           <rect x={pill!.cx - pill!.w / 2} y={4.5} width={pill!.w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
           <text x={pill!.cx} y={16.3} textAnchor="middle" fontSize={FS.sm} fill={pal.marker}>
             {pill!.text}
@@ -425,6 +443,8 @@ export function ArrowsBody({
         const color = selected ? pal.arrowSel : pal.arrow
         const labelW = Math.ceil(textWidthEst(a.label, FS.sm)) + 12
         const handlePt = arrowHandlePoint(g, p1, p2, a.label ? labelW : null)
+        // a label near the edge of the drawing moves inward instead of being cut
+        const lx = clampFlagLeft(g.label.x, labelW, 0, layout.width) + labelW / 2
         return (
           <g key={a.id} className="arrow">
             <path d={g.d} fill="none" stroke={color} strokeWidth={selected ? 2 : 1.4} />
@@ -449,8 +469,8 @@ export function ArrowsBody({
                 onDoubleClick={handlers ? (e) => handlers.onDoubleClick?.(a.id, e) : undefined}
                 onContextMenu={handlers ? (e) => handlers.onContextMenu?.(a.id, e) : undefined}
               >
-                <rect x={g.label.x - labelW / 2} y={g.label.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
-                <text x={g.label.x} y={g.label.y + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color} pointerEvents="none">
+                <rect x={lx - labelW / 2} y={g.label.y - 9} width={labelW} height={17} rx={4} fill={pal.labelBg} stroke={color} strokeWidth={0.8} />
+                <text x={lx} y={g.label.y + 3.9} textAnchor="middle" fontSize={FS.sm} fill={color} pointerEvents="none">
                   {a.label}
                 </text>
               </g>
@@ -634,12 +654,12 @@ export function DimensionsBody({
 }
 
 /** Regions: named, coloured time ranges. A soft band behind the rows and a solid strip in the ruler, with the name. */
-export function RegionsBody({ regions, layout, pal, selectedId, hoverId, win, part = 'all' }: { part?: 'all' | 'body' | 'head'; regions: readonly Region[]; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win: { x0: number; x1: number } }) {
+export function RegionsBody({ regions, layout, pal, selectedId, hoverId, win, part = 'all', view }: { part?: 'all' | 'body' | 'head'; regions: readonly Region[]; layout: Layout; pal: Pal; selectedId?: string | null; hoverId?: string | null; win: { x0: number; x1: number }; view?: FlagView }) {
   if (regions.length === 0) return null
   const px = layout.pxPerNs
   const shown = regions.filter((r) => r.t1 * px >= win.x0 && r.t0 * px <= win.x1)
   return (
-    <g className="regions" pointerEvents="none" transform={`translate(${win.x0} 0)`}>
+    <g className="regions" pointerEvents="none" data-ox={win.x0} transform={`translate(${win.x0} 0)`}>
       {shown.map((r) => {
         // clip to the window: a region can be wider than the number range that is safe to draw
         const a = Math.max(r.t0 * px, win.x0 - 4) - win.x0
@@ -666,7 +686,17 @@ export function RegionsBody({ regions, layout, pal, selectedId, hoverId, win, pa
               </g>
             )}
             {part !== 'body' && label && (
-              <text x={x0 + 6} y={8.4} fontSize={9.5} fontWeight={FW.strong} fill="#141414">
+              <text
+                className="rg-lbl"
+                data-s={r.t0 * px}
+                data-e={r.t1 * px}
+                data-tw={label.length * 6.6}
+                x={view ? clampRegionLabelX(r.t0 * px, r.t1 * px, label.length * 6.6, view.lo) - win.x0 : x0 + 6}
+                y={8.4}
+                fontSize={9.5}
+                fontWeight={FW.strong}
+                fill="#141414"
+              >
                 {label}
               </text>
             )}

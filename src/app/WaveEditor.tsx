@@ -107,6 +107,7 @@ import { MarkupLayer, useMarkupTools } from './MarkupLayer'
 import { MarkupBar } from './MarkupBar'
 import { ClockSettings } from './edit/ClockSettings'
 import { ArrowsBody, DimensionsBody, GapsBody, GroupsBody, MarkersBody, RegionsBody, SCREEN_PAL, WaveDefs } from './WaveLayers'
+import { placeFlags } from './flags'
 import { WaveWindow, cullByX } from './WaveWindow'
 import { useViewNav } from './useViewNav'
 import { Overview, RangeChip } from './Overview'
@@ -336,6 +337,17 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const gaps = useMemo(() => ({ ...SCREEN_GAPS, tail: chipsH }), [chipsH])
   const layout = useMemo(() => layoutDoc(doc, zoom, edgeStyle, rowH, gaps), [doc, zoom, edgeStyle, rowH, gaps])
   const win = nav.getWindow(layout.height)
+  // marker flags, region names and the ruler numbers under them follow the visible range (moved by hand while scrolling)
+  useLayoutEffect(() => {
+    placeFlags(svgRef.current, nav.leftNow(), nav.viewW)
+  })
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const on = () => placeFlags(svgRef.current, nav.leftNow(), nav.viewW)
+    el.addEventListener('scroll', on, { passive: true })
+    return () => el.removeEventListener('scroll', on)
+  })
   const anchors = useMemo(() => (tool === 'link' || tool === 'draw' ? allAnchors(layout, win) : []), [layout, tool, win])
 
   const [hoverCell, setHoverCell] = useState<Cell | null>(null)
@@ -2986,9 +2998,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {dividerTints.map((d) => (
             <rect key={d.id} className={`div-tint${d.picked ? ' picked' : ''}${d.blank ? ' blank' : ''}`} x={0} y={d.y} width={nav.viewW} height={d.h} rx={4} pointerEvents="none" />
           ))}
+          <clipPath id="wf-view-clip">
+            <rect x={0} y={-60} width={nav.viewW} height={layout.height + 120} />
+          </clipPath>
+          <g clipPath="url(#wf-view-clip)">
           <g ref={nav.viewG} transform={`translate(${-nav.leftNow()} 0)`}>
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="body" />
-          <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} />
+          <WaveWindow doc={previewDoc ?? doc} layout={shownLayout} pal={SCREEN_PAL} prefix="wf" showHalf={grain === 'half'} win={win} feeds={feeds} live />
           <GapsBody layout={shownLayout} pal={SCREEN_PAL} win={win} />
           {layoutGaps(layout)
             .filter((s) => s.id === hoverGap || s.id === selGap?.id)
@@ -3020,7 +3036,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           <DimensionsBody doc={culled} layout={layout} pal={SCREEN_PAL} selectedId={selDim} handlers={dimHandlers} />
           {rulerHover && !rulerHover.marker && <line className="marker-ghost" x1={rulerHover.x} x2={rulerHover.x} y1={0} y2={layout.height} />}
           <RegionsBody regions={doc.regions ?? []} layout={layout} pal={SCREEN_PAL} selectedId={selRegion} hoverId={rangeHover?.kind === 'region' ? rangeHover.id : null} win={win} part="head" />
-          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} hoverId={rangeHover?.kind === 'marker' ? rangeHover.id : null} win={win} />
+          <MarkersBody doc={doc} layout={layout} pal={SCREEN_PAL} selectedId={selMarker} hoverId={rangeHover?.kind === 'marker' ? rangeHover.id : null} win={win} live />
           <MarkupLayer doc={doc} layout={layout} active={markupOn} tools={markupTools} apply={vApply} scrollRef={scrollRef} nameW={NAME_W} onMenu={(x, y, items) => showMenu(x, y, 'ctx.t.markup', items)} onDone={finishMarkup} />
 
           {tool === 'link' &&
@@ -3042,6 +3058,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {insertHover && <line className="ins-line" x1={win.x0} x2={win.x1} y1={insertHover.y} y2={insertHover.y} />}
           {drag && <line className="ins-line" x1={win.x0} x2={win.x1} y1={drag.y} y2={drag.y} />}
           {band && <rect className="zoom-band" x={Math.min(band.x0, band.x1)} y={Math.min(band.y0, band.y1)} width={Math.abs(band.x1 - band.x0)} height={Math.abs(band.y1 - band.y0)} />}
+          </g>
           </g>
         </svg>
 
