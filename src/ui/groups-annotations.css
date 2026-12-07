@@ -49,9 +49,11 @@
 .nm-gname { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text-strong); }
 .nm-gcount {
   flex: 0 0 auto;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 8px;
+  box-sizing: border-box;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
   background: var(--chrome-hover);
   color: var(--text-muted);
   font: var(--fs-sm)/16px var(--font-ui);
@@ -59,7 +61,7 @@
   text-align: center;
 }
 .nm-ungroup { opacity: 0; }
-.nm-ungroup:hover { color: var(--accent); }
+.nm-ungroup:hover { color: var(--accent-text); }
 .nm-group:hover .nm-ungroup, .nm-ungroup:focus-visible { opacity: 1; }
 
 /* 연결 도구: 화살표와 치수 중에서 고른다 */
