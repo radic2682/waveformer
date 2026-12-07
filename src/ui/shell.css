@@ -254,3 +254,75 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 @media (max-width: 1300px) { .status-drop-1 { display: none; } }
 @media (max-width: 1150px) { .status-drop-2 { display: none; } .ctl-zoom { width: 80px; } .status-btn { font-size: 0; gap: 0; } .status-btn svg { font-size: 14px; } }
 
+
+/* ── Logo menu in the title bar ───────────────────────────────────── */
+.topbar-app-menu {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--h-icon-btn);
+  height: var(--h-icon-btn);
+  margin: 0 -2px 0 -5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease);
+}
+.topbar-app-menu:hover, .topbar-app-menu.open { background: var(--chrome-hover); }
+.topbar-app-menu:active { background: var(--chrome-press); }
+.topbar-app-menu:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.topbar-app-menu img { display: block; width: 18px; height: 18px; pointer-events: none; }
+.app-menu {
+  position: fixed;
+  z-index: 320;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--shadow-menu);
+  color: var(--text-strong);
+  animation: app-menu-in 100ms ease-out;
+}
+@keyframes app-menu-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .app-menu { animation: none; } }
+.app-menu-group + .app-menu-group { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--hairline); }
+.app-menu-group { display: grid; gap: 1px; }
+.app-menu-row { position: relative; }
+.app-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease);
+}
+.app-menu-item:hover:not(:disabled), .app-menu-item:focus-visible, .app-menu-item.open { background: var(--chrome-hover); outline: none; }
+.app-menu-item:disabled { opacity: .4; }
+.app-menu-hint { color: var(--text-muted); font-size: 12px; }
+.app-menu-caret { color: var(--text-muted); }
+.app-menu-sub {
+  position: absolute;
+  top: -6px;
+  left: calc(100% + 6px);
+  min-width: 200px;
+  max-width: 300px;
+  padding: 6px;
+  border: 1px solid var(--float-border);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--shadow-menu);
+  animation: app-menu-in 100ms ease-out;
+}
+.app-menu-sub .app-menu-label { overflow: hidden; text-overflow: ellipsis; }

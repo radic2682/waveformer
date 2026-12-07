@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 import { type MenuEntry, joinMenu } from '../menu/model'
 import { zoomMenuItems, type ZoomMenuCtx } from '../edit/contextMenus'
 import { getBinding as keysOf } from '../shortcuts'
+import type { AppMenuGroups } from './AppMenu'
 
 export function newMenuItems(c: { onNew: () => void; onStartScreen: () => void }): MenuEntry[] {
   return [
@@ -78,4 +79,48 @@ export function moreMenuItems(c: {
     c.tiny && [{ key: 'add-domain', icon: Plus, label: t('menu.addDomain'), onSelect: c.onAddDomain }],
     c.compact && [{ key: 'copy-image', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: keysOf('file.copyImage'), onSelect: c.onCopyImage }],
   )
+}
+
+/** Items of the logo menu in the title bar, in groups. Hints come from the shortcut registry. */
+export function appMenuGroups(c: {
+  recent: { key: string; name: string; onOpen: () => void }[]
+  dark: boolean
+  onNew: () => void
+  onOpen: () => void
+  onExport: () => void
+  onCopyImage: () => void
+  onShortcuts: () => void
+  onManual: () => void
+  onToggleTheme: () => void
+  onUpdates: () => void
+  onSettings: () => void
+  onAbout: () => void
+}): AppMenuGroups {
+  const hint = (id: string) => keysOf(id)
+  return [
+    [
+      { id: 'new', label: t('tb.new'), hint: hint('file.new'), onSelect: c.onNew },
+      { id: 'open', label: t('app.open'), hint: hint('file.open'), onSelect: c.onOpen },
+      {
+        id: 'recent',
+        label: t('tb.recent'),
+        disabled: c.recent.length === 0,
+        submenu: c.recent.map((r) => ({ id: `recent:${r.key}`, label: r.name, onSelect: r.onOpen })),
+      },
+    ],
+    [
+      { id: 'export', label: t('app.export'), hint: hint('file.export'), onSelect: c.onExport },
+      { id: 'copy', label: t('ctx.copyImage'), hint: hint('file.copyImage'), onSelect: c.onCopyImage },
+    ],
+    [
+      { id: 'shortcuts', label: t('sc.showShortcuts'), hint: hint('view.shortcuts'), onSelect: c.onShortcuts },
+      { id: 'manual', label: t('app.manual'), onSelect: c.onManual },
+    ],
+    [{ id: 'theme', label: c.dark ? t('app.toLight') : t('app.toDark'), onSelect: c.onToggleTheme }],
+    [
+      { id: 'updates', label: t('app.checkUpdate'), onSelect: c.onUpdates },
+      { id: 'settings', label: t('tb.settings'), hint: hint('file.settings'), onSelect: c.onSettings },
+      { id: 'about', label: t('st.about.open'), onSelect: c.onAbout },
+    ],
+  ]
 }

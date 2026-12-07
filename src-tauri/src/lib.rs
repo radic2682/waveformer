@@ -51,6 +51,34 @@ fn take_launch_files(state: tauri::State<'_, LaunchFiles>) -> Vec<String> {
     std::mem::take(&mut *state.0.lock().unwrap())
 }
 
+/// Opens the user manual on GitHub in the default browser. The address is fixed here, so the web view
+/// cannot ask this command to open anything else.
+#[tauri::command]
+fn open_manual(lang: String) -> Result<(), String> {
+    let file = if lang == "ko" { "ko" } else { "en" };
+    let url = format!("https://github.com/radic2682/waveformer/blob/main/docs/manual/{file}.md");
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &url]).creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&url);
+        c
+    };
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -78,6 +106,7 @@ pub fn run() {
         .manage(LaunchFiles::default())
         .invoke_handler(tauri::generate_handler![
             take_launch_files,
+            open_manual,
             mcp::commands::mcp_register,
             mcp::commands::mcp_reply,
             mcp::commands::mcp_status,

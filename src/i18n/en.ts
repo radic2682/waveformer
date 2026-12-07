@@ -582,6 +582,13 @@ export const en: Messages = {
   // toolbar
   'tb.settingsTip': 'Settings ({sc:file.settings})',
   'tb.settings': 'Settings',
+  'app.menu': 'Waveformer menu',
+  'app.open': 'Open…',
+  'app.export': 'Export…',
+  'app.manual': 'User manual',
+  'app.toLight': 'Switch to light',
+  'app.toDark': 'Switch to dark',
+  'app.checkUpdate': 'Check for updates',
   'tb.newTip': 'New ({sc:file.new})',
   'tb.new': 'New',
   'tb.openTip': 'Open ({sc:file.open})',

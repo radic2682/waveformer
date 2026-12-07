@@ -580,6 +580,13 @@ export const ko = {
   // toolbar
   'tb.settingsTip': '설정 ({sc:file.settings})',
   'tb.settings': '설정',
+  'app.menu': 'Waveformer 메뉴',
+  'app.open': '열기…',
+  'app.export': '내보내기…',
+  'app.manual': '사용 설명서',
+  'app.toLight': '밝은 화면으로',
+  'app.toDark': '어두운 화면으로',
+  'app.checkUpdate': '업데이트 확인',
   'tb.newTip': '새 문서 ({sc:file.new})',
   'tb.new': '새 문서',
   'tb.openTip': '열기 ({sc:file.open})',

@@ -19,3 +19,13 @@ export async function watchOpenFiles(onPaths: (paths: string[]) => void): Promis
   const { listen } = await import('@tauri-apps/api/event')
   return listen<string[]>(OPEN_FILES_EVENT, (e) => onPaths(e.payload))
 }
+
+/** Opens the user manual on GitHub in the default browser (the address is fixed on the Rust side). */
+export async function openManual(lang: 'ko' | 'en'): Promise<void> {
+  if (!isDesktop()) {
+    window.open(`https://github.com/radic2682/waveformer/blob/main/docs/manual/${lang}.md`, '_blank', 'noreferrer')
+    return
+  }
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('open_manual', { lang })
+}

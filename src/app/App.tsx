@@ -63,7 +63,7 @@ import { UpdateDialog } from './shell/UpdateDialog'
 import type { UpdateCheckState } from './shell/UpdateSettings'
 import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
-import { takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
+import { openManual, takeLaunchFiles, watchOpenFiles } from '../bridge/opener'
 import { FormatBar } from './edit/FormatBar'
 import type { EditMode } from './edit/EditStrip'
 import { type EditorCommands, type EditorTool, type SelectionInfo, useEditorTool } from './edit/selectionInfo'
@@ -74,6 +74,9 @@ import { getViewControl } from './viewControl'
 import { formatTime } from '../core/timefmt'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
+import { AppMenu } from './shell/AppMenu'
+import { getLang } from '../i18n'
+import { appMenuGroups } from './shell/appMenus'
 import { ContextMenu } from './menu/ContextMenu'
 import { joinMenu, menuLabel } from './menu/model'
 import { exportMenuItems, moreMenuItems, newMenuItems, recentFilesMenuItems, saveMenuItems, vcdSaveMenuItems } from './shell/appMenus'
@@ -1251,7 +1254,22 @@ export function App() {
     <div className="app">
       <header className="topbar" data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
-          <img src="/logo.svg" alt="" width={18} height={18} draggable={false} data-tauri-drag-region />
+          <AppMenu
+            groups={appMenuGroups({
+              recent: recent.map((r) => ({ key: `${r.path ?? ''}|${r.name}|${r.at}`, name: r.name, onOpen: () => void openRecent(r) })),
+              dark: themePref === 'dark' || (themePref === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
+              onNew: () => void newDoc(),
+              onOpen: () => void openDoc(),
+              onExport: openExport,
+              onCopyImage: () => void copyImage(),
+              onShortcuts: () => setDlg({ k: 'shortcuts' }),
+              onManual: () => void openManual(getLang()),
+              onToggleTheme: () => setTheme(themePref === 'dark' || (themePref === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark'),
+              onUpdates: () => setDlg({ k: 'settings', section: 'updates' }),
+              onSettings: () => setDlg({ k: 'settings' }),
+              onAbout: () => setDlg({ k: 'about' }),
+            })}
+          />
           <span data-tauri-drag-region>Waveformer</span>
         </div>
         <TabBar
