@@ -31,8 +31,8 @@
   --tabbar-h: var(--h-titlebar);
 
   /* Motion */
-  --dur-fast: 80ms;
-  --dur: 100ms;
+  --dur-fast: 140ms;
+  --dur: 180ms;
   --ease: ease-out;
 
   /* Type scale (mirrors src/core/typography.ts, shared with the image export) */

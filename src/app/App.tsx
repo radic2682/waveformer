@@ -76,6 +76,7 @@ import { formatTime } from '../core/timefmt'
 import { loadOverviewPref, overviewShown, saveOverviewPref, zoomPercent } from './shell/viewPrefs'
 import { WindowControls } from './WindowControls'
 import { AppMenu } from './shell/AppMenu'
+import { TooltipLayer } from './shell/TooltipLayer'
 import { getLang } from '../i18n'
 import { appMenuGroups } from './shell/appMenus'
 import { ContextMenu } from './menu/ContextMenu'
@@ -1254,6 +1255,7 @@ export function App() {
 
   return (
     <div className="app">
+      <TooltipLayer />
       <header className="topbar" data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>
           <AppMenu

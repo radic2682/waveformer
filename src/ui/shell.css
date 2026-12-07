@@ -310,7 +310,7 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 }
 .app-menu-item:hover:not(:disabled), .app-menu-item:focus-visible, .app-menu-item.open { background: var(--chrome-hover); outline: none; }
 .app-menu-item:disabled { opacity: .4; }
-.app-menu-hint { color: var(--text-muted); font-size: 12px; }
+.app-menu-hint { color: var(--text-faint); font-size: 11px; }
 .app-menu-caret { color: var(--text-muted); }
 .app-menu-sub {
   position: absolute;

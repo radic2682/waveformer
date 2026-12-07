@@ -814,3 +814,32 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The domain header line keeps its period, unit and frequency on one line; only the name gives way */
 .nm-head > *, .nm-head .nm-period > * { flex-shrink: 0; white-space: nowrap; }
 .nm-head > .nm-domain { flex-shrink: 1; min-width: 24px; }
+
+/* Tooltip: inverted colours, 12px, shortcut as a kbd (one layer for the whole app, see TooltipLayer) */
+.tooltip {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  box-shadow: var(--shadow-tooltip);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: normal;
+  animation: tooltip-in 120ms ease-out;
+}
+.tooltip kbd {
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 11px;
+  opacity: .7;
+}
+@keyframes tooltip-in { from { opacity: 0; } }
