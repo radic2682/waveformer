@@ -69,7 +69,7 @@ With the published package use `"command": "npx", "args": ["-y", "waveformer-mcp
 
 ## Concepts
 
-- A **diagram** has one or more **domains** (clock domains). A domain has a period in ns and a list of rows, plus an automatic clock row named `clock:<domain>` unless the domain is async.
+- A **diagram** has one or more **domains** (clock domains). A domain has a period (kept in ns; tools take a number in ns, or text with a unit such as `"2.5us"` or `"100 MHz"` for `period_ns`) and a list of rows, plus an automatic clock row named `clock:<domain>` unless the domain is async.
 - **Rows** are 1-bit signals or multi-bit buses, addressed by name (`req`). If two domains use the same name write `domain/name`.
 - **Cycles** are 0-based and belong to the row's domain. Half cycles are written `2.5`. The diagram length is `cycles` of the first (base) domain.
 - Arrow endpoints are `{row, cycle}`; use row `clock:clk` to attach to a clock edge.

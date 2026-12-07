@@ -7,7 +7,8 @@ transitions with arrows, and save the result as WaveJSON that WaveDrom can open.
 
 ## Screen
 
-- Top bar: app name, file name (a dot after it means unsaved changes), settings button, window buttons.
+- Top bar: the logo (a button that opens the app menu), app name, file tabs (a dot after a name means unsaved changes), settings button, window buttons.
+- App menu: click the logo. It holds `New`, `Open…`, `Recent files`, `Export…`, `Copy image`, `Show shortcuts`, `User manual` (opens this guide on GitHub in your browser), a light or dark switch, `Check for updates`, `Settings` and `About`. The shortcuts shown are your current ones. Arrow keys move, Home and End jump, Esc closes.
 - Toolbar: new, open, recent files, save, undo, redo, tools (`Select`, `Edit` with its `Draw values`, `Arrow`, `Copy format` and `Gap` modes, `Markup`), transition shape, the cycle count (`-`, a number field, `+`), `Fit`, zoom box and overview, view mode, `+ clock`, image export and copy. `Fit` stays on (highlighted) and refits whenever the window, a pane or the name column changes size, until you zoom another way.
 - Wave area: the name column on the left, one row per signal, bus or clock, with a header row for each clock domain. The header row carries the ruler with cycle numbers.
 - Status bar: a hint for the current tool and whatever is under the pointer, then a `Shortcuts` button and status chips on the right. The chips show the auto-save time, the gap between the two latest markers, the domain count (when there is more than one) and the arrow count. At the right end are the view size controls: a row height slider (hover for the value in px; choosing Settings > Editing > row height resets it to a preset) and the zoom (`-`, a slider on a log scale that stays fine near the usual size, `+`, and the percentage, which resets to 100%). Narrow windows hide the auto-save and marker chips first. The domain header row holds each domain's period. The bar under the toolbar only shows format controls for the chosen cells or rows.
@@ -60,7 +61,7 @@ The popover also sets the width in bits (2 to 1024).
 
 ## Rows
 
-- Add a row: in the name column, hover the border between two rows and choose `+ signal`, `+ bus` or `+ clock`.
+- Add a row: in the name column, hover the border between two rows. A line with a round `+` appears; click it and choose `Signal`, `Bus`, `Text`, `Clock` or `Divider`. The row goes in at that border. At the end of a domain, `+ Signal` adds a signal and its caret menu holds `Bus`, `Text`, `Clock` and `Divider`.
   A clock row toggles at the domain period. Edit it to make a gated clock.
 - Reorder: drag the handle at the left of the name.
 - Rename: click the name.
@@ -71,7 +72,9 @@ The popover also sets the width in bits (2 to 1024).
 
 ## Clock domains
 
-- Add a domain: toolbar `+ clock`. Each domain has its own header row, where you edit the name and the period in ns.
+- Add a domain: toolbar `+ clock`. Each domain has its own header row with the name, the period and the frequency, for example `clk_b  500 ns ▾  ·  2 MHz`.
+- Period: type a number and pick a unit (`ps`, `ns`, `µs`, `ms`, `s`) from the menu, or type the unit yourself (`2.5us`, `100 MHz`). Picking a unit applies it to the number in the box. The frequency box is editable too: typing `2 MHz` sets the period. The document keeps ns; the unit you picked last is remembered for each domain.
+- An async domain shows its grid step with units and no frequency. The clock row shows only the clock icon.
 - Async: hover a clock row and press the trash button. The domain then has no clock and shows only the time grid.
   The clock button in the header row brings it back.
 
@@ -105,7 +108,8 @@ Arrows with an end inside a deleted cycle are removed. The last remaining cycle 
 
 A divider is a full-width separator row between signals, or at the end of a domain to separate it from the next. Styles are solid, dashed, dotted, thick, double, blank (a spacer) and title (a section label with a line). Each has a colour and a small, normal or large height.
 
-- Hover the border between two rows and choose `+ Divider`, then pick a style. Or right-click a row and choose `Add divider above` or `Add divider below`.
+- Hover the border between two rows, click the round `+` and choose `Divider`, or right-click a row and choose `Add divider above` or `Add divider below`. A new divider is solid. Right-click a divider to pick another style from a list that previews each line, with a check on the current one, or use the format bar.
+- A divider is thin, but its hover and click area is at least 24 px tall in both the name column and the wave area. Hover shows the drag handle on the left and the delete button on the right. A blank divider shows a faint dashed outline while hovered or chosen.
 - Select a divider (click its name column) to set style, colour, height and title text in the format bar.
 - A divider has no cells. Drawing, selecting, arrows and markup skip it. You can drag it to reorder, copy and paste it, delete it and undo.
 - WaveJSON stores it as the WaveDrom spacer `{}`. The full divider stays in the `waveformer` block. A plain WaveDrom `{}` opens as a blank divider.
@@ -178,11 +182,12 @@ Zoomed far out, each row is summarized: a long run of one value is one line, act
 
 The overview strip under the waves shows the whole diagram in miniature: each row as an activity bar, time markers as lines, and a rectangle for what the screen shows.
 Click to jump there. Drag the rectangle to move. Drag its edges to zoom. The wheel zooms.
-The toolbar button (Ctrl+Shift+M) turns it on or off and the choice is remembered. By default it appears for diagrams of 200 cycles or more.
+The toolbar button (Ctrl+Shift+M) turns it on or off and the choice is remembered. By default it appears for diagrams of 200 cycles or more, as a thin strip at its smallest height. Drag its top edge to make it taller; the height is remembered.
 
 ## Images
 
 `Image` in the toolbar saves PNG or SVG. `Copy` (Ctrl+Shift+C) puts a PNG on the clipboard.
+The button with the palette icon left of `Copy` picks the image theme (its tooltip says which one is on). Copy and Export both start with it, and the Export window can still change the theme for one export. The same choice is in Settings > Editing.
 For a long diagram the export starts with the cycles on screen (use `Visible part` in the export window to set it again), and the window warns when the image would be huge.
 
 ## Settings
@@ -191,7 +196,7 @@ Open them with the gear button in the top bar (Ctrl+,). Pick a section in the li
 
 - Appearance: theme (`System`, `Dark`, `Light`), language (`System`, `한국어`, `English`) and a preview of the row colors. System theme follows Windows and system language follows the computer.
 - New documents: cycle count, clock period, transition shape and name column width used by New.
-- Editing: row height, overview (`Auto`, `Always show`, `Hide`) and the theme the Copy image button uses.
+- Editing: row height, overview (`Auto`, `Always show`, `Hide`) and the image theme (the default for Copy and Export).
 - Shortcuts: see below.
 - External AI: switch the built-in MCP server on or off and manage the port, connect commands and token. Desktop app only.
 - Updates: current version, last check time, `Check for updates`, the auto-check switch and the release notes of each version. The notes are bundled with the app, so they work offline. `About` opens a small window with the version, license, and the GitHub and blog addresses. The Updates section is desktop only.

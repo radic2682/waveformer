@@ -75,9 +75,9 @@ npx tauri build       # installer (NSIS)
 | Markup | Markup (M) in the toolbar: pen, highlighter, shapes, text, arrows, span brackets |
 | Arrows | Edit tool, Arrow mode (L): drag from a transition to another transition. Works across clock domains. In Draw values the same drag works too |
 | Edit an arrow | Double-click: label. Drag the label to move it, the round handle to bend it (double-click it to straighten), an end to attach it elsewhere. Right-click: curved or straight. Del: delete |
-| Add a row | In the name column, hover the border between rows: `+ signal`, `+ bus`, `+ clock` (a clock toggles at the domain period; edit it to make a gated clock) |
+| Add a row | In the name column, hover the border between rows and click the round `+`: signal, bus, text, clock or divider. `+ Signal` at the end of a domain adds a signal, its caret has the rest (a clock toggles at the domain period; edit it to make a gated clock) |
 | Reorder rows | Drag the handle at the left of the name |
-| Clock domain | Toolbar `+ clock`. Edit name and period (ns) in the header row |
+| Clock domain | Toolbar `+ clock`. Edit name, period (with units such as `2.5us`) and frequency in the header row |
 | Async | Hover a clock row and use the trash button: a domain without a clock (time grid only). The clock button in the header row restores it |
 | Zoom | Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 |
 | Image | `Image` saves PNG/SVG, `Copy` (Ctrl+Shift+C) copies a PNG |
