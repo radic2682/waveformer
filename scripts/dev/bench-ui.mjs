@@ -9,7 +9,8 @@
 //   --label NAME    output file .tmp/perf/NAME.json (default "run")
 //   --url URL       use a running server instead of starting `vite preview` on the built dist (default)
 //   --cdp PORT      attach to the debug desktop app instead (npm run tauri:debug, CDP 9225); uses its first window
-//   --only a,b      subset of: startup, doc, vcd, memory
+//   --only a,b      subset of: startup, doc, vcd, memory, mhz (mhz is not in the default set)
+//   --mhz FILE      diagram with a 300 MHz domain under a slow one (default .tmp/perf-docs/mhz300.json, from gen-long.mjs)
 //   --doc FILE      large diagram (default .tmp/perf-docs/long-50x10k.json, from scripts/dev/gen-long.mjs)
 //   --vcd FILE      large VCD (default .tmp/perf-docs/big40.vcd, from scripts/dev/gen-vcd.mjs --mb 40 --signals 400 --features)
 // Needs a production build in dist/ for the default server. "DOM mutations" is a stand-in for React commits:
@@ -203,8 +204,9 @@ if (only.includes('startup')) {
 
 // ---------------------------------------------------------------- big diagram
 let docHeap = null
-if (only.includes('doc') || only.includes('memory')) {
-  const doc = JSON.parse(readFileSync(docPath, 'utf8')).waveformer.doc
+/** Open a large diagram and measure scroll, zoom, fit, hover, drag, undo and key moves. `key` is where the numbers go in the result. */
+async function docScenario(key, path) {
+  const doc = JSON.parse(readFileSync(path, 'utf8')).waveformer.doc
   const session = { tabs: [{ id: 't1', doc, file: { path: null, name: 'long' }, dirty: false, zoom: null }], activeId: 't1', at: Date.now() }
   const page = await fresh(session)
   const t0 = Date.now()
@@ -270,11 +272,14 @@ if (only.includes('doc') || only.includes('memory')) {
   d.undo = await latency(page, [async () => page.keyboard.press('Control+z')])
   d.redo = await latency(page, [async () => page.keyboard.press('Control+Shift+z')])
   d.keys = await latency(page, Array.from({ length: 10 }, () => async () => page.keyboard.press('ArrowRight')))
-  result.doc = d
+  result[key] = d
   docHeap = await heap(page)
-  result.doc.heapMb = docHeap
-  console.log('doc', JSON.stringify(d)); save()
+  result[key].heapMb = docHeap
+  console.log(key, JSON.stringify(d)); save()
+  await page.close()
 }
+if (only.includes('doc') || only.includes('memory')) await docScenario('doc', docPath)
+if (only.includes('mhz')) await docScenario('mhz300', resolve(opt('--mhz', '.tmp/perf-docs/mhz300.json')))
 
 // ---------------------------------------------------------------- big VCD
 if (only.includes('vcd')) {

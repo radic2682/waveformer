@@ -149,12 +149,38 @@ function featureDoc() {
   }
 }
 
+/**
+ * A 300 MHz domain under a slow one: the base domain is 1 MHz for 1,000 cycles (1 ms), the fast domain
+ * (period 3.333 ns) then has 600,000 half-cycle slots per row. Zoomed out it is drawn as summaries.
+ */
+function mhz300Doc() {
+  const cycles = 1000
+  const rand = rng(300)
+  const slow = []
+  for (let i = 0; i < 8; i += 1) slow.push(i % 4 === 3 ? busRow(`sdata${i}`, cycles * 2, rand, false) : bitRow(`slow${i}`, cycles * 2, kinds[i % kinds.length], rand))
+  const fastSlots = 600_000
+  const fast = []
+  // mostly pulses and buses, as a real fast domain is; one toggling row and one burst row (saved in a session they must fit the 5 MB of localStorage)
+  for (let i = 0; i < 24; i += 1) fast.push(i % 4 === 3 ? busRow(`fdata${i}`, fastSlots, rand, false) : bitRow(`fast${i}`, fastSlots, i === 0 ? 'toggle' : i === 1 ? 'bursts' : 'pulses', rand))
+  return {
+    version: 6,
+    cycles,
+    domains: [
+      { id: 'd-slow', name: 'slow', period: 1000, clock: true, rows: slow },
+      { id: 'd-fast', name: 'fast300', period: 10 / 3, clock: true, rows: fast },
+    ],
+    arrows: [],
+    markers: [],
+  }
+}
+
 const files = [
+  ...(small ? [] : [['mhz300.json', mhz300Doc()]]),
   ...(small ? [] : [['zoomout-features.json', featureDoc()]]),
   [small ? 'small-50x512.json' : 'long-50x10k.json', makeDoc(small ? 512 : 10_000, rows50, 7)],
   [small ? 'small-4x512.json' : 'long-4x100k.json', makeDoc(small ? 512 : 100_000, rows4, 11)],
 ]
 for (const [name, doc] of files) {
   writeFileSync(join(out, name), JSON.stringify({ waveformer: { version: 3, doc } }))
-  console.log(`wrote ${join(out, name)} (${doc.domains[0].rows.length} rows, ${doc.cycles} cycles)`)
+  console.log(`wrote ${join(out, name)} (${doc.domains.reduce((a, d) => a + d.rows.length, 0)} rows, ${doc.cycles} cycles)`)
 }
