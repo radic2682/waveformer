@@ -40,12 +40,12 @@
   padding: 0 6px;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   color: var(--text-strong);
   font: inherit;
 }
-.find-input:hover { border-color: var(--divider); }
-.find-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
+.find-input:hover { background: var(--field-hover); }
+.find-input:focus { outline: none; border-color: var(--accent); background: var(--paper); box-shadow: var(--focus-halo); }
 .find-input.find-none { color: var(--danger-text); }
 .find-count {
   flex: 0 0 auto;
@@ -127,15 +127,15 @@
 .pe-input {
   height: 26px;
   min-width: 0;
-  padding: 0 7px;
-  border: 1px solid var(--divider);
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   color: var(--text-strong);
   font: inherit;
 }
-.pe-input:hover { border-color: var(--divider-strong); }
-.pe-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
+.pe-input:hover { background: var(--field-hover); }
+.pe-input:focus { outline: none; border-color: var(--accent); background: var(--paper); box-shadow: var(--focus-halo); }
 .pe-mono { font-family: var(--src-mono); font-size: 12px; }
 .pe-field > .pe-input { flex: 1 1 auto; max-width: 152px; }
 .pe-num { display: inline-flex; align-items: center; gap: 6px; }
@@ -148,15 +148,15 @@
 .pe-btn {
   height: 26px;
   padding: 0 12px;
-  border: 1px solid var(--divider);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   color: var(--text-muted);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
-.pe-btn:hover:not(:disabled) { background: var(--chrome-hover); color: var(--ink); }
+.pe-btn:hover:not(:disabled) { background: var(--field-hover); color: var(--ink); }
 .pe-btn:active:not(:disabled) { background: var(--chrome-press); }
 .pe-btn:disabled { opacity: .45; cursor: default; }
 .pe-primary { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }

@@ -1,12 +1,11 @@
 /* 마크업 모드: 도구 줄 부품, 그리는 레이어, 글자 입력칸. 아래쪽은 클럭 행 설정 팝오버. */
 /* 마크업 도구 줄은 서식 줄(.fmtbar)을 그대로 쓴다. 여기는 서식 줄에 없는 부품만. */
 .fmtbar-slot { display: contents; }
-.fb-primary { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
-.fb-primary:hover:not(:disabled) { background: var(--accent-soft); }
-.fb-seg.ic button { min-width: 28px; justify-content: center; padding: 0 5px; }
+.fb-primary { background: var(--accent-soft); color: var(--accent-text); }
+.fb-primary:hover:not(:disabled) { background: var(--accent-soft); filter: brightness(.95); }
+.fb-seg.ic button { min-width: var(--h-btn); justify-content: center; padding: 0 5px; }
 .fmtbar .seg.ic button, .floating.fb-more .seg.ic button { padding: 0 5px; }
 .fmtbar .seg button.danger:hover:not(:disabled) { color: var(--danger-text); }
-.fb-item .fb-sep { margin-right: 2px; }
 .floating.fb-more .fb-sep { display: none; }
 .fb-btn:focus-visible, .fmtbar .seg button:focus-visible, .mk-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

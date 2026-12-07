@@ -150,8 +150,7 @@ img { -webkit-user-drag: none; }
 .toolbar { border-top: 1px solid var(--hairline); }
 .editor, .start { overflow: clip; }
 .tb-group { display: flex; align-items: center; gap: 2px; }
-.toolbar .seg { height: var(--h-frame); box-sizing: border-box; align-items: center; }
-.tb-sep { flex: 0 0 auto; width: 1px; height: 20px; background: var(--divider); margin: 0 3px; }
+.tb-sep { flex: 0 0 auto; width: 1px; height: 16px; background: var(--divider); }
 .tb-label { color: var(--text-muted); font-size: 12px; margin-right: 4px; white-space: nowrap; }
 
 .tb-btn, .tb-text {
@@ -159,9 +158,9 @@ img { -webkit-user-drag: none; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: var(--h-icon-btn);
-  min-width: var(--h-icon-btn);
-  padding: 0 6px;
+  height: var(--h-btn);
+  min-width: var(--h-btn);
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -171,7 +170,7 @@ img { -webkit-user-drag: none; }
 }
 .tb-btn.sm { height: 24px; min-width: 24px; padding: 0 4px; }
 .tb-btn.on:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); }
-.tb-text { padding: 0 9px; font-size: 12.5px; height: var(--h-btn); }
+.tb-text { padding: 0 8px; font-size: 12.5px; height: var(--h-btn); }
 
 .tb-btn:hover:not(:disabled), .tb-text:hover { background: var(--chrome-hover); color: var(--ink); }
 .tb-btn:active:not(:disabled), .tb-text:active { background: var(--chrome-press); }
@@ -180,32 +179,34 @@ img { -webkit-user-drag: none; }
 .tb-num {
   width: 54px;
   height: 26px;
-  border: 1px solid var(--divider);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
 }
-.tb-num:hover { border-color: var(--divider-strong); }
-.tb-num:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
+.tb-num:hover { background: var(--field-hover); }
+.tb-num:focus { outline: none; border-color: var(--accent); background: var(--paper); box-shadow: var(--focus-halo); }
 
+/* Segmented choices have no frame of their own. Inside a bordered popover or dialog they sit on a field fill;
+   in the toolbar and format bar they are plain ghost buttons grouped by spacing. */
 .seg {
   display: inline-flex;
+  align-items: center;
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius-md);
-  background: var(--paper);
-  /* 테두리 대신 안쪽 그림자: 높이가 변하지 않는다 */
-  box-shadow: inset 0 0 0 1px var(--float-border);
+  background: var(--field);
 }
+.toolbar .seg, .fmtbar .seg { padding: 0; background: none; }
 .seg button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   white-space: nowrap;
   height: var(--h-btn);
-  padding: 0 10px 0 8px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -292,7 +293,7 @@ img { -webkit-user-drag: none; }
   padding-left: 10px;
 }
 .nm-domain { font-weight: 600; font-size: var(--fs-md); color: var(--text-strong); }
-.nm-period { display: inline-flex; align-items: center; gap: 1px; color: var(--text-dim); font-size: var(--fs-sm); }
+.nm-period { display: inline-flex; align-items: center; gap: 2px; color: var(--text-dim); font-size: var(--fs-sm); }
 .nm-period-num, .nm-freq {
   box-sizing: border-box;
   height: 22px;
@@ -307,7 +308,7 @@ img { -webkit-user-drag: none; }
 }
 .nm-period-num { text-align: right; }
 .nm-freq { text-align: left; }
-.nm-period-num:hover, .nm-freq:hover { border-color: var(--divider); background: var(--paper); }
+.nm-period-num:hover, .nm-freq:hover { background: var(--paper); }
 .nm-period-num:focus, .nm-freq:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); background: var(--paper); }
 /* the unit button: ps, ns, µs, ms, s in a small menu */
 .nm-unit {
@@ -401,7 +402,7 @@ img { -webkit-user-drag: none; }
 /* Order: handle, colour dot, badge cells, name. The delete button floats over the right end on hover. */
 .nm-row .nm-kind { order: 1; }
 .nm-row .nm-name { order: 2; }
-.nm-row:not(.nm-divider) .nm-del { order: 3; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); background: inherit; }
+.nm-row:not(.nm-divider) .nm-del { order: 3; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: inherit; }
 .nm-row:hover .nm-del, .nm-head:hover .nm-del { opacity: 1; }
 
 .inline-text {
@@ -548,7 +549,7 @@ img { -webkit-user-drag: none; }
 .statusbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   height: var(--h-status);
   flex: 0 0 auto;
   padding: 0 10px;
@@ -561,7 +562,7 @@ img { -webkit-user-drag: none; }
 .status-tool {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: var(--h-status-item);
   padding: 0 8px;
   border: 0;
@@ -574,13 +575,13 @@ img { -webkit-user-drag: none; }
 .status-tool:hover { filter: brightness(1.1); }
 .status-tool:active { filter: brightness(.92); }
 .status-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: var(--h-status-item); }
-.status-sep { flex: 0 0 auto; width: 1px; height: 16px; margin: 0 4px; background: var(--divider); }
+.status-sep { flex: 0 0 auto; width: 1px; height: 16px; background: var(--divider); }
 .status-btn, .status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: var(--h-status-item);
-  padding: 0 7px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -589,7 +590,7 @@ img { -webkit-user-drag: none; }
   font-variant-numeric: tabular-nums;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.status-chip { height: var(--h-status-item); padding: 0 6px; border-radius: var(--radius-sm); background: var(--chrome-active); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.status-chip { height: var(--h-status-item); padding: 0 8px; border-radius: var(--radius-sm); background: var(--chrome-active); color: var(--text-muted); font-size: 11px; font-weight: 600; }
 .status-chip.static, span.status-chip { cursor: default; }
 button.status-chip { cursor: pointer; }
 .status-btn:hover, button.status-chip:hover { background: var(--chrome-hover); color: var(--text-strong); }
@@ -789,8 +790,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nm-kind .nm-kw:empty { display: none; }
 .nm-kind .nm-kw:empty + .nm-kt { margin-left: 0; }
 
-.status-tool + .status-hint { margin-left: 8px; }
-.status-hint { padding-right: 8px; }
 
 /* ── Domain blocks: each clock domain is its own paper block on the workspace ── */
 .editor { background: var(--workspace); }

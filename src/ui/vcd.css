@@ -52,12 +52,12 @@
   min-width: 120px;
   height: 30px;
   padding: 0 6px 0 8px;
-  border: 1px solid var(--divider);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   color: var(--text-dim);
 }
-.pk-search:focus-within { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
+.pk-search:focus-within { outline: none; border-color: var(--accent); background: var(--paper); box-shadow: var(--focus-halo); }
 .pk-search input { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-strong); font-size: 12.5px; user-select: text; }
 .pk-seg {
   display: inline-flex;
@@ -65,9 +65,9 @@
   height: 30px;
   padding: 2px;
   gap: 2px;
-  border: 1px solid var(--divider);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--chrome);
+  background: var(--field);
 }
 .pk-seg button {
   min-width: 46px;
@@ -79,7 +79,7 @@
   font-size: 12px;
 }
 .pk-seg button:hover { background: var(--chrome-hover); color: var(--text-strong); }
-.pk-seg button.on { background: var(--paper); color: var(--accent-text); font-weight: 600; box-shadow: 0 0 0 1px var(--divider); }
+.pk-seg button.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .pk-check { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; color: var(--text); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .pk-check input { margin: 0; accent-color: var(--accent); }
 

@@ -72,9 +72,9 @@
 .ex-unit { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; }
 .ex-num, .ex-text {
   height: 28px;
-  border: 1px solid var(--divider);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--field);
   color: var(--text-strong);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -82,8 +82,8 @@
 .ex-num { width: 64px; padding: 0 8px; text-align: center; }
 .ex-text { width: 100%; padding: 0 9px; }
 .ex-num::placeholder, .ex-text::placeholder { color: var(--text-dim); opacity: .7; }
-.ex-num:hover, .ex-text:hover { border-color: var(--divider-strong); }
-.ex-num:focus, .ex-text:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); }
+.ex-num:hover, .ex-text:hover { background: var(--field-hover); }
+.ex-num:focus, .ex-text:focus { outline: none; border-color: var(--accent); background: var(--paper); box-shadow: var(--focus-halo); }
 .ex-reset {
   height: 26px;
   padding: 0 9px;

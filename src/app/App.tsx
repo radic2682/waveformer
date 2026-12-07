@@ -1439,6 +1439,7 @@ export function App() {
             <DotsThree size={20} weight="bold" />
           </button>
         )}
+        <div className="tb-group">
         <button
           type="button"
           className="tb-text"
@@ -1482,6 +1483,7 @@ export function App() {
         >
           <BracketsCurly size={16} /> {t('tb.source')}
         </button>
+        </div>
       </div>
 
       {tool !== 'markup' ? (

@@ -431,7 +431,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   useLayoutEffect(() => {
     const el = chipsRef.current
     if (!el) return
-    const h = Math.ceil(el.offsetHeight) + 16
+    const h = Math.ceil(el.offsetHeight) + 24
     if (h !== chipsH) setChipsH(h)
   })
   /** 여러 행 도구 줄이 떠 있는 동안은 그 높이만큼 아래 여백을 더해 내용을 가리지 않게 한다 */
