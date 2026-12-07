@@ -54,13 +54,18 @@ export function segmentRuns(values: readonly Value[], slots: number = values.len
 
 /** slot 칸이 속한 구간. 비어 있는 칸이면 null. */
 export function segmentAt(values: readonly Value[], slot: number, empty: Value = EMPTY, breaks?: readonly number[]): SegmentRun | null {
-  const v = values[slot]
+  return segmentAtBy((i) => values[i], values.length, slot, empty, breaks)
+}
+
+/** Same as segmentAt, but reads cells through get so a row of n cells never has to be expanded into an array (hover on a long dump). */
+export function segmentAtBy(get: (i: number) => Value | undefined, n: number, slot: number, empty: Value = EMPTY, breaks?: readonly number[]): SegmentRun | null {
+  const v = slot >= 0 && slot < n ? get(slot) : undefined
   if (v === undefined || v === empty || slot < 0) return null
   const br = breaks && breaks.length ? new Set(breaks) : null
   let a = slot
   let b = slot + 1
-  while (a > 0 && values[a - 1] === v && !(br && br.has(a))) a -= 1
-  while (b < values.length && values[b] === v && !(br && br.has(b))) b += 1
+  while (a > 0 && get(a - 1) === v && !(br && br.has(a))) a -= 1
+  while (b < n && get(b) === v && !(br && br.has(b))) b += 1
   return { start: a, end: b, value: v }
 }
 

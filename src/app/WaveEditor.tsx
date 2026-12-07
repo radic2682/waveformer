@@ -89,7 +89,7 @@ import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCol
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick, setExportView } from './export/selectionBridge'
 import { type Clip, type PasteMode, type Selection, autoIncrement, clampSelection, clearSelection, copyRows, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip, pasteRows, setSelectionValue } from '../core/selection'
-import { type DropMode, type SegRef, canMergeSegments, createSegment, mergeSegments, splitSegment, emptyFor, isSegRow, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentExists, setSegmentValue } from '../core/segments'
+import { type DropMode, type SegRef, canMergeSegments, createSegment, mergeSegments, splitSegment, emptyFor, isSegRow, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentAtBy, segmentExists, setSegmentValue } from '../core/segments'
 import { type Format, type FormatTarget, type FormatPatch, applyFormat, applyRowStyle, copyFormat } from '../core/painter'
 import { setRowBits } from '../core/rowbits'
 import { type EditorCommands, type EditorTool, type SegmentSelection, deriveSelectionInfo, sameSelectionInfo, type SelectionInfo } from './edit/selectionInfo'
@@ -688,7 +688,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!band) return null
     x -= rowShiftPx(it.row, band.slotW)
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
-    const seg = segmentAt(rowValues(it.row, band.slots), slot, emptyFor(it.row.kind), it.row.breaks)
+    // read the cells in place: expanding a long row into an array on every mouse move is what made hover slow on big dumps
+    const row = it.row
+    const seg = row.kind === 'clock' ? segmentAt(rowValues(row, band.slots), slot, emptyFor(row.kind), row.breaks) : segmentAtBy((i) => valueAt(row, i), band.slots, slot, emptyFor(row.kind), row.breaks)
     if (!seg) return null
     const x0 = seg.start * band.slotW
     const x1 = seg.end * band.slotW

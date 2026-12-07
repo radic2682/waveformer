@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type WaveDoc, createDoc, setRange, setRowKind, slotCount } from './model'
-import { createSegment, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentExists, segmentRuns } from './segments'
+import { createSegment, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentAtBy, segmentExists, segmentRuns } from './segments'
 
 /** 버스 행 하나(id 'b') 두 개('b', 'c')와 신호 행이 든 문서. 칸 값은 문자로 쉽게 읽는다. */
 function busDoc(): { doc: WaveDoc; d: string; b: string; c: string } {
@@ -128,5 +128,14 @@ describe('resizing and creating segments', () => {
     const ins = createSegment(doc, b, 8, 10, 'F', 'insert')
     expect(text(ins.doc, b)).toBe('..AAAABBFF' + '....CC....')
     expect(createSegment(doc, b, 5, 5, 'Z').item).toBeNull()
+  })
+})
+
+describe('segmentAtBy', () => {
+  it('finds the same run as segmentAt without an expanded array', () => {
+    const values = ['', '', 'A', 'A', 'A', 'A', '', 'B']
+    for (let slot = -1; slot <= 9; slot += 1) {
+      expect(segmentAtBy((i) => values[i], values.length, slot, '', [4])).toEqual(segmentAt(values, slot, '', [4]))
+    }
   })
 })

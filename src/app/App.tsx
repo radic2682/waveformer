@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { FitTracker } from './shell/fitState'
 import { flushSync } from 'react-dom'
 import { Eye, Waveform } from '@phosphor-icons/react'
@@ -7,7 +7,6 @@ import { ToolButton } from './ToolButton'
 import { CyclesField, FitButton } from './shell/ToolbarView'
 import { type VcdSource, isVcdFileName, pickVcd, vcdSourceOf } from '../vcd/entry'
 import { placeholderDumpDoc, useDumpTabs } from './useDumpTabs'
-import { SignalPicker } from '../vcd/SignalPicker'
 import { addDumpRows, dumpPaths, dumpRowFor, removeDumpRows } from '../vcd/dumpDoc'
 import { sourceFromPath } from '../vcd/files'
 import {
@@ -44,13 +43,10 @@ import {
 import { interceptWindowClose, isDesktop, setWindowTitle, watchFileDrop } from '../bridge/window'
 import { resolveDiscard } from './tabs/closeFlow'
 import { Dialog, UnsavedDialog, UnsavedManyDialog, type UnsavedChoice } from './shell/Dialog'
-import { SettingsModal, type SectionId } from './settings/SettingsModal'
-import { AboutDialog } from './shell/AboutDialog'
+import type { SectionId } from './settings/SettingsModal'
 import { matches, useShortcutVersion } from './shortcuts'
-import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
 import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveImageTheme, resetStoredSettings, useImageTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
-import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
 import { useHistory } from './useHistory'
@@ -60,7 +56,6 @@ import { TabBar, type TabItem } from './tabs/TabBar'
 import { type TabState, type TabsAction, type TabsState, cycleTabId, dirtyTabs, findByPath, isDirty, isPristine, newTabId, sessionInput, tabsReducer } from './tabs/tabsState'
 import { StartView } from './start/StartView'
 import { type Example, loadExample } from '../examples'
-import { UpdateDialog } from './shell/UpdateDialog'
 import type { UpdateCheckState } from './shell/UpdateSettings'
 import { STARTUP_DELAY_MS, loadUpdatePrefs, saveUpdatePrefs, shouldAutoCheck } from './shell/updateCheck'
 import { type AvailableUpdate, checkForUpdate, restartApp } from '../bridge/updater'
@@ -90,7 +85,6 @@ import { useDumpActions, visibleTicks } from './useDumpActions'
 import { createDumpControl } from '../vcd/dumpControl'
 import { registerVcdControl, unregisterVcdControl } from '../vcd/control'
 import { buildDumpPng, buildDumpSvgText, buildPng, buildSvg } from './exportImage'
-import { ExportDialog } from './export/ExportDialog'
 import type { DumpExportEnv } from './export/dumpEnv'
 import { ImageThemeMenu } from './export/ImageThemeMenu'
 import { STYLES } from './export/styles'
@@ -111,6 +105,15 @@ function autoFitZoom(doc: WaveDoc): number {
   const z = fitZoomFor(doc, window.innerWidth, nameWidthOf(doc) + RIGHT_PAD)
   return Math.max(28, Math.min(160, Math.floor(z)))
 }
+
+// Rarely opened screens load on first use, so they stay out of the startup bundle.
+const SettingsModal = lazy(() => import('./settings/SettingsModal').then((m) => ({ default: m.SettingsModal })))
+const AboutDialog = lazy(() => import('./shell/AboutDialog').then((m) => ({ default: m.AboutDialog })))
+const ShortcutSheet = lazy(() => import('./shell/ShortcutSheet').then((m) => ({ default: m.ShortcutSheet })))
+const SourcePane = lazy(() => import('./edit/SourcePane').then((m) => ({ default: m.SourcePane })))
+const SignalPicker = lazy(() => import('../vcd/SignalPicker').then((m) => ({ default: m.SignalPicker })))
+const ExportDialog = lazy(() => import('./export/ExportDialog').then((m) => ({ default: m.ExportDialog })))
+const UpdateDialog = lazy(() => import('./shell/UpdateDialog').then((m) => ({ default: m.UpdateDialog })))
 
 type Dlg = { k: 'unsaved'; resolve: (c: UnsavedChoice) => void } | { k: 'unsavedMany'; names: string[]; resolve: (c: UnsavedChoice) => void } | { k: 'settings'; section?: SectionId } | { k: 'about' } | { k: 'shortcuts' } | { k: 'export' } | { k: 'update' } | null
 
@@ -1557,7 +1560,7 @@ export function App() {
             <RegionPane doc={doc} apply={history.apply} selected={selRegion} onSelect={setSelRegion} selectedMarker={selMarker} onSelectMarker={setSelMarker} />
           </aside>
         )}
-        {sourceOpen && !viewMode && <SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} />}
+        {sourceOpen && !viewMode && <Suspense fallback={null}><SourcePane doc={doc} apply={history.apply} begin={history.begin} end={history.end} onClose={() => setSourceOpen(false)} /></Suspense>}
       </main>
 
       <StatusBar
@@ -1593,14 +1596,14 @@ export function App() {
       )}
 
       {picker && activeDump?.header && (
-        <SignalPicker
+        <Suspense fallback={null}><SignalPicker
           header={activeDump.header}
           counts={activeDump.index?.counts ?? null}
           shownPaths={shownDumpPaths}
           onAdd={(vars) => history.apply((d) => addDumpRows(d, vars.map((i) => dumpRowFor(activeDump.header!, activeDump.header!.vars[i]!)).filter(Boolean)))}
           onRemove={(paths) => history.apply((d) => removeDumpRows(d, paths))}
           onClose={() => setPicker(false)}
-        />
+        /></Suspense>
       )}
 
       {newMenu && (
@@ -1691,22 +1694,22 @@ export function App() {
       {dlg?.k === 'unsaved' && <UnsavedDialog name={displayName(file)} onChoose={dlg.resolve} />}
       {dlg?.k === 'unsavedMany' && <UnsavedManyDialog names={dlg.names} onChoose={dlg.resolve} />}
       {dlg?.k === 'export' && (
-        <ExportDialog doc={doc} dump={exportEnv} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} />
+        <Suspense fallback={null}><ExportDialog doc={doc} dump={exportEnv} zoom={zoom} edgeStyle={edgeStyle} fileName={displayName(file)} onNotify={flash} onClose={() => setDlg(null)} /></Suspense>
       )}
       {dlg?.k === 'update' && update && (
-        <UpdateDialog
+        <Suspense fallback={null}><UpdateDialog
           update={update}
           onInstalled={async () => {
             saveSessionNow()
             await restartApp()
           }}
           onClose={() => setDlg(null)}
-        />
+        /></Suspense>
       )}
-      {dlg?.k === 'shortcuts' && <ShortcutSheet onClose={() => setDlg(null)} onEdit={() => setDlg({ k: 'settings', section: 'shortcuts' })} />}
-      {dlg?.k === 'about' && <AboutDialog onNotify={flash} onClose={() => setDlg({ k: 'settings', section: 'updates' })} />}
+      {dlg?.k === 'shortcuts' && <Suspense fallback={null}><ShortcutSheet onClose={() => setDlg(null)} onEdit={() => setDlg({ k: 'settings', section: 'shortcuts' })} /></Suspense>}
+      {dlg?.k === 'about' && <Suspense fallback={null}><AboutDialog onNotify={flash} onClose={() => setDlg({ k: 'settings', section: 'updates' })} /></Suspense>}
       {dlg?.k === 'settings' && (
-        <SettingsModal
+        <Suspense fallback={null}><SettingsModal
           initialSection={dlg.section}
           theme={themePref}
           onTheme={setTheme}
@@ -1738,7 +1741,7 @@ export function App() {
               : undefined
           }
           onClose={() => setDlg(null)}
-        />
+        /></Suspense>
       )}
       {dropOver && (
         <div className="drop-veil">
