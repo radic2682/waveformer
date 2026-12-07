@@ -47,7 +47,7 @@
 .app-context-detail { flex: 0 0 auto; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11.5px; }
 .app-context-kbd { flex: 0 0 auto; margin-left: 12px; color: var(--text-faint); font-family: inherit; font-size: 11px; font-weight: 500; }
 .app-context-menu > .app-context-sep { height: 1px; margin: 4px 0; border: 0; background: var(--divider); }
-.app-context-menu > .app-context-note { margin: 0; padding: 4px 9px 6px; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
+.app-context-menu > .app-context-note { margin: 0; padding: 4px 9px 6px; color: var(--text-muted); font-size: 11.5px; line-height: 17px; }
 .app-context-menu > button.app-context-danger { color: var(--danger); }
 .app-context-check { flex: 0 0 auto; margin-left: 2px; color: var(--accent-text); }
 .app-context-icon .div-sample { display: block; color: var(--text-muted); }

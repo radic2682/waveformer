@@ -183,7 +183,7 @@
 .vr-name:hover { border-color: var(--divider); background: var(--paper); }
 .vr-name:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--paper); }
 .vr-name::placeholder { color: var(--text-dim); }
-.vr-time { padding: 0 4px; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-time { padding: 0 4px; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vr-time.strong { color: var(--text-strong); font-size: 12px; }
 .vr-mk { flex: 0 0 auto; min-width: 26px; text-align: center; color: var(--vcd-marker); font-size: 11.5px; font-weight: 650; }
 .icon-btn.danger:hover { color: var(--danger); }

@@ -186,7 +186,7 @@
   --selection: rgb(76 143 208 / 34%);
 
   --success: #5fc98b;
-  --danger: #ff6b76;
+  --danger: #ff8189;
   --danger-hover: #ff8790;
   --danger-soft: rgb(255 107 118 / 14%);
   --warn: #f29b52;
@@ -267,7 +267,7 @@
     --selection: rgb(76 143 208 / 34%);
 
     --success: #5fc98b;
-    --danger: #ff6b76;
+    --danger: #ff8189;
     --danger-hover: #ff8790;
     --danger-soft: rgb(255 107 118 / 14%);
     --warn: #f29b52;
