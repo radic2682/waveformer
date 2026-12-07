@@ -28,7 +28,7 @@ export function DumpStatus({ source }: { source: DumpSource }) {
         <span className="status-chip static vcd-error-chip" role="alert">
           {error === t('vcd.err.header') ? t('vcd.errHeader') : error}
           <button type="button" className="icon-btn vcd-stop" title={t('common.close')} aria-label={t('common.close')} onClick={() => source.clearError()}>
-            <X size={11} />
+            <X size={12} />
           </button>
         </span>
       )}
@@ -36,7 +36,7 @@ export function DumpStatus({ source }: { source: DumpSource }) {
         <span className="status-chip static">
           {t('vcd.loadingSignals', { pct: Math.round(loading * 100) })}
           <button type="button" className="icon-btn vcd-stop" title={t('vcd.stopLoading')} aria-label={t('vcd.stopLoading')} onClick={() => source.cancelLoading()}>
-            <X size={11} />
+            <X size={12} />
           </button>
         </span>
       ) : scan !== null ? (

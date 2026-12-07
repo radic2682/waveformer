@@ -76,7 +76,7 @@
 .find-btn:hover:not(:disabled), .bulk-btn:hover:not(:disabled) { background: var(--chrome-hover); color: var(--ink); }
 .find-btn:active:not(:disabled), .bulk-btn:active:not(:disabled) { background: var(--chrome-press); }
 .find-btn:disabled, .bulk-btn:disabled { opacity: .4; cursor: default; }
-.find-btn.on { background: var(--cell-select); color: var(--accent); }
+.find-btn.on { background: var(--cell-select); color: var(--accent-text); }
 .find-btn:focus-visible, .bulk-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .bulk-count { padding-right: 2px; color: var(--text-strong); font-weight: 650; white-space: nowrap; }
@@ -229,7 +229,7 @@
 }
 .src-btn:hover { background: var(--chrome-hover); color: var(--ink); }
 .src-btn:active { background: var(--chrome-press); }
-.src-btn.on { color: var(--accent); }
+.src-btn.on { color: var(--accent-text); }
 .src-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .src-close { width: 24px; padding: 0; justify-content: center; }
 
@@ -282,7 +282,7 @@
 }
 .src-foot svg { flex: 0 0 auto; }
 .src-foot-err { color: var(--danger-text); }
-.tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.tb-text.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); }
 
 /* ── 보기 모드: 고치는 자리는 숨기거나 눌리지 않게 한다 ─────────────── */
 /* View actions (row order, colour, collapse) stay usable; a dump also keeps its signal chip and row remove button. */
@@ -301,8 +301,8 @@
 .wave-scroll.view-mode .nm-freq,
 .wave-scroll.view-mode .nm-async { pointer-events: none; }
 .wave-scroll.view-mode .nm-kind:hover { border-color: var(--divider); color: var(--text-dim); }
-.fb-viewnote { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; font-size: 12px; }
+.fb-viewnote { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); font-weight: 600; font-size: 12px; }
 .tab-icon { flex: 0 0 auto; color: var(--text-dim); margin-right: 5px; }
-.tab.on .tab-icon { color: var(--accent); }
+.tab.on .tab-icon { color: var(--accent-text); }
 .seg button:disabled { opacity: .4; }
 .seg button:disabled:hover { background: none; color: inherit; }

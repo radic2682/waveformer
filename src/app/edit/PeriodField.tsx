@@ -82,7 +82,7 @@ export function PeriodField({ period, periodUnit, clocked, onChange }: { period:
           value={parts.value}
           onCommit={commitNumber}
           // grows with the text: up to 7 digits and a decimal point stay visible
-          style={{ width: `calc(${Math.max(4, parts.value.length + 1)}ch + 8px)` }}
+          style={{ width: `round(up, calc(${Math.max(4, parts.value.length + 1)}ch + 8px), 1px)` }}
         />
         <button
           ref={btnRef}
@@ -104,7 +104,7 @@ export function PeriodField({ period, periodUnit, clocked, onChange }: { period:
       {freq !== null && (
         <>
           <span className="nm-dot" aria-hidden="true">·</span>
-          <CommitInput className="nm-freq" label={t('domain.frequency')} title={t('domain.frequencyTip')} value={freq} onCommit={commitFreq} style={{ width: `calc(${freq.length}ch + 14px)` }} />
+          <CommitInput className="nm-freq" label={t('domain.frequency')} title={t('domain.frequencyTip')} value={freq} onCommit={commitFreq} style={{ width: `round(up, calc(${freq.length}ch + 14px), 1px)` }} />
         </>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(t('domain.unit'))} autoFocus entries={entries} onClose={() => setMenu(null)} />}

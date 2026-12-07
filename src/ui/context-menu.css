@@ -41,7 +41,7 @@
 .app-context-menu > button:is(:hover, :focus-visible) { background: var(--chrome-hover); outline: none; }
 .app-context-menu > button:disabled { cursor: default; opacity: .45; }
 .app-context-menu > button:disabled:hover { background: transparent; }
-.app-context-icon { display: grid; flex: 0 0 16px; place-items: center; width: 16px; }
+.app-context-icon { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; }
 .app-context-icon.is-custom { flex-basis: auto; width: auto; }
 .app-context-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-context-detail { flex: 0 0 auto; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11.5px; }
@@ -49,7 +49,7 @@
 .app-context-menu > .app-context-sep { height: 1px; margin: 4px 0; border: 0; background: var(--divider); }
 .app-context-menu > .app-context-note { margin: 0; padding: 4px 9px 6px; color: var(--text-muted); font-size: 11.5px; line-height: 1.45; }
 .app-context-menu > button.app-context-danger { color: var(--danger); }
-.app-context-check { flex: 0 0 auto; margin-left: 2px; color: var(--accent); }
+.app-context-check { flex: 0 0 auto; margin-left: 2px; color: var(--accent-text); }
 .app-context-icon .div-sample { display: block; color: var(--text-muted); }
 .app-context-menu > button:is(:hover, :focus-visible) .div-sample, .app-context-menu > button.app-context-current .div-sample { color: var(--text-strong); }
 
@@ -78,5 +78,5 @@
 .app-context-row.is-dense .app-context-choices { gap: 2px; }
 .app-context-row.is-dense .app-context-choice { min-width: 20px; padding: 0 5px; }
 .app-context-row.is-dense .app-context-choice.is-swatch { min-width: 20px; padding: 0; }
-.app-context-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--shade-dot); }
+.app-context-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--shade-dot); }
 .app-context-dot[style*='transparent'] { background: repeating-linear-gradient(45deg, var(--divider-strong) 0 1px, transparent 1px 3px); }

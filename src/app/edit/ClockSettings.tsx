@@ -81,7 +81,7 @@ export function ClockSettings({ spec, cycles, onChange }: { spec: ClockSpec; cyc
           </div>
         ))}
         <button type="button" className="clk-add" onClick={addGate}>
-          <Plus size={10} weight="bold" /> {tr('clock.gateAdd')}
+          <Plus size={12} weight="bold" /> {tr('clock.gateAdd')}
         </button>
       </div>
     </div>

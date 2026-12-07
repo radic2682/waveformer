@@ -63,5 +63,5 @@
   font-size: 11px;
   font-weight: 600;
 }
-.nm-empty button:hover { border-color: var(--accent); color: var(--accent); }
+.nm-empty button:hover { border-color: var(--accent); color: var(--accent-text); }
 .nm-empty button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

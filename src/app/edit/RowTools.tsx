@@ -74,7 +74,7 @@ export function BulkBar({
       </button>
       <span className="bulk-sep" />
       <button type="button" className="bulk-btn" title={t('bulk.clearTip')} aria-label={t('bulk.clear')} onClick={onClear}>
-        <X size={14} weight="bold" />
+        <X size={15} weight="bold" />
       </button>
       {pop && (
         <ColorPop

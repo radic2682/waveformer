@@ -2784,10 +2784,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 <div key={it.id} className="nm-row nm-empty" style={{ top: it.y, height: it.h }} onContextMenu={(e) => onDomainMenu(e, it.domain.id)}>
                   <span>{tr('domain.noSignals')}</span>
                   <button type="button" title={tr('domain.addSignalTip')} onClick={() => insertAt(it.domain.id, 0, 'bit')}>
-                    <Plus size={10} weight="bold" /> {tr('bulk.signal')}
+                    <Plus size={12} weight="bold" /> {tr('bulk.signal')}
                   </button>
                   <button type="button" title={tr('domain.addBusTip')} onClick={() => insertAt(it.domain.id, 0, 'bus')}>
-                    <Plus size={10} weight="bold" /> {tr('bulk.bus')}
+                    <Plus size={12} weight="bold" /> {tr('bulk.bus')}
                   </button>
                 </div>
               )
@@ -2948,7 +2948,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   onPickSignals?.({ x: r.left, y: r.bottom + 4 })
                 }}
               >
-                <Plus size={10} weight="bold" /> {tr('bulk.signal')}
+                <Plus size={12} weight="bold" /> {tr('bulk.signal')}
               </button>
             </div>
           ) : (
@@ -2967,7 +2967,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 showMenu(r.left, r.bottom + 4, 'ctx.t.row', addRowMenuItems({ withSignal: false, onAdd: addRowAfterSelection }))
               }}
             >
-              <CaretDown size={11} weight="bold" />
+              <CaretDown size={12} weight="bold" />
             </button>
           </div>
           )}
