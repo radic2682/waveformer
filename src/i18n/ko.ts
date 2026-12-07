@@ -660,6 +660,8 @@ export const ko = {
   'tb.fit': '맞춤',
   'tb.fitTip': '화면에 맞춥니다 ({sc:view.fit})',
   'add.textTip': '텍스트를 추가합니다.',
+  'add.rowTip': '행 추가',
+  'add.moreTip': '다른 행 추가',
   'fb.bar': '서식',
   'fb.lowTip': 'Low로 채웁니다 (0)',
   'fb.highTip': 'High로 채웁니다 (1)',

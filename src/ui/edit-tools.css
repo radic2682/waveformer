@@ -290,6 +290,7 @@
 .wave-scroll.view-mode .ins-zone,
 .wave-scroll.view-mode .nm-ungroup,
 .wave-scroll.view-mode:not(.dump-doc) .add-chips,
+.wave-scroll.view-mode:not(.dump-doc) .add-split,
 .wave-scroll.view-mode:not(.dump-doc) .nm-del { display: none; }
 .wave-scroll.view-mode .nm-kind,
 .wave-scroll.view-mode .nm-name,

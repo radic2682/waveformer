@@ -124,6 +124,7 @@ import { type PatternSpec, applyPattern } from '../core/patterns'
 import { FindBar, findRows, revealRow, useFind } from './edit/find'
 import { registerEditorControl } from './mcp/editorControl'
 import { dividerStyleEntries } from './edit/dividerMenu'
+import { addRowMenuItems } from './edit/addRowMenu'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
 import { HoverReadout, type HoverReadoutHandle } from './HoverReadout'
 import { ValueMapDialog } from './ValueMapDialog'
@@ -427,7 +428,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
 
   const svgW = layout.width + RIGHT_PAD
   const lastBand = layout.bands[layout.bands.length - 1]
-  const chipsTop = (lastBand?.y1 ?? layout.height) + 8
+  const chipsTop = (lastBand?.y1 ?? layout.height) + 12
   useLayoutEffect(() => {
     const el = chipsRef.current
     if (!el) return
@@ -2548,17 +2549,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (preset !== 'divider') setEditName(id)
     else setRowPick({ ids: [id], anchor: id })
   }
-  /** 칸막이를 끼운다. 모양은 작은 메뉴에서 고른다. */
-  function dividerMenu(x: number, y: number, domainId: string, index: number, group?: string | null) {
-    const items: MenuEntry[] = dividerStyleEntries({
-      onPick: (s) => {
-        const id = newId('r')
-        apply((d) => insertDivider(d, domainId, index, s, id, group).doc)
-        setInsertHover(null)
-        setRowPick({ ids: [id], anchor: id })
-      },
-    })
-    showMenu(x, y, 'ctx.t.row', items)
+  /** The compact add-row menu of the plus between two rows: signal, bus, text, clock, then a divider (solid). */
+  function addRowMenu(anchor: { left: number; bottom: number }, domainId: string, index: number, group?: string | null) {
+    showMenu(anchor.left, anchor.bottom + 4, 'ctx.t.row', addRowMenuItems({ onAdd: (preset) => insertAt(domainId, index, preset, group) }))
   }
 
   // 편집기가 바뀐 문서에서 사라진 행을 가리키면 닫는다
@@ -2899,22 +2892,21 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 style={{ top: z.y - 6 }}
                 onMouseEnter={() => setInsertHover(z)}
                 onMouseLeave={() => setInsertHover(null)}
-                onClick={() => insertAt(z.domainId, z.index, 'bit', z.group)}
+                onClick={(e) => addRowMenu(e.currentTarget.getBoundingClientRect(), z.domainId, z.index, z.group)}
               >
-                <span className="ins-chips" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" title={tr('domain.addSignalTip')} onClick={() => insertAt(z.domainId, z.index, 'bit', z.group)}>
-                    <Plus size={10} weight="bold" /> {tr('bulk.signal')}
-                  </button>
-                  <button type="button" title={tr('domain.addBusTip')} onClick={() => insertAt(z.domainId, z.index, 'bus', z.group)}>
-                    <Plus size={10} weight="bold" /> {tr('bulk.bus')}
-                  </button>
-                  <button type="button" title={tr('domain.addClockTip')} onClick={() => insertAt(z.domainId, z.index, 'clock', z.group)}>
-                    <Plus size={10} weight="bold" /> {tr('domain.clockBtn')}
-                  </button>
-                  <button type="button" title={tr('divider.addTip')} onClick={(e) => dividerMenu(e.clientX, e.clientY + 8, z.domainId, z.index, z.group)}>
-                    <Plus size={10} weight="bold" /> {tr('divider.add')}
-                  </button>
-                </span>
+                <button
+                  type="button"
+                  className="ins-plus"
+                  title={tr('add.rowTip')}
+                  aria-label={tr('add.rowTip')}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    addRowMenu(e.currentTarget.getBoundingClientRect(), z.domainId, z.index, z.group)
+                  }}
+                >
+                  <Plus size={12} weight="bold" />
+                </button>
               </div>
             ))}
 
@@ -2937,20 +2929,23 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               </button>
             </div>
           ) : (
-          <div className="add-chips" role="group" ref={chipsRef} style={{ top: chipsTop }}>
-            {(
-              [
-                ['bit', 'domain.addSignalTip', 'bulk.signal'],
-                ['bus', 'domain.addBusTip', 'bulk.bus'],
-                ['text', 'add.textTip', 'bulk.text'],
-                ['clock', 'domain.addClockTip', 'domain.clockBtn'],
-                ['divider', 'divider.addTip', 'divider.add'],
-              ] as const
-            ).map(([preset, tip, label]) => (
-              <button key={preset} type="button" className="add-chip" title={tr(tip)} onClick={() => addRowAfterSelection(preset)}>
-                <Plus size={10} weight="bold" /> {tr(label)}
-              </button>
-            ))}
+          <div className="add-split" role="group" ref={chipsRef} style={{ top: chipsTop }}>
+            <button type="button" className="add-split-main" title={tr('domain.addSignalTip')} onClick={() => addRowAfterSelection('bit')}>
+              <Plus size={12} weight="bold" /> {tr('bulk.signal')}
+            </button>
+            <button
+              type="button"
+              className="add-split-caret"
+              title={tr('add.moreTip')}
+              aria-label={tr('add.moreTip')}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                showMenu(r.left, r.bottom + 4, 'ctx.t.row', addRowMenuItems({ withSignal: false, onAdd: addRowAfterSelection }))
+              }}
+            >
+              <CaretDown size={11} weight="bold" />
+            </button>
           </div>
           )}
           {!isDump && <button type="button" className="add-domain" style={{ top: layout.height + BLOCK_GAP }} onClick={() => apply(addDomain)}>

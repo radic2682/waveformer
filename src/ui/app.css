@@ -421,37 +421,34 @@ img { -webkit-user-drag: none; }
   z-index: 2;
   cursor: pointer;
 }
-.ins-chips {
+/* the round + at the left of the insertion line; it opens the compact add-row menu */
+.ins-plus {
   position: absolute;
-  left: 6px;
-  top: -4px;
+  left: 8px;
+  top: 50%;
   z-index: 4;
   display: none;
-  gap: 3px;
-}
-.ins-zone:hover .ins-chips { display: flex; }
-/* 머리줄 바로 아래 자리는 머리줄 글자를 가리지 않게 칩을 아래로 내린다 */
-.ins-zone.first .ins-chips { top: 1px; }
-.ins-chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 20px;
-  padding: 0 7px 0 5px;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--accent);
-  color: var(--paper);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--on-solid, #fff);
   box-shadow: 0 1px 3px var(--shadow-soft);
+  transform: translateY(-50%);
+  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.ins-chips button:hover { filter: brightness(1.12); }
+.ins-zone:hover .ins-plus, .ins-plus:focus-visible { display: grid; }
+.ins-plus:hover { background: var(--accent-hover, var(--accent)); transform: translateY(-50%) scale(1.08); }
+.ins-plus:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ins-line-name {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 1.5px;
+  border-radius: 999px;
   background: var(--accent);
   z-index: 1;
   pointer-events: none;

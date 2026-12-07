@@ -102,6 +102,39 @@
 .floating.fb-more .fb-item { flex-wrap: wrap; }
 .floating.fb-more .seg button { padding: 0 8px; font-size: 12px; }
 
+/* ── Split button at the end of a domain: + Signal and a caret menu ── */
+.add-split {
+  position: absolute;
+  left: 8px;
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--h-icon-btn);
+  padding: 2px;
+  gap: 2px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--float-border);
+}
+.add-split button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.add-split-main { padding: 0 10px 0 8px; }
+.add-split-caret { width: 20px; padding: 0; }
+.add-split button:hover { background: var(--chrome-hover); color: var(--ink); }
+.add-split button:active { background: var(--chrome-press); }
+.add-split button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* ── Add-row chips at the end of the name column ──────────────────── */
 .add-chips { position: absolute; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
 .add-chip {

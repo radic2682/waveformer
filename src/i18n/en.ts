@@ -662,6 +662,8 @@ export const en: Messages = {
   'tb.fit': 'Fit',
   'tb.fitTip': 'Fit to width ({sc:view.fit})',
   'add.textTip': 'Add text',
+  'add.rowTip': 'Add row',
+  'add.moreTip': 'More row types',
   'fb.bar': 'Format',
   'fb.lowTip': 'Fill with Low (0)',
   'fb.highTip': 'Fill with High (1)',
