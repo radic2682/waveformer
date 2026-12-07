@@ -30,7 +30,6 @@ import {
   newId,
   normalizeBusInput,
   normalizeCellInput,
-  rowValues,
   type RowPreset,
   setRange,
   setDomainClock,
@@ -74,12 +73,11 @@ import {
   nearestAnchor,
   rowIndexAtY,
   rowSpanY,
-  busShape,
+  busBoxAtBy,
   rowShiftPx,
   HEADER_H,
   layoutGaps,
   type GapSpan,
-  segments as segmentsOf,
   waveBox,
 } from '../core/geometry'
 import { rowStyleOf } from '../core/rowstyle'
@@ -89,7 +87,7 @@ import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCol
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick, setExportView } from './export/selectionBridge'
 import { type Clip, type PasteMode, type Selection, autoIncrement, clampSelection, clearSelection, copyRows, copySelection, extendSelection, fillSelection, hasBusRow, invertSelection, makeSelection, pasteClip, pasteRows, setSelectionValue } from '../core/selection'
-import { type DropMode, type SegRef, canMergeSegments, createSegment, mergeSegments, splitSegment, emptyFor, isSegRow, moveSegments, nextBoundary, resizeSegment, segmentAt, segmentAtBy, segmentExists, setSegmentValue } from '../core/segments'
+import { type DropMode, type SegRef, canMergeSegments, createSegment, mergeSegments, splitSegment, emptyFor, isSegRow, moveSegments, nextBoundaryBy, resizeSegment, segmentAtBy, segmentExists, setSegmentValue } from '../core/segments'
 import { type Format, type FormatTarget, type FormatPatch, applyFormat, applyRowStyle, copyFormat } from '../core/painter'
 import { setRowBits } from '../core/rowbits'
 import { type EditorCommands, type EditorTool, type SegmentSelection, deriveSelectionInfo, sameSelectionInfo, type SelectionInfo } from './edit/selectionInfo'
@@ -690,7 +688,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const slot = Math.max(0, Math.min(band.slots - 1, Math.floor(x / band.slotW)))
     // read the cells in place: expanding a long row into an array on every mouse move is what made hover slow on big dumps
     const row = it.row
-    const seg = row.kind === 'clock' ? segmentAt(rowValues(row, band.slots), slot, emptyFor(row.kind), row.breaks) : segmentAtBy((i) => valueAt(row, i), band.slots, slot, emptyFor(row.kind), row.breaks)
+    const seg = segmentAtBy((i) => valueAt(row, i), band.slots, slot, emptyFor(row.kind), row.breaks)
     if (!seg) return null
     const x0 = seg.start * band.slotW
     const x1 = seg.end * band.slotW
@@ -1358,8 +1356,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     // 구간 나누기: 누른 칸(편집 단위로 맞춘)이 구간의 처음이 아니면 거기서 나눈다. 합치기: 고른 구간들, 아니면 같은 값이 이어진 곳 전체.
     const splitSlot = Math.floor(slotAt / (grain === 'full' ? 2 : 1)) * (grain === 'full' ? 2 : 1)
     const segRow = isSegRow(it.row.kind) ? it.row : null
-    const rowCells = segRow ? rowValues(segRow, band.slots) : []
-    const hitSeg = segRow ? segmentAt(rowCells, splitSlot, emptyFor(segRow.kind), segRow.breaks) : null
+    const cellOf = (k: number) => (segRow ? valueAt(segRow, k) : undefined)
+    const hitSeg = segRow ? segmentAtBy(cellOf, band.slots, splitSlot, emptyFor(segRow.kind), segRow.breaks) : null
     const canSplit = !!hitSeg && hitSeg.start !== splitSlot
     let mergeRange: [number, number] | null = null
     if (segRow && hitSeg) {
@@ -1370,8 +1368,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       else {
         let lo = hitSeg.start
         let hi = hitSeg.end
-        while (lo > 0 && rowCells[lo - 1] === hitSeg.value) lo -= 1
-        while (hi < rowCells.length && rowCells[hi] === hitSeg.value) hi += 1
+        while (lo > 0 && cellOf(lo - 1) === hitSeg.value) lo -= 1
+        while (hi < band.slots && cellOf(hi) === hitSeg.value) hi += 1
         mergeRange = [lo, hi]
       }
     }
@@ -1694,7 +1692,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     let slot = Math.floor(cur.slot / unit) * unit
     if (dx) {
       if (jump) {
-        const b = nextBoundary(rowValues(target.row, band.slots), slot, dx > 0 ? 1 : -1, target.row.breaks)
+        const b = nextBoundaryBy((k) => valueAt(target.row, k), band.slots, slot, dx > 0 ? 1 : -1, target.row.breaks)
         if (b !== null) slot = Math.floor(b / unit) * unit
       } else slot += dx * unit
     }
@@ -1710,7 +1708,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     anchorRef.current = next
     if (isSegRow(target.row.kind)) {
-      const seg = segmentAt(rowValues(target.row, band.slots), slot, emptyFor(target.row.kind), target.row.breaks)
+      const seg = segmentAtBy((k) => valueAt(target.row, k), band.slots, slot, emptyFor(target.row.kind), target.row.breaks)
       if (seg) {
         changeSel(null)
         setSegSel({ domainId: it.domain.id, items: [{ rowId: target.id, start: seg.start, end: seg.end }] })
@@ -1733,7 +1731,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const row = domain?.rows[at.row]
     const band = bandOf(layout, at.domainId)
     if (!row || !isSegRow(row.kind) || !band) return
-    const seg = segmentAt(rowValues(row, band.slots), at.slot, emptyFor(row.kind), row.breaks)
+    const seg = segmentAtBy((k) => valueAt(row, k), band.slots, at.slot, emptyFor(row.kind), row.breaks)
     if (seg) setBusEdit({ rowId: row.id, domainId: at.domainId, start: seg.start, end: seg.end })
     else setBusEdit(cellAt(row.id, at.domainId, at.slot * band.slotW))
   }
@@ -2657,12 +2655,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const it = itemById(layout, i.rowId)
     const band = bandOf(layout, segSel!.domainId)
     if (!it || it.kind !== 'row' || !band || !isSegRow(it.row.kind)) return null
-    const values = Array.from({ length: band.slots }, (_, k) => valueAt(it.row, k))
-    const text = it.row.kind === 'text'
+    const row = it.row
+    const text = row.kind === 'text'
     const { top, bottom } = waveBox(it.y, it.h, layout.rowH)
-    const shapes = busShape(values, band.slotW, top, bottom, edgeStyle, { style: rowStyleOf(it.row), text, breaks: it.row.breaks })
-    const k = segmentsOf(values, it.row.breaks).findIndex((s) => s.start <= i.start && i.start < s.end)
-    const sh = shapes[k]
+    // only the cells around the box are read, not the whole row
+    const sh = busBoxAtBy((k) => valueAt(row, k), band.slots, i.start, band.slotW, top, bottom, edgeStyle, { style: rowStyleOf(row), text, breaks: row.breaks })
     return sh && (sh.kind === 'data' || sh.kind === 'x') ? sh.d : null
   }
   const hoverSegRect =

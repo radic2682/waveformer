@@ -21,6 +21,7 @@ import type { RowGroup, RowKind, RowStyle } from './model'
 import { STYLE_DEFAULTS } from './rowstyle'
 import { lowerBound, transitionList } from './lod'
 import { rowHeightMult } from './analog'
+import { runsAroundBy } from './segments'
 
 export const NAME_W = 232
 export const HEADER_H = 26
@@ -532,6 +533,18 @@ function roundedBox(L: number, R: number, top: number, bottom: number, radius: n
  */
 export function busShape(values: readonly Value[], slotW: number, top: number, bottom: number, style: EdgeStyle = 'square', opts: BusOpts = {}): BusSeg[] {
   return busShapeFromSegments(segments(values, opts.breaks), values.length, slotW, top, bottom, style, opts)
+}
+
+/**
+ * Outline of the one box that covers slot, from the cells around it only (the box and its two neighbours), so selecting
+ * a segment in a long row costs the size of that segment. Same shape as busShape(...)[index of that box].d.
+ */
+export function busBoxAtBy(get: (i: number) => Value | undefined, n: number, slot: number, slotW: number, top: number, bottom: number, style: EdgeStyle = 'square', opts: BusOpts = {}): BusSeg | null {
+  const r = runsAroundBy(get, n, slot, opts.breaks)
+  if (!r) return null
+  const segs: Segment[] = [...(r.prev ? [r.prev] : []), r.cur, ...(r.next ? [r.next] : [])]
+  const shapes = busShapeFromSegments(segs, n, slotW, top, bottom, style, opts)
+  return shapes[r.prev ? 1 : 0] ?? null
 }
 
 /**

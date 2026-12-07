@@ -61,6 +61,11 @@ export function segmentAt(values: readonly Value[], slot: number, empty: Value =
 export function segmentAtBy(get: (i: number) => Value | undefined, n: number, slot: number, empty: Value = EMPTY, breaks?: readonly number[]): SegmentRun | null {
   const v = slot >= 0 && slot < n ? get(slot) : undefined
   if (v === undefined || v === empty || slot < 0) return null
+  return runAtBy(get, n, slot, v, breaks)
+}
+
+/** The run of equal cells (breaks split it) around slot, empty cells included. Reads only the cells of that run. */
+function runAtBy(get: (i: number) => Value | undefined, n: number, slot: number, v: Value, breaks?: readonly number[]): SegmentRun {
   const br = breaks && breaks.length ? new Set(breaks) : null
   let a = slot
   let b = slot + 1
@@ -69,11 +74,28 @@ export function segmentAtBy(get: (i: number) => Value | undefined, n: number, sl
   return { start: a, end: b, value: v }
 }
 
+/**
+ * The run around slot (empty cells included, like geometry.segments) plus the run before and after it, or null when slot is
+ * outside the row. Enough to draw one box's outline without walking the whole row.
+ */
+export function runsAroundBy(get: (i: number) => Value | undefined, n: number, slot: number, breaks?: readonly number[]): { prev: SegmentRun | null; cur: SegmentRun; next: SegmentRun | null } | null {
+  const v = slot >= 0 && slot < n ? get(slot) : undefined
+  if (v === undefined) return null
+  const cur = runAtBy(get, n, slot, v, breaks)
+  const prev = cur.start > 0 ? runAtBy(get, n, cur.start - 1, get(cur.start - 1)!, breaks) : null
+  const next = cur.end < n ? runAtBy(get, n, cur.end, get(cur.end)!, breaks) : null
+  return { prev, cur, next }
+}
+
 /** slot 경계에서 다음(−1 이면 이전) 구간 경계. 없으면 null. Ctrl+화살표가 쓴다. */
 export function nextBoundary(values: readonly Value[], slot: number, dir: 1 | -1, breaks?: readonly number[]): number | null {
-  const n = values.length
+  return nextBoundaryBy((i) => values[i], values.length, slot, dir, breaks)
+}
+
+/** Same as nextBoundary but reads cells through get and stops at the first boundary, so a long row is never expanded. */
+export function nextBoundaryBy(get: (i: number) => Value | undefined, n: number, slot: number, dir: 1 | -1, breaks?: readonly number[]): number | null {
   const br = breaks && breaks.length ? new Set(breaks) : null
-  const edge = (i: number) => values[i] !== values[i - 1] || (br !== null && br.has(i))
+  const edge = (i: number) => get(i) !== get(i - 1) || (br !== null && br.has(i))
   if (dir === 1) {
     for (let i = slot + 1; i < n; i += 1) if (edge(i)) return i
     return n > slot + 1 ? n - 1 : null
