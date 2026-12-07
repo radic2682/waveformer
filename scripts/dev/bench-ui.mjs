@@ -239,11 +239,29 @@ async function docScenario(key, path) {
       await page.keyboard.up('Control')
     }),
   )
-  d.fit = await latency(page, [
-    async () => page.keyboard.press('Control+0'),
-    async () => page.mouse.wheel(0, 0),
-    async () => page.keyboard.press('Control+0'),
-  ])
+  // let the zoom animation of the wheel steps end first, then fit from a zoomed-in view, six times
+  await page.waitForTimeout(700)
+  d.fit = await probe(page, async () => {
+    const t = []
+    for (let i = 0; i < 6; i += 1) {
+      if (i > 0) {
+        await page.mouse.move(cx, cy)
+        for (let k = 0; k < 5; k += 1) {
+          await page.keyboard.down('Control')
+          await page.mouse.wheel(0, -120)
+          await page.keyboard.up('Control')
+          await page.waitForTimeout(60)
+        }
+        await page.waitForTimeout(700)
+      }
+      const t0 = await page.evaluate(() => performance.now())
+      await page.keyboard.press('Control+0')
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      t.push((await page.evaluate(() => performance.now())) - t0)
+    }
+    if (process.env.BENCH_VERBOSE) console.log('fit samples', t.map(r1).join(' '))
+    return stats(t)
+  })
   await page.keyboard.press('Control+0')
   await page.waitForTimeout(500)
   // hover: 150 moves across the rows, readout follows
