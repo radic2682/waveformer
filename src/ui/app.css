@@ -539,7 +539,7 @@ img { -webkit-user-drag: none; }
   display: flex;
   align-items: center;
   gap: 2px;
-  height: var(--h-bar2);
+  height: var(--h-status);
   flex: 0 0 auto;
   padding: 0 10px;
   border-top: 1px solid var(--hairline);

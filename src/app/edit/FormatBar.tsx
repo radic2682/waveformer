@@ -1,4 +1,4 @@
-import { CaretLeft, CaretRight, DotsThree, Eye, Minus, Plus } from '@phosphor-icons/react'
+import { ArrowsInLineHorizontal, CaretLeft, CaretRight, DotsThree, Eye, Minus, Plus, SplitHorizontal } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
@@ -19,7 +19,7 @@ import { EditStrip, type EditMode } from './EditStrip'
 import { Floating } from '../Floating'
 import { ROW_COLORS } from '../WaveEditor'
 import type { EditorCommands } from './editorCommands'
-import { type FormatTarget, clockOf, formatGates, gapAtCells, parseGates, resolveFormat } from './formatMode'
+import { type FormatTarget, clockOf, formatGates, parseGates, resolveFormat } from './formatMode'
 import type { SelectionInfo } from './selectionInfo'
 
 type Apply = (fn: (doc: WaveDoc) => WaveDoc) => void
@@ -231,6 +231,21 @@ function Field({ value, onCommit, width = 72, placeholder, title, label, mono, a
   )
 }
 
+/** A number box with a minus and a plus, in one 32 px frame. */
+function Stepper({ value, onCommit, onStep, label, title, decTitle, incTitle, decIcon, incIcon, width = 36, inputMode = 'numeric', decDisabled, incDisabled }: { value: string; onCommit: (v: string) => void; onStep: (dir: -1 | 1) => void; label: string; title?: string; decTitle: string; incTitle: string; decIcon?: ReactNode; incIcon?: ReactNode; width?: number; inputMode?: 'numeric' | 'decimal'; decDisabled?: boolean; incDisabled?: boolean }) {
+  return (
+    <div className="seg fb-seg fb-step" role="group" aria-label={label}>
+      <button type="button" className="ic" title={decTitle} aria-label={decTitle} disabled={decDisabled} onClick={() => onStep(-1)}>
+        {decIcon ?? <Minus size={13} weight="bold" />}
+      </button>
+      <Field label={label} title={title} value={value} width={width} align="center" inputMode={inputMode} onCommit={onCommit} />
+      <button type="button" className="ic" title={incTitle} aria-label={incTitle} disabled={incDisabled} onClick={() => onStep(1)}>
+        {incIcon ?? <Plus size={13} weight="bold" />}
+      </button>
+    </div>
+  )
+}
+
 function Sep() {
   return <span className="fb-sep" aria-hidden="true" />
 }
@@ -278,12 +293,15 @@ function cellItems(target: Extract<FormatTarget, { mode: 'cells' }>, { apply, co
     {
       key: 'fill',
       node: (
-        <div className="seg fb-seg" role="group" aria-label={t('fb.value')}>
+        <>
+          <Label>{t('fb.value')}</Label>
+          <div className="seg fb-seg" role="group" aria-label={t('fb.value')}>
           <button type="button" className="mono" disabled={!hasBit} title={t('fb.lowTip')} onClick={fill('0')}>0</button>
           <button type="button" className="mono" disabled={!hasBit} title={t('fb.highTip')} onClick={fill('1')}>1</button>
           <button type="button" className="mono" title={t('fb.xTip')} onClick={fill('x')}>X</button>
           <button type="button" className="mono" title={t('fb.zTip')} onClick={fill('z')}>Z</button>
-        </div>
+          </div>
+        </>
       ),
     },
     { key: 'invert', node: <Btn disabled={!hasBit} title={t('fb.invertTip')} onClick={() => (commands?.invertSelection ? commands.invertSelection() : apply((d) => invertSelection(d, sel)))}>{t('fb.invert')}</Btn> },
@@ -302,12 +320,7 @@ function cellItems(target: Extract<FormatTarget, { mode: 'cells' }>, { apply, co
         </Btn>
       ),
     },
-    { key: 'wavy', node: wavyButton(t, apply, commands, () => apply((d) => gapAtCells(d, domain, rows, s0, s1))) },
   ]
-}
-
-function wavyButton(t: Tr, _apply: Apply, commands: EditorCommands | null, fallback: () => void): ReactNode {
-  return <Btn title={t('fb.wavyTip')} onClick={() => (commands?.insertGapAtSelection ? commands.insertGapAtSelection() : fallback())}>{t('fb.wavy')}</Btn>
 }
 
 function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p: FormatBarProps, t: Tr): Item[] {
@@ -332,8 +345,6 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
   const border = common(style, (s) => s.border)
   const align = common(style, (s) => s.align)
   const setStyle = (patch: Partial<RowStyle>) => apply((d) => rows.reduce((acc, r) => setRowStyle(acc, r.id, patch), d))
-  const first = items[0]!
-  const wavy = wavyButton(t, apply, commands, () => apply((d) => gapAtCells(d, domain, rows, first.start, first.end)))
   // 구간 나누기는 커서 칸에서, 합치기는 고른 구간들(행마다 처음~끝)에서 구간 나눔을 없앤다
   const ranges = rows.map((r) => {
     const mine = items.filter((it) => it.rowId === r.id)
@@ -341,8 +352,21 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
   })
   const canMerge = ranges.some((x) => canMergeSegments(x.row, x.a, x.b))
   const splitMerge: Item[] = [
-    { key: 'split', node: <Btn disabled={!commands?.splitSegment} title={t('fb.splitTip')} onClick={() => commands?.splitSegment?.()}>{t('fb.split')}</Btn> },
-    { key: 'merge', node: <Btn disabled={!canMerge} title={t('fb.mergeTip')} onClick={() => apply((d) => ranges.reduce((acc, x) => mergeSegments(acc, x.id, x.a, x.b), d))}>{t('fb.merge')}</Btn> },
+    {
+      key: 'splitmerge',
+      node: (
+        <div className="seg fb-seg" role="group" aria-label={`${t('fb.split')} / ${t('fb.merge')}`}>
+          <button type="button" disabled={!commands?.splitSegment} title={t('fb.splitTip')} onClick={() => commands?.splitSegment?.()}>
+            <SplitHorizontal size={14} />
+            {t('fb.split')}
+          </button>
+          <button type="button" disabled={!canMerge} title={t('fb.mergeTip')} onClick={() => apply((d) => ranges.reduce((acc, x) => mergeSegments(acc, x.id, x.a, x.b), d))}>
+            <ArrowsInLineHorizontal size={14} />
+            {t('fb.merge')}
+          </button>
+        </div>
+      ),
+    },
   ]
 
   const valueItem: Item = {
@@ -360,15 +384,38 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
       <>
         <Label>{t('fb.shape')}</Label>
         <Seg<SegShape> label={t('fb.shape')} value={shape} onPick={(s) => setStyle({ shape: s })} options={(['hex', 'rect', 'round'] as SegShape[]).map((s) => ({ value: s, label: t(`rowType.shape.${s}`) }))} />
-        {shape === 'round' && (
-          <Field label={t('fb.radius')} title={t('fb.radius')} value={String(radius ?? '')} width={34} align="center" inputMode="numeric" onCommit={(v) => {
-            const n = Math.round(Number(v))
-            if (Number.isFinite(n)) setStyle({ radius: Math.max(0, Math.min(RADIUS_MAX, n)) })
-          }} />
-        )}
       </>
     ),
   }
+  // 둥글기 is its own group, shown only while the shape is round
+  const radiusItems: Item[] =
+    shape === 'round'
+      ? [
+          {
+            key: 'radius',
+            node: (
+              <>
+                <Label>{t('fb.radius')}</Label>
+                <Stepper
+                  label={t('fb.radius')}
+                  title={t('fb.radiusTip')}
+                  decTitle={t('fb.radiusDec')}
+                  incTitle={t('fb.radiusInc')}
+                  value={String(radius ?? '')}
+                  width={30}
+                  decDisabled={radius !== undefined && radius <= 0}
+                  incDisabled={radius !== undefined && radius >= RADIUS_MAX}
+                  onStep={(dir) => setStyle({ radius: Math.max(0, Math.min(RADIUS_MAX, (radius ?? 0) + dir)) })}
+                  onCommit={(v) => {
+                    const n = Math.round(Number(v))
+                    if (Number.isFinite(n)) setStyle({ radius: Math.max(0, Math.min(RADIUS_MAX, n)) })
+                  }}
+                />
+              </>
+            ),
+          },
+        ]
+      : []
   const alignItem: Item = {
     key: 'align',
     node: (
@@ -378,7 +425,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
       </>
     ),
   }
-  if (mode === 'text') return [valueItem, ...splitMerge, shapeItem, alignItem, { key: 'wavy', node: wavy }]
+  if (mode === 'text') return [valueItem, ...splitMerge, shapeItem, ...radiusItems, alignItem]
 
   const radix = common(rows, (r) => r.radix ?? null)
   return [
@@ -415,6 +462,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
     },
     ...busViewItems(rows, p, t),
     shapeItem,
+    ...radiusItems,
     {
       key: 'fill',
       node: (
@@ -425,7 +473,6 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
       ),
     },
     { key: 'border', node: <Btn on={border === true} onClick={() => setStyle({ border: !border })}>{t('fb.border')}</Btn> },
-    { key: 'wavy', node: wavy },
   ]
 }
 
@@ -518,6 +565,8 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
           <Label>{t('fb.kind')}</Label>
           <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={[{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }]} />
           {!textOnly && (
+            <>
+            <Label>{t('fb.bits')}</Label>
             <Field label={t('fb.bits')} title={t('fb.bitsTip')} value={bits === undefined ? '' : String(bits)} width={40} align="center" inputMode="numeric" onCommit={(v) => {
               const n = Math.round(Number(v))
               if (!Number.isFinite(n) || n < 1) return
@@ -531,6 +580,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
                 return next
               })
             }} />
+            </>
           )}
         </>
       ),
@@ -542,24 +592,22 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
             node: (
               <>
                 <Label>{t('fb.shift')}</Label>
-                <Btn title={t('fb.shiftLeftTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, -0.5))}>
-                  <CaretLeft size={14} weight="bold" />
-                </Btn>
-                <Field
+                <Stepper
                   label={t('fb.shift')}
                   title={t('fb.shiftTip')}
+                  decTitle={t('fb.shiftLeftTip')}
+                  incTitle={t('fb.shiftRightTip')}
+                  decIcon={<CaretLeft size={13} weight="bold" />}
+                  incIcon={<CaretRight size={13} weight="bold" />}
                   value={shiftValue === undefined ? '' : formatShift(shiftValue)}
-                  width={64}
-                  align="center"
+                  width={56}
                   inputMode="decimal"
+                  onStep={(dir) => apply((d) => shiftRowsBy(d, ids, dir * 0.5))}
                   onCommit={(v) => {
                     const n = parseShift(v)
                     if (n !== null) apply((d) => setRowShift(d, ids, n))
                   }}
                 />
-                <Btn title={t('fb.shiftRightTip')} onClick={() => apply((d) => shiftRowsBy(d, ids, 0.5))}>
-                  <CaretRight size={14} weight="bold" />
-                </Btn>
               </>
             ),
           },
@@ -708,7 +756,7 @@ function arrowItems(target: Extract<FormatTarget, { mode: 'arrow' }>, { apply }:
   const a = target.arrow
   return [
     { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={a.label} width={132} onCommit={(v) => apply((d) => updateArrow(d, a.id, { label: v.trim() }))} /></>) },
-    { key: 'shape', node: <Seg<string> label={t('fb.shape')} value={a.shape} onPick={(s) => apply((d) => updateArrow(d, a.id, { shape: s as 'straight' | 'curve' }))} options={[{ value: 'straight', label: t('fb.straight') }, { value: 'curve', label: t('fb.curve') }]} /> },
+    { key: 'shape', node: <><Label>{t('fb.shape')}</Label><Seg<string> label={t('fb.shape')} value={a.shape} onPick={(s) => apply((d) => updateArrow(d, a.id, { shape: s as 'straight' | 'curve' }))} options={[{ value: 'straight', label: t('fb.straight') }, { value: 'curve', label: t('fb.curve') }]} /></> },
     { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('arrow.delete')}</Btn> },
   ]
 }

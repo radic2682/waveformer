@@ -23,7 +23,8 @@
   --h-row: 24px;
   --h-chip: 20px;
   /* the format bar (second row) and the status bar share this height */
-  --h-bar2: 36px;
+  --h-bar2: 40px;
+  --h-status: 36px;
   --h-status-item: 22px;
   --pane-gap: 6px;
   --topbar-h: var(--h-titlebar);
