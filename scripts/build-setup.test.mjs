@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { installedFiles, lockMismatches, lockedVersion, payloadManifest, setupOutputName, signingEnv } from './build-setup.mjs'
+import { readmeBadgeErrors } from './release-preflight.mjs'
 import { selectWindowsArtifacts, uploadList } from './release-local.mjs'
 
 test('installedFiles lists the app binary, and maps resources to install-dir paths', () => {
@@ -55,4 +56,11 @@ test('release picks only the custom setup from bundle/setup', () => {
   assert.deepEqual(uploadList({ windows: w }), ['Waveformer_0.4.4_x64-setup.exe', 'Waveformer_0.4.4_x64-setup.exe.sig', 'latest.json'])
   assert.throws(() => selectWindowsArtifacts(['Waveformer_0.4.4_x64-setup.exe'], '0.4.4'), /signature/)
   assert.throws(() => selectWindowsArtifacts([], '0.4.4'), /not generated/)
+})
+
+test('readmeBadgeErrors flags a stale or missing version badge', () => {
+  const badge = (v) => `<img alt="Version ${v}" src="https://img.shields.io/badge/version-${v}-2563eb">`
+  assert.deepEqual(readmeBadgeErrors('0.4.6', { 'a.md': badge('0.4.6'), 'b.md': badge('0.4.6') }), [])
+  assert.deepEqual(readmeBadgeErrors('0.4.6', { 'a.md': badge('0.4.5') }), ['a.md: version badge says 0.4.5, package.json says 0.4.6'])
+  assert.deepEqual(readmeBadgeErrors('0.4.6', { 'a.md': 'none' }), ['a.md: no version badge found'])
 })

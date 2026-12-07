@@ -1,93 +1,113 @@
-# Waveformer
+<p align="center">
+  <img src="design/logo/waveformer-icon.png" width="96" alt="Waveformer 로고">
+</p>
 
-[English](README.md)
+<h1 align="center">Waveformer: 마우스로 그리는 타이밍 다이어그램</h1>
 
-Verilog 시뮬레이션에서 보는 것 같은 디지털 타이밍 다이어그램을 마우스로 그리는 데스크톱 도구입니다.
-큰 VCD 덤프도 같은 화면에서 엽니다.
-저장 파일은 그대로 WaveDrom에서 열리는 WaveJSON입니다.
+<p align="center">
+  시뮬레이터에서 보는 것 같은 디지털 타이밍 다이어그램을 그리고, 큰 VCD 덤프도 같은 화면에서 엽니다.<br>
+  저장 파일은 그대로 WaveDrom에서 열리는 WaveJSON입니다.
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark-ko.png">
-  <img alt="핸드셰이크 다이어그램을 연 Waveformer 편집 화면" src="docs/images/editor-light-ko.png">
-</picture>
+<p align="center">
+  <img alt="Version 0.4.6" src="https://img.shields.io/badge/version-0.4.6-2563eb">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-149eca">
+  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d4">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-16a34a">
+</p>
 
-앱 소개: [sunhong.dev/apps/waveformer](https://sunhong.dev/apps/waveformer/)
+<p align="center"><a href="https://sunhong.dev/apps/waveformer/">웹사이트</a> · <a href="README.md">English</a></p> <!-- release-scan-allow: 사용자가 일부러 공개하는 블로그 주소 -->
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark-ko.png">
+    <img src="docs/images/editor-light-ko.png" width="900" alt="핸드셰이크 다이어그램을 연 Waveformer 화면. 클럭, 요청, 응답, 데이터 행과 전이 사이의 화살표가 보입니다">
+  </picture>
+</p>
+
+> **상태:** 알파입니다. 그리기, VCD 보기, 마크업, MCP 서버는 동작하지만 화면과 파일 세부 사항은 버전마다 바뀔 수 있습니다.
+
+## 왜 Waveformer인가
+
+글로 쓰는 도구는 파형을 말로 적은 뒤에야 그림이 나옵니다. 시뮬레이터 뷰어는 실제 파형을 보여 주지만, 문서나 리뷰에 넣을 깔끔한 그림으로 고칠 수는 없습니다. Waveformer는 그 사이에 있습니다.
+
+- **적지 말고 그립니다.** 칸을 클릭하거나 끌어서 High, Low, X, Z, 버스 값을 칠합니다. 전이끼리 화살표로 잇고, 다른 클럭 도메인끼리도 이을 수 있습니다. 화면은 시뮬레이터와 같은 모양입니다.
+- **WaveDrom과 호환되는 파일.** WaveJSON으로 저장하고, 원본 문서는 `waveformer` 블록에 함께 남깁니다. 일반 WaveDrom 파일도 엽니다.
+- **큰 VCD 덤프도 같은 화면에서.** 수백 MB 덤프를 열고, 트리에서 신호를 고르고, 구간과 표지를 놓고, 화면에 보이는 범위를 단추 하나로 편집할 수 있는 다이어그램으로 바꿉니다.
+- **리뷰를 위한 마크업.** 파형 위에 글리치를 동그라미 치고, edge를 형광펜으로 칠하고, 시간 범위를 묶고, 메모를 남깁니다. 파형은 바뀌지 않고 내보낸 이미지에 들어갑니다.
+- **MCP 서버 내장.** Claude Code 같은 AI 도우미가 열린 앱에서 다이어그램을 그리고, 고치고, 내보내고, 확인합니다. AI가 고친 것은 한 번에 하나씩 되돌릴 수 있습니다.
+- **내 컴퓨터 안에서만.** 문서는 이 컴퓨터에 있고, 고치는 동안 임시 저장도 이 컴퓨터에 남습니다. 올리는 것은 없고, MCP 서버는 직접 켜기 전까지 꺼져 있습니다.
 
 ## 기능
 
-- 칸을 클릭하거나 끌어서 신호를 그립니다. High, Low, X, Z, 버스 값.
-- 클럭 도메인을 여러 개 둘 수 있고, 도메인마다 주기가 따로 있습니다. async 도메인(시간 격자만)도 됩니다.
-- 행은 신호, 버스, 클럭 중 하나입니다. 끌어서 순서를 바꿉니다. 칸막이(실선, 파선, 점선, 굵은 선, 이중선, 빈 칸, 제목)로 행과 도메인을 나눕니다. 행은 사이클 단위로 소수까지 옆으로 밀 수 있습니다.
-- 전이와 전이를 잇는 화살표. 다른 클럭 도메인끼리도 됩니다. 레이블, 직선, 곡선.
-- 직각 전이와 사선 전이(시뮬레이터식, 데이터시트식).
-- 행을 그룹으로 묶고, 타이밍 주석(setup, hold 같은 구간)을 달고, 패턴으로 채우고, 여러 행을 한꺼번에 고칩니다.
-- PNG나 SVG로 내보내기(문서, 화면, 어둡게 스타일), 클립보드에 PNG 복사.
-- 큰 VCD 파일(수백 MB)도 다이어그램과 같은 화면에서 엽니다. 트리에서 신호를 고르고, 행마다 진법을 정하고, 단추 하나로 화면에 보이는 범위를 편집할 수 있는 다이어그램으로 바꿉니다.
-- 구간과 표지: 눈금을 끌면 구간, 클릭하면 표지가 생기고 그 사이 시간이 나옵니다. 범위 확대(R)를 켜고 파형 위를 끌면 그 범위로 확대합니다.
-- 아주 멀리 축소해도 짧은 펄스는 보이고, 빽빽한 구간은 활동 띠로 그립니다. 개요에서 파일 전체를 봅니다.
-- 파형 위에 그리는 마크업: 펜, 형광펜, 도형, 글자 상자, 화살표, 범위 표시. 파형은 바뀌지 않고, 내보낸 이미지에 들어갑니다.
-- 탭, 찾기, WaveJSON 소스 창, 예제가 있는 시작 화면.
-- MCP 서버 내장: Claude Code 같은 AI 도우미가 열린 앱에서 파형을 그리고, 고치고, 내보내고, 확인합니다. 모든 변경은 되돌릴 수 있습니다.
-- 되돌리기와 다시 실행, 확대와 축소, 라이트와 다크 테마, 한국어와 영어 화면, 자동 업데이트.
-- 고칠 때마다 이 컴퓨터에 임시 저장해서, 앱을 닫아도 작업이 남습니다.
-- 일반 WaveDrom 파일(JSON5 문법 포함)도 엽니다.
+### 큰 VCD 덤프
 
-| | |
-|---|---|
-| ![구간 2개와 표지가 있는 VCD 덤프](docs/images/vcd-ko.png) | ![다이어그램 위의 마크업](docs/images/markup-ko.png) |
-| 구간과 표지를 놓은 VCD 덤프 | 마크업: 동그라미, 형광펜, 메모, 범위 표시 |
-| ![도메인을 넘는 화살표가 있는 클럭 도메인 2개](docs/images/clock-domains-ko.png) | ![120 ms 덤프를 축소한 화면과 개요](docs/images/zoomed-out-ko.png) |
-| 클럭 도메인 2개, 도메인을 넘는 화살표, setup과 hold | 120 ms 전체 축소: 짧은 펄스, X/Z, 개요 |
+눈금을 끌면 구간, 클릭하면 표지가 생기고 그 사이 시간이 나옵니다. 범위 확대(`R`)를 켜고 파형 위를 끌면 그 범위로 확대합니다. 행마다 hex, dec, bin으로 값을 볼 수 있습니다.
+
+<p align="center">
+  <img src="docs/images/vcd-ko.png" width="900" alt="눈금 위에 구간 2개와 표지가 있고 표지 사이의 시간이 나오는 VCD 덤프">
+</p>
+
+### 파형 위의 마크업
+
+펜, 형광펜, 사각형, 타원, 직선, 화살표, 글자 상자, 범위 표시. 확대하거나 스크롤하거나 행을 넣어도 그린 자리에 그대로 있습니다.
+
+<p align="center">
+  <img src="docs/images/markup-ko.png" width="900" alt="파형 위에 동그라미, 형광펜, 메모, 범위 표시를 그린 다이어그램">
+</p>
+
+### 클럭 도메인
+
+도메인마다 주기가 따로 있고, 머리줄에 단위와 주파수가 함께 나옵니다. 클럭 없이 시간 격자만 있는 async 도메인도 됩니다. 화살표는 도메인을 넘을 수 있고, setup과 hold 구간도 달 수 있습니다.
+
+<p align="center">
+  <img src="docs/images/clock-domains-ko.png" width="900" alt="도메인을 넘는 화살표와 setup, hold 주석이 있는 클럭 도메인 2개">
+</p>
+
+### 멀리 축소한 화면
+
+짧은 펄스는 계속 보이고, 빽빽한 구간은 활동 띠로 그리고, 개요 띠에서 파일 전체와 지금 화면이 차지하는 부분을 봅니다.
+
+<p align="center">
+  <img src="docs/images/zoomed-out-ko.png" width="900" alt="120 ms 덤프를 축소한 화면. 짧은 펄스와 X, Z 값이 보이고 파형 아래에 개요 띠가 있습니다">
+</p>
+
+그 밖에: 직각 전이와 사선 전이, 행 그룹과 칸막이, 사이클 단위로 밀기, 패턴 채우기, PNG와 SVG 내보내기(PNG 복사도 됩니다), 탭, 찾기, WaveJSON 소스 창, 라이트와 다크 테마, 한국어와 영어 화면, 자동 업데이트.
 
 ## 설치
 
-[릴리스 페이지](https://github.com/radic2682/waveformer/releases)에서 설치 파일을 받습니다(Windows).
+[Releases](https://github.com/radic2682/waveformer/releases/latest) 페이지에서 설치 파일을 받습니다(Windows).
 
-## 소스에서 빌드
-
-Node.js 22 이상, Rust stable, [Tauri 2 사전 요구 사항](https://v2.tauri.app/start/prerequisites/)이 필요합니다.
-
-```bash
-npm install
-npm run tauri dev     # 데스크톱 앱 (Vite: http://localhost:5175)
-npm run dev           # 브라우저 미리보기 (파일 저장은 다운로드로 대체)
-npm test              # 단위 테스트
-npm run typecheck
-npx tauri build       # 설치 파일(NSIS)
-```
+- `Waveformer_<version>_x64-setup.exe`를 실행합니다. 설치 창에는 **설치** 단추, **설치 위치 바꾸기** 링크, 언어 메뉴(한국어, English)가 있습니다. 현재 사용자 기준으로 설치하므로 관리자 권한이 필요 없습니다. 이미 설치되어 있으면 **업데이트**나 **다시 설치**를 고를 수 있습니다.
+- 설치 파일에 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen이 "Windows의 PC 보호"를 띄울 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누르세요.
+- 앱 안에서 하는 업데이트도 같은 설치 창을 쓰고 설정은 그대로 둡니다. 제거해도 저장한 파일과 설정은 남습니다.
 
 ## 사용법
 
+도구 막대에서 **선택**(`V`), **편집**(`B`), **마크업**(`M`) 중 하나를 고릅니다. 편집은 둘째 줄에 **값 그리기**, **화살표**(`L`), **서식 복사**, **물결표** 모드가 있습니다.
+
 | 동작 | 방법 |
 |---|---|
-| High/Low 토글 | 편집 도구(B)로 칸 클릭. 끌면 같은 값으로 칠합니다 |
+| High / Low 바꾸기 | 편집 도구, 값 그리기, 칸 클릭. 끌면 같은 값으로 칠합니다 |
 | X / Z | Shift+클릭 / Alt+클릭, 또는 우클릭 메뉴 |
-| 전이 모양 | 직각(기본, 시뮬레이터처럼 edge에서 바로) / 사선(데이터시트처럼 edge 직후). 그림과 이미지에만 적용됩니다 |
-| 버스 값 | 행 오른쪽 `1비트` 배지에서 `버스` 선택. 칸을 클릭하거나 끌어서 값을 입력하고, Enter로 다음 칸. 같은 상자에서 값 표시(원본, hex, dec, bin)와 폭을 고칩니다 |
-| 범위 선택 | 선택 도구(S)로 끌기, 또는 편집 도구에서 Ctrl+끌기. 선택 도구에서 Shift+클릭으로 넓히고 Esc로 풉니다 |
-| 복사, 잘라내기, 붙여넣기 | 범위에서 Ctrl+C / Ctrl+X / Ctrl+V. 붙여넣기는 마우스가 올라간 칸에서 시작합니다 |
-| 채우기, 반전, 지우기 | 1, 0, X, Z로 채우고, I로 High와 Low를 뒤집고, Del로 지웁니다. 버스 값 자동 증가는 우클릭 메뉴에 있습니다 |
-| 사이클 삽입, 삭제 | 칸이나 눈금을 우클릭. 기준 도메인에서는 표지와 화살표가 함께 움직입니다 |
-| 시간 표지 | 눈금을 클릭하면 추가(K는 마우스 위치에 추가), 끌면 이동, Del로 삭제, 더블클릭이나 F2로 이름 바꾸기. 표지 사이 간격이 눈금과 상태 표시줄에 나옵니다. 26개까지, `waveformer` 블록에만 저장됩니다 |
-| 구간 | 눈금에서 끌기. 구간을 끌면 옮기고 끝을 끌면 길이가 바뀝니다. 격자와 다른 끝에 붙습니다(Alt로 끕니다) |
-| 범위 확대 | R 또는 도구 막대 단추를 켜고 파형 위를 끌기. Esc로 끝냅니다 |
-| 마크업 | 도구 막대 `마크업`(M): 펜, 형광펜, 도형, 글자 상자, 화살표, 범위 표시 |
-| 화살표 | 편집 도구의 `화살표`(L)에서 전이 지점에서 다른 전이로 끌어 놓기. 다른 클럭 도메인끼리도 됩니다. `값 그리기`에서도 같은 끌기가 됩니다 |
-| 화살표 편집 | 더블클릭: 레이블. 레이블을 끌면 옮기고, 동그란 손잡이를 끌면 휘어지고(더블클릭하면 곧아짐), 끝을 끌면 다른 전이에 붙습니다. 우클릭: 곡선/직선. Del: 삭제 |
-| 행 추가 | 이름 열에서 행 사이 경계에 마우스를 올리고 동그란 `+`를 누르면 신호, 버스, 텍스트, 클럭, 칸막이를 고릅니다. 도메인 끝의 `+ 신호`는 신호를 더하고 옆 메뉴에 나머지가 있습니다. 클럭은 도메인 주기로 토글하는 신호이고, 고쳐서 gated clock 등을 만듭니다 |
-| 행 순서 | 이름 왼쪽 손잡이를 끌기 |
-| 클럭 도메인 | 도구 막대 `+ 클럭`. 머리줄에서 이름, 주기(`2.5us`처럼 단위 가능), 주파수를 고칩니다 |
-| async | 클럭 줄에 마우스를 올려 휴지통을 누르면 클럭 없는 도메인(시간 격자만)이 됩니다. 머리줄 시계 단추로 되살립니다 |
-| 확대/축소 | Ctrl+휠, Ctrl+= / Ctrl+- / Ctrl+0 |
-| 이미지 | `이미지`로 PNG/SVG 저장, `복사`(Ctrl+Shift+C)로 클립보드에 PNG 복사 |
-| 설정 | 톱니 단추(Ctrl+,): 언어(시스템, 한국어, English), 테마(시스템, 어둡게, 밝게), 새 문서 기본값, 정보 |
-| 단축키 | 상태 표시줄의 `단축키`, 또는 ? |
-| 최근 파일, 끌어다 놓기 | 도구 막대 시계 단추. `.json`, `.json5`, `.wavejson` 파일을 창에 놓으면 엽니다 |
-| 저장하지 않은 변경 | 새로 만들기, 열기, 창 닫기 전에 `저장`, `저장 안 함`, `취소`를 묻습니다 |
-| 임시 저장 | 고칠 때마다 이 컴퓨터에 자동 보관합니다. 앱을 다시 열면 이어서 작업합니다(파일 저장은 따로) |
-| 파일 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S, 되돌리기 Ctrl+Z / Ctrl+Y |
+| 버스 값 | 행 오른쪽 `1bit` 배지를 눌러 `버스`를 고릅니다. 칸을 클릭하거나 끌어서 값을 입력하고, Enter로 다음 칸으로 갑니다. 같은 창에서 진법(원래대로, hex, dec, bin)과 너비를 정합니다 |
+| 행 추가 | 이름 열에서 행 사이 경계에 마우스를 올리고 둥근 `+`가 있는 줄을 누르거나, 도메인 끝의 `+ 신호 ▾`를 씁니다. 신호, 버스, 텍스트, 클럭, 칸막이 |
+| 행 순서 바꾸기 | 이름 왼쪽 손잡이를 끕니다 |
+| 클럭 도메인 | 도구 막대 `+ 클럭`. 머리줄에 주기가 단위와 함께, 주파수가 나옵니다. `2.5us`나 `100 MHz`처럼 입력해 바꿉니다 |
+| 범위 선택 | 선택 도구로 끌거나, 편집 도구에서 Ctrl+끌기. 그다음 복사, 잘라내기, 붙여넣기, 채우기(1, 0, X, Z), 뒤집기(I), 비우기(Del) |
+| 사이클 삽입 / 삭제 | 칸이나 눈금을 우클릭 |
+| 표지 | 눈금을 클릭합니다(K는 마우스 위치에 추가). 표지 사이 간격이 눈금과 상태 표시줄에 나옵니다 |
+| 구간, 범위 확대 | 눈금을 끌면 구간. R을 누르고 파형 위를 끌면 그 범위로 확대 |
+| 화살표 | 편집 도구, 화살표 모드(L): 전이에서 다른 전이로 끕니다. 화살표를 더블클릭하면 레이블, 둥근 손잡이를 끌면 휩니다 |
+| 마크업 | 마크업 도구(M): 펜, 형광펜, 도형, 글자 상자, 화살표, 범위 표시 |
+| 확대 | Ctrl+휠, Ctrl+= / Ctrl+- / Ctrl+0. `맞춤`은 창이 바뀔 때마다 다시 맞춥니다. Ctrl+Shift+M으로 개요를 켜고 끕니다 |
+| 이미지 | `이미지`는 PNG나 SVG로 저장, `복사`(Ctrl+Shift+C)는 PNG를 복사합니다 |
+| 앱 메뉴 | 로고를 누릅니다. 새 문서, 열기, 최근 파일, 내보내기, 이미지 복사, 단축키 보기, 사용 설명서, 테마, 업데이트 확인, 설정, 정보 보기 |
+| 설정, 단축키 | 톱니 단추(Ctrl+,). 단축키는 설정에서 바꿀 수 있습니다. 상태 표시줄의 `단축키`(또는 `?`)에 목록이 있습니다 |
+| 파일 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S. `.json`, `.json5`, `.wavejson` 파일을 창에 끌어다 놓으면 엽니다 |
 
-자세한 안내는 [docs/manual/ko.md](docs/manual/ko.md)에 있습니다([English](docs/manual/en.md)).
+고치는 동안 모든 변경이 이 컴퓨터에 임시 저장되어 앱을 닫아도 작업이 남습니다. 전체 안내는 [docs/manual/ko.md](docs/manual/ko.md)([English](docs/manual/en.md))에 있습니다.
 
 ## 파일 형식
 
@@ -99,35 +119,58 @@ npx tauri build       # 설치 파일(NSIS)
 }
 ```
 
-- 맨 위 묶음 하나가 클럭 도메인 하나입니다.
-- 다시 열 때 `signal`/`edge`가 `waveformer.doc`에서 만든 것과 같으면 원본을 그대로 복원합니다.
-  WaveDrom 쪽에서 고쳤으면 WaveJSON을 해석해 가져오고, 같은 이름 행의 색은 살립니다.
-- 일반 WaveDrom 파일(JSON5 문법 포함)도 열 수 있습니다.
+- 최상위 그룹 하나가 클럭 도메인 하나입니다.
+- 열 때 `signal`과 `edge`가 `waveformer.doc`에서 나올 내용과 같으면 원본을 그대로 되살립니다. WaveDrom에서 고친 파일이면 WaveJSON을 읽고, 이름이 같은 행은 색을 유지합니다.
+- 일반 WaveDrom 파일(JSON5 문법 포함)도 엽니다.
 
-## AI 도우미와 함께 쓰기 (MCP)
+## AI 도우미와 쓰기(MCP)
 
-앱에 MCP 서버가 들어 있습니다. Claude Code 같은 MCP 클라이언트가 지금 열린 문서로 앱에서 할 수 있는 일을 모두 할 수 있습니다. 파형 그리기와 고치기, 파일 열기와 저장, 이미지 내보내기, VCD 뷰어 조작, 그린 결과를 PNG로 받아 확인하기까지 됩니다. AI가 한 변경은 하나씩 되돌리기 단위로 남고, 작은 표시에서 AI가 바꾼 내용을 보고 한 번에 되돌릴 수 있습니다.
+앱에 MCP 서버가 들어 있습니다. Claude Code 같은 MCP 클라이언트가 열려 있는 문서에서 앱에서 할 수 있는 일을 합니다. 다이어그램 그리기와 고치기, 파일 열기와 저장, 이미지 내보내기, VCD 뷰어 조작, 결과 확인용 PNG 만들기입니다. AI가 고친 내용은 작은 배지에 목록으로 나오고, **모두 되돌리기** 단추가 있습니다.
 
-1. 설정 → **외부 AI 연결**을 켭니다. `127.0.0.1:47831`에서만 받고, 토큰이 있어야 연결됩니다.
-2. 거기 나오는 명령을 복사해 한 번 실행합니다.
+1. 설정 → **외부 AI 연결**에서 켭니다. `127.0.0.1:47831`에서만 받고 토큰이 필요합니다.
+2. 거기 나온 명령을 복사해 한 번 실행합니다.
 
    ```sh
-   claude mcp add --transport http waveformer http://127.0.0.1:47831/mcp --header "Authorization: Bearer <토큰>"
+   claude mcp add --transport http waveformer http://127.0.0.1:47831/mcp --header "Authorization: Bearer <token>"
    ```
 
-   파일로 설정하는 클라이언트용 JSON과, 표준 입출력만 쓰는 클라이언트용 `waveformer.exe --mcp` 명령도 설정에 있습니다.
+   설정에는 파일로 설정하는 클라이언트용 JSON 예시와, stdio만 쓰는 클라이언트용 `waveformer.exe --mcp` 줄도 있습니다.
 
-앱 없이 스크립트로 쓰려면 `mcp/`의 Node 서버(`waveformer-mcp`)가 `.wavejson` 파일을 직접 다룹니다. 도구 목록과 파형 문자열 문법은 [docs/mcp.ko.md](docs/mcp.ko.md)([English](docs/mcp.md))에, 앱 안 서버의 구조는 [docs/design/mcp-in-app.md](docs/design/mcp-in-app.md)에 있습니다.
+앱 없이 스크립트에서 쓰려면 `mcp/`의 독립 Node 서버(`waveformer-mcp`)가 `.wavejson` 파일을 직접 다룹니다. 도구 목록과 wave 문자열 문법은 [docs/mcp.ko.md](docs/mcp.ko.md)([English](docs/mcp.md)), 내장 서버의 동작은 [docs/design/mcp-in-app.md](docs/design/mcp-in-app.md)를 보세요.
 
-## 구조
+## 소스에서 빌드
 
-- `mcp/`: MCP 서버(도구, 파형 문자열 해석, 그리기). `src/core/`를 그대로 씁니다
+Node.js 22 이상, Rust stable 툴체인, [Tauri 2 사전 준비물](https://v2.tauri.app/start/prerequisites/)이 필요합니다. 자세한 내용은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+```bash
+git clone https://github.com/radic2682/waveformer.git
+cd waveformer
+npm install
+npm run tauri dev
+```
+
+| 명령 | 용도 |
+| --- | --- |
+| `npm run tauri dev` | 데스크톱 앱 실행(Vite는 http://localhost:5175) |
+| `npm run dev` | 브라우저 미리보기(저장은 다운로드로 대신합니다) |
+| `npm test` | 단위 테스트 |
+| `npm run typecheck` | 앱과 설치 창 UI의 타입 검사 |
+| `npm run build` | 타입 검사와 프런트엔드 빌드 |
+| `npx tauri build` | 설치 파일(NSIS) 빌드 |
+| `npm run setup:dev` | 가짜 백엔드로 설치 창 미리 보기 |
+| `npm run test:scripts` | 릴리스 스크립트 테스트 |
+| `node scripts/release-scan.mjs` | 추적 중인 파일에서 개인 경로, 이메일, 금지어 검사 |
+
+## 프로젝트 구조
+
 - `src/core/`: 순수 로직. 문서 모델(`model.ts`), 배치와 파형 모양(`geometry.ts`), WaveJSON 변환(`wavedrom.ts`)
-- `src/app/`: React 화면. `WaveLayers.tsx`는 화면과 이미지 내보내기가 같이 쓰는 그리기
-- `src/bridge/`: Tauri(창, 대화상자, 파일) 접근. 브라우저에서는 대체 동작
-- `src-tauri/`: Tauri 2 셸(Rust)
-- `scripts/drive*.mjs`: Edge/WebView2를 조작해 스크린샷을 찍는 개발용 스크립트
-- `scripts/release-*.mjs`: 릴리스 빌드, 검사, 업데이트 목록
+- `src/app/`: React 화면. `WaveLayers.tsx`는 화면과 이미지 내보내기에서 함께 그립니다
+- `src/bridge/`: Tauri 접근(창, 대화상자, 파일). 브라우저에서는 대체 동작을 씁니다
+- `src-tauri/`: Tauri 2 셸(Rust)과 NSIS 설치 훅
+- `setup/`: 설치 창
+- `mcp/`: MCP 서버(도구, wave 문자열 해석, 그리기). `src/core/`를 재사용합니다
+- `scripts/`: 개발용 구동 스크립트(`drive*.mjs`)와 릴리스 스크립트(`release-*.mjs`)
+- `docs/`: 사용 안내, MCP 설명서, 문구 가이드, 릴리스 노트
 
 ## 라이선스
 

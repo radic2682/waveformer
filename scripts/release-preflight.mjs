@@ -2,6 +2,7 @@
 //
 // - src-tauri/tauri.conf.json has a CSP (not null)
 // - package.json, tauri.conf.json and Cargo.toml agree on the version
+// - the version badges in README.md and README.ko.md match package.json
 // - with WAVEFORMER_REQUIRE_UPDATER set: WAVEFORMER_UPDATER_PUBLIC_KEY and TAURI_SIGNING_PRIVATE_KEY are
 //   real values, and a generated tauri.updater.conf.json (if present) points at HTTPS with a public key
 //
@@ -46,11 +47,22 @@ export function versionErrors(versions) {
   return [`versions disagree: ${Object.entries(versions).map(([file, v]) => `${file}=${v}`).join(', ')}`]
 }
 
+/** README version badges ("version-X.Y.Z-color") that differ from the package version. */
+export function readmeBadgeErrors(version, readmes) {
+  return Object.entries(readmes).flatMap(([file, text]) => {
+    const found = [...text.matchAll(/img\.shields\.io\/badge\/version-([0-9A-Za-z.+]+)-/gu)].map((m) => m[1])
+    if (found.length === 0) return [`${file}: no version badge found`]
+    return found.filter((v) => v !== version).map((v) => `${file}: version badge says ${v}, package.json says ${version}`)
+  })
+}
+
 export function preflight(root, env) {
   const config = JSON.parse(readFileSync(repoPath(root, 'src-tauri/tauri.conf.json'), 'utf8'))
   const updaterPath = repoPath(root, UPDATER_CONFIG)
   const updaterConfig = existsSync(updaterPath) ? JSON.parse(readFileSync(updaterPath, 'utf8')) : null
-  return [...validateReleaseConfiguration({ env, config, updaterConfig }), ...versionErrors(collectVersions(root))]
+  const version = JSON.parse(readFileSync(repoPath(root, 'package.json'), 'utf8')).version
+  const readmes = Object.fromEntries(['README.md', 'README.ko.md'].map((f) => [f, readFileSync(repoPath(root, f), 'utf8')]))
+  return [...validateReleaseConfiguration({ env, config, updaterConfig }), ...versionErrors(collectVersions(root)), ...readmeBadgeErrors(version, readmes)]
 }
 
 async function main() {
