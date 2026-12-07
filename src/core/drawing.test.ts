@@ -330,8 +330,8 @@ describe('segment shapes', () => {
 
 describe('clock row label', () => {
   it('drops the name when the domain header is shown and keeps it when there is none', () => {
-    expect(clockRowLabel({ name: 'clk_a', period: 10 }, true)).toEqual({ name: null, freq: '100 MHz' })
-    expect(clockRowLabel({ name: 'clk_a', period: 10 }, false)).toEqual({ name: 'clk_a', freq: '100 MHz' })
+    expect(clockRowLabel({ name: 'clk_a' }, true)).toEqual({ name: null })
+    expect(clockRowLabel({ name: 'clk_a' }, false)).toEqual({ name: 'clk_a' })
   })
 
   const ctx = { zoom: 48, edgeStyle: 'slope' as const, measure: estimateMeasure }
@@ -352,7 +352,8 @@ describe('clock row label', () => {
     const doc = base()
     const named = { ...doc, domains: [{ ...doc.domains[0]!, name: 'clkx' }] }
     const svg = build(named, { ruler: 'off' })
-    expect(svg).toContain('clkx 100 MHz')
+    expect(svg).toContain('>clkx<')
+    expect(svg).not.toContain('100 MHz')
   })
 
   it('does not break async domains', () => {

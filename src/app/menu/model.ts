@@ -15,7 +15,8 @@ export type MenuIcon = Icon | ReactElement
 export interface MenuItem {
   /** 메뉴 안에서 겹치지 않는 이름 */
   key: string
-  icon: MenuIcon
+  /** Optional: a menu of plain choices has no icons */
+  icon?: MenuIcon
   label: string
   onSelect: () => void
   /** 실제로 있는 단축키만 */

@@ -296,8 +296,9 @@
 .wave-scroll.view-mode .nm-name,
 .wave-scroll.view-mode .nm-gname,
 .wave-scroll.view-mode .nm-domain,
-.wave-scroll.view-mode .nm-period input,
-.wave-scroll.view-mode .nm-clkfreq,
+.wave-scroll.view-mode .nm-period-num,
+.wave-scroll.view-mode .nm-unit,
+.wave-scroll.view-mode .nm-freq,
 .wave-scroll.view-mode .nm-async { pointer-events: none; }
 .wave-scroll.view-mode .nm-kind:hover { border-color: var(--divider); color: var(--text-dim); }
 .fb-viewnote { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; font-size: 12px; }

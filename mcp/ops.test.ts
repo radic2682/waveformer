@@ -207,6 +207,11 @@ describe('domains', () => {
     expect(doc.domains[1]!.rows[0]!.values[0]).toBe('1')
     doc = run(doc, { op: 'set_domain_period', domain: 'clk_b', period_ns: 40 }, { op: 'set_domain_async', domain: 'clk_b', async: true }, { op: 'rename_domain', domain: 'clk_b', new_name: 'slow' })
     expect(doc.domains[1]).toMatchObject({ name: 'slow', period: 40, clock: false })
+    // a unit string sets the period in ns
+    expect(run(doc, { op: 'set_domain_period', domain: 'slow', period_ns: '2.5us' }).domains[1]!.period).toBe(2500)
+    expect(run(doc, { op: 'set_domain_period', domain: 'slow', period_ns: '100 MHz' }).domains[1]!.period).toBe(10)
+    expect(run(doc, { op: 'add_domain', name: 'fast', period_ns: '500 ps' }).domains[2]!.period).toBe(0.5)
+    expect(() => run(doc, { op: 'set_domain_period', domain: 'slow', period_ns: 'soon' })).toThrow(/period_ns must be/)
     expect(() => run(doc, { op: 'set_domain_async', domain: 'nope', async: false })).toThrow(/No domain named "nope"/)
     doc = run(doc, { op: 'remove_domain', domain: 'slow' })
     expect(doc.domains).toHaveLength(1)

@@ -6,7 +6,8 @@ import { isChoiceRow, isNote, isSeparator, type MenuChoice, type MenuEntry, type
 
 const ITEMS = '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'
 
-function Glyph({ icon }: { icon: MenuIcon }) {
+function Glyph({ icon }: { icon?: MenuIcon }) {
+  if (!icon) return null
   if (isValidElement(icon)) return <span className="app-context-icon is-custom" aria-hidden="true">{icon}</span>
   const Cmp = icon
   return (

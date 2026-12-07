@@ -84,7 +84,7 @@ import {
 } from '../core/geometry'
 import { rowStyleOf } from '../core/rowstyle'
 import { screenRowColor } from '../core/laneColor'
-import { freqLabel } from '../core/clocklabel'
+import { PeriodField } from './edit/PeriodField'
 import { commonGroup, groupRows, moveGroup, newGroupId, renameGroup, setGroupCollapsed, ungroup } from '../core/groups'
 import { addDim, deleteDim, dimText, dimsOf, setDimText, updateDim } from '../core/annotations'
 import { setExportPick, setExportView } from './export/selectionBridge'
@@ -270,7 +270,6 @@ interface Cell {
   end: number
 }
 
-export { freqLabel }
 
 /**
  * In view mode only these keys do anything: arrows, Home/End, zoom keys, Escape, Ctrl+A and Ctrl+C.
@@ -2707,10 +2706,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                     onEditingChange={(v) => !v && setEditDomain(null)}
                     onCommit={(v) => v && apply((d) => updateDomain(d, it.domain.id, { name: v }))}
                   />
-                  <PeriodInput
-                    value={it.domain.period}
-                    title={hasClock(it.domain) ? tr('domain.periodTip') : tr('domain.gridTip')}
-                    onCommit={(p) => apply((d) => updateDomain(d, it.domain.id, { period: p }))}
+                  <PeriodField
+                    period={it.domain.period}
+                    periodUnit={it.domain.periodUnit}
+                    clocked={hasClock(it.domain)}
+                    onChange={(c) => apply((d) => updateDomain(d, it.domain.id, c))}
                   />
                   {!hasClock(it.domain) && (
                     <>
@@ -2744,7 +2744,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
               return (
                 <div key={it.id} className="nm-row nm-clock" data-domain={it.domain.id} style={{ top: it.y, height: it.h }} onContextMenu={(e) => onClockMenu(e, it.domain.id)}>
                   <ClockGlyph />
-                  <span className="nm-clkfreq">{freqLabel(it.domain.period)}</span>
                   <button
                     type="button"
                     className="icon-btn nm-del"
@@ -3345,37 +3344,6 @@ function ConnectPreview({ from, to, dim }: { from: { x: number; y: number }; to:
       <polygon points={g.head} />
       <circle cx={from.x} cy={from.y} r={3} />
     </g>
-  )
-}
-
-function PeriodInput({ value, title, onCommit }: { value: number; title: string; onCommit: (v: number) => void }) {
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
-  const commit = () => {
-    const v = Number(draft)
-    if (Number.isFinite(v) && v > 0 && v !== value) onCommit(Math.round(v * 1000) / 1000)
-    else setDraft(String(value))
-  }
-  return (
-    <label className="nm-period" title={title}>
-      <input
-        value={draft}
-        inputMode="decimal"
-        // grows with the text: up to 7 digits and a decimal point stay visible
-        style={{ width: `calc(${Math.max(5, draft.length + 1)}ch + 10px)` }}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-          if (e.key === 'Escape') {
-            setDraft(String(value))
-            ;(e.target as HTMLInputElement).blur()
-          }
-        }}
-      />
-      <span>ns</span>
-    </label>
   )
 }
 

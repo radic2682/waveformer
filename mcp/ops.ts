@@ -7,6 +7,7 @@ import { normalizeForRow, setBusRadix } from '../src/core/busvalue'
 import { deleteCycle, insertCycle } from '../src/core/cycles'
 import { addMarker, deleteMarker, markerLabel, moveMarker } from '../src/core/markers'
 import { addDim, deleteDim, updateDim } from '../src/core/annotations'
+import { PERIOD_MAX_NS, PERIOD_MIN_NS, periodArg, roundNs } from '../src/core/period'
 import { groupRows, moveGroup, renameGroup, setGroupCollapsed, ungroup } from '../src/core/groups'
 import { duplicateRows } from '../src/core/rowops'
 import { setRowAnalog, setRowColorByValue } from '../src/core/analog'
@@ -300,11 +301,20 @@ export function addRowSpec(doc: WaveDoc, domain: Domain, spec: RowSpec): { doc: 
   return { doc: next, rowId }
 }
 
+const PERIOD_DOC = 'A number in ns, or a string with a unit ("2.5us", "500 ps") or a frequency ("100 MHz").'
+/** A period argument: ns as a number, or text with a unit. */
+const periodSchema = z.union([z.number().positive(), z.string().min(1)])
+function periodNs(v: number | string): number {
+  const ns = periodArg(v)
+  if (ns === null || ns < PERIOD_MIN_NS || ns > PERIOD_MAX_NS) throw new ToolError('period_ns must be a positive number of nanoseconds, or text like "2.5us" or "100 MHz" (1 ps to 1 s).')
+  return roundNs(ns)
+}
+
 export const domainsSchema = z
   .array(
     z.object({
       name: z.string().optional().describe('Domain/clock name (default "clk").'),
-      period_ns: z.number().positive().optional().describe('Clock period in ns (default 10 for the first domain, twice the base for others).'),
+      period_ns: periodSchema.optional().describe('Clock period: a number in ns, or a string with a unit such as "2.5us" or "100 MHz" (default 10 ns for the first domain, twice the base for others).'),
       async: z.boolean().optional().describe('true: no clock row, only a time grid.'),
       signals: z
         .array(
@@ -332,7 +342,7 @@ export const domainsSchema = z
 
 export interface DomainSpec {
   name?: string
-  period_ns?: number
+  period_ns?: number | string
   async?: boolean
   signals?: RowSpec[]
 }
@@ -348,8 +358,7 @@ export function buildDoc(cycles = 16, domains: DomainSpec[] = [{}]): WaveDoc {
     const name = checkName(spec.name ?? (i === 0 ? 'clk' : `clk_${String.fromCharCode(97 + i)}`), 'domain name')
     if (seen.has(name)) throw new ToolError(`Domain name "${name}" is used twice. Domain names must be unique.`)
     seen.add(name)
-    const period = spec.period_ns ?? (i === 0 ? 10 : baseDomain(doc).period * 2)
-    if (!(period > 0) || period > 1e6) throw new ToolError('period_ns must be a positive number (nanoseconds).')
+    const period = spec.period_ns === undefined ? (i === 0 ? 10 : baseDomain(doc).period * 2) : periodNs(spec.period_ns)
     doc = { ...doc, domains: [...doc.domains, { id: newId('d'), name, period, clock: spec.async !== true, rows: [] }] }
   })
   specs.forEach((spec, i) => {
@@ -1347,11 +1356,11 @@ export const OPS: OpDef[] = [
   defineOp(
     'add_domain',
     'Add a clock domain (a separate clock with its own rows). Defaults to twice the base period. Set async to draw a time grid instead of a clock.',
-    { name: z.string().min(1).optional().describe('Domain name, e.g. "clk_b".'), period_ns: z.number().positive().optional(), async: z.boolean().optional() },
+    { name: z.string().min(1).optional().describe('Domain name, e.g. "clk_b".'), period_ns: periodSchema.optional().describe(PERIOD_DOC), async: z.boolean().optional() },
     (doc, a) => {
       const name = checkName(a.name ?? `clk_${String.fromCharCode(97 + doc.domains.length)}`, 'name')
       if (doc.domains.some((d) => d.name === name)) throw new ToolError(`A domain named "${name}" already exists.`)
-      const period = a.period_ns ?? baseDomain(doc).period * 2
+      const period = a.period_ns === undefined ? baseDomain(doc).period * 2 : periodNs(a.period_ns)
       const domain: Domain = { id: newId('d'), name, period, clock: a.async !== true, rows: [] }
       return { doc: { ...doc, domains: [...doc.domains, domain] }, note: `Added domain "${name}" (${period} ns${a.async ? ', async' : ''}); it has no rows yet, add some with add_signal.` }
     },
@@ -1369,11 +1378,12 @@ export const OPS: OpDef[] = [
   }),
   defineOp(
     'set_domain_period',
-    'Set a domain\'s clock period in nanoseconds (for an async domain: the time grid spacing). Changing the base domain changes the total duration.',
-    { domain: domainArg, period_ns: z.number().positive().max(1e6) },
+    "Set a domain's clock period (for an async domain: the time grid spacing). A number is nanoseconds; a string may carry a unit (\"2.5us\", \"500 ps\") or give a frequency (\"100 MHz\"). The period is stored in ns. Changing the base domain changes the total duration.",
+    { domain: domainArg, period_ns: periodSchema.describe(PERIOD_DOC) },
     (doc, a) => {
       const d = resolveDomain(doc, a.domain)
-      return withPrune(updateDomain(doc, d.id, { period: a.period_ns }), `Domain "${d.name}" period is now ${a.period_ns} ns.`)
+      const ns = periodNs(a.period_ns)
+      return withPrune(updateDomain(doc, d.id, { period: ns }), `Domain "${d.name}" period is now ${ns} ns.`)
     },
   ),
   defineOp(

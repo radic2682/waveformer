@@ -292,34 +292,47 @@ img { -webkit-user-drag: none; }
   padding-left: 10px;
 }
 .nm-domain { font-weight: 600; font-size: var(--fs-md); color: var(--text-strong); }
-.nm-period {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
-}
-.nm-period input {
-  width: 42px;
-  height: 18px;
+.nm-period { display: inline-flex; align-items: center; gap: 1px; color: var(--text-dim); font-size: var(--fs-sm); }
+.nm-period-num, .nm-freq {
+  box-sizing: border-box;
+  height: 22px;
   padding: 0 4px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
-  text-align: right;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.nm-period input:hover { border-color: var(--divider); background: var(--paper); }
-.nm-period input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); background: var(--paper); }
-.nm-head .nm-del { margin-left: auto; }
+.nm-period-num { text-align: right; }
+.nm-freq { text-align: left; }
+.nm-period-num:hover, .nm-freq:hover { border-color: var(--divider); background: var(--paper); }
+.nm-period-num:focus, .nm-freq:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-halo); background: var(--paper); }
+/* the unit button: ps, ns, µs, ms, s in a small menu */
+.nm-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px 0 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nm-unit svg { color: var(--text-faint); }
+.nm-unit:hover, .nm-unit[aria-expanded='true'] { background: var(--chrome-hover); color: var(--ink); }
+.nm-unit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nm-dot { color: var(--text-faint); font-size: var(--fs-sm); }
+.nm-head .nm-del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: var(--band); }
 
 .nm-row.nm-clock { padding-left: 26px; gap: 6px; }
 /* The clock label starts where the badge cells of the other rows start. */
 .nm-clock .clk-glyph { margin-right: -4px; }
 .clk-glyph { width: 16px; height: 10px; flex: 0 0 auto; fill: none; stroke: var(--clock); stroke-width: 1.6; stroke-linejoin: round; }
-.nm-clkfreq { color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .nm-clock .nm-del { margin-left: auto; }
 .nm-clock:hover .nm-del { opacity: 1; }
 .nm-async {
@@ -797,3 +810,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Row-kind badge: the buttons sit inside an overflow-hidden frame, so the focus ring goes inside */
 .nm-kind button:focus-visible { outline-offset: -2px; }
+
+/* The domain header line keeps its period, unit and frequency on one line; only the name gives way */
+.nm-head > *, .nm-head .nm-period > * { flex-shrink: 0; white-space: nowrap; }
+.nm-head > .nm-domain { flex-shrink: 1; min-width: 24px; }

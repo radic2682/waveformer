@@ -11,7 +11,7 @@
  */
 import { shiftView } from '../../core/rowshift'
 import { themedRowColor } from '../../core/laneColor'
-import { type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
+import { type Domain, type WaveDoc, clockChipText, clockRowId, hasClock, rowValues, transitions } from '../../core/model'
 import { buildMarkupSvg } from './markupSvg'
 import { displayBusValue } from '../../core/busvalue'
 import { analogBox, analogDetail, analogOf, formatAxis, rowChart, rowHeightMult } from '../../core/analog'
@@ -20,6 +20,7 @@ import { mapById, nameFor } from '../../core/valuemap'
 import { VALUE_LANES, valueLaneIndex } from '../../core/valuecolor'
 import { rowStyleOf } from '../../core/rowstyle'
 import { clockRowLabel } from '../../core/clocklabel'
+import { formatFrequency, formatPeriod } from '../../core/period'
 import { type FlatEntry, flattenDomain } from '../../core/groups'
 import { dimText, dimsOf } from '../../core/annotations'
 import { formatDelta, markerDelta, markerLabel } from '../../core/markers'
@@ -178,6 +179,8 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   const fName = `${FW.normal} ${FS.md}px ${SANS}`
   const fNameB = `${FW.strong} ${FS.md}px ${SANS}`
   const fDim = `${FW.normal} ${FS.sm}px ${SANS}`
+  /** The header line of a domain: "500 ns · 2 MHz", or the grid step of an async domain ("10 ns, async"). */
+  const periodHead = (d: Domain) => (hasClock(d) ? `${formatPeriod(d.period, d.periodUnit)} · ${formatFrequency(d.period)}` : `${formatPeriod(d.period, d.periodUnit)} async`)
   const fBus = `${FW.strong} ${FS.md}px ${SANS}`
   const fLbl = fDim
 
@@ -195,11 +198,11 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
   if (o.names) {
     let longest = 0
     for (const d of doc.domains) {
-      const head = measure(d.name, fNameB) + 8 + measure(hasClock(d) ? `${trimNum(d.period)} ns` : 'async', fDim)
+      const head = measure(d.name, fNameB) + 8 + measure(periodHead(d), fDim)
       longest = Math.max(longest, head)
       if (hasClock(d)) {
         const cl = clockRowLabel(d, headerShown)
-        longest = Math.max(longest, measure(`${cl.name ? `${cl.name} ` : ''}${cl.freq}`, fName) + CLOCK_GLYPH_W)
+        longest = Math.max(longest, (cl.name ? measure(cl.name, fName) + 6 : 0) + CLOCK_GLYPH_W)
       }
       for (const r of rowsOf(d)) {
         longest = Math.max(longest, measure(r.name, fName) + (chipColW ? chipColW + chipGap : 0))
@@ -276,7 +279,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         const nx = ox
         heads.push(
           `<text x="${f(nx)}" y="${f(rt + headH / 2 + 4)}" font-size="${FS.md}" font-weight="${FW.strong}" fill="${pal.ink}">${esc(d.name)}</text>` +
-            `<text x="${f(nx + measure(d.name, fNameB) + 8)}" y="${f(rt + headH / 2 + 4)}" font-size="${FS.sm}" fill="${pal.inkDim}">${esc(hasClock(d) ? `${trimNum(d.period)} ns` : 'async')}</text>`,
+            `<text x="${f(nx + measure(d.name, fNameB) + 8)}" y="${f(rt + headH / 2 + 4)}" font-size="${FS.sm}" fill="${pal.inkDim}">${esc(periodHead(d))}</text>`,
         )
       }
       if (o.ruler !== 'off') {
@@ -339,12 +342,12 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
         if (o.names) {
           // 클럭 행: 아이콘과 주파수만. 머리줄이 없는 그림에서만 이름을 앞에 둔다.
           const cl = clockRowLabel(d, headerShown)
-          const freqText = cl.name ? `${fitName(cl.name, measure(` ${cl.freq}`, fName) + CLOCK_GLYPH_W)} ${cl.freq}` : cl.freq
-          const tw = measure(freqText, fName)
-          const gx = X0 - 14 - tw - 6 - CLOCK_GLYPH_W
+          const freqText = cl.name ? fitName(cl.name, CLOCK_GLYPH_W) : ''
+          const tw = freqText ? measure(freqText, fName) : 0
+          const gx = X0 - 14 - tw - (tw ? 6 : 0) - CLOCK_GLYPH_W
           texts.push(
             `<path d="M${f(gx + 0.5)} ${f(mid + 3.5)}H${f(gx + 3.5)}V${f(mid - 3.5)}H${f(gx + 7)}V${f(mid + 3.5)}H${f(gx + 10.5)}V${f(mid - 3.5)}H${f(gx + 13.5)}" stroke="${pal.inkDim}" stroke-width="${f(Math.max(hair * 2, 1))}" stroke-linecap="butt" stroke-linejoin="miter" fill="none"/>` +
-              `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${pal.inkDim}">${esc(freqText)}</text>`,
+              (freqText ? `<text x="${f(X0 - 14)}" y="${f(mid + 4.5)}" text-anchor="end" font-size="${FS.md}" fill="${pal.inkDim}">${esc(freqText)}</text>` : ''),
           )
         }
         let g = `<path d="${clockPath(band.slots, slotW, top, bottom)}" stroke="${pal.clock}"/>`

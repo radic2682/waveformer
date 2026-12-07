@@ -53,7 +53,7 @@ describe('buildExportSvg', () => {
   })
   it('keeps the period in its own text element', () => {
     const texts = [...parse(build().svg).querySelectorAll('text')].map((t) => t.textContent)
-    expect(texts).toContain('10 ns')
+    expect(texts).toContain('10 ns · 100 MHz')
   })
   it('truncates long bus values with an ellipsis', () => {
     expect(build({ cycleW: 24 }).svg).toContain('…')

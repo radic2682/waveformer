@@ -7,6 +7,7 @@
  */
 import { t } from '../i18n'
 import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
+import { type TimeUnit, isTimeUnit } from './period'
 
 /** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸, clock: 도메인 클럭에서 만들어 내는 클럭 행 */
 export type RowKind = 'bit' | 'bus' | 'text' | 'clock' | 'divider'
@@ -155,6 +156,8 @@ export interface Domain {
   name: string
   /** 클럭 주기(ns). async 도메인에서는 시간 격자 간격이다. */
   period: number
+  /** The unit the period is shown in (display only; the period stays in ns). Absent: the unit that fits the number. */
+  periodUnit?: TimeUnit
   /** false 면 async — 클럭 행 없이 시간 격자만 그린다 */
   clock: boolean
   rows: SignalRow[]
@@ -816,7 +819,7 @@ export function setCycles(doc: WaveDoc, cycles: number): WaveDoc {
   return c === doc.cycles ? doc : { ...doc, cycles: c }
 }
 
-export function updateDomain(doc: WaveDoc, domainId: string, patch: Partial<Pick<Domain, 'name' | 'period'>>): WaveDoc {
+export function updateDomain(doc: WaveDoc, domainId: string, patch: Partial<Pick<Domain, 'name' | 'period' | 'periodUnit'>>): WaveDoc {
   return mapDomain(doc, domainId, (d) => {
     const keys = Object.keys(patch) as (keyof typeof patch)[]
     if (keys.every((k) => d[k] === patch[k])) return d
@@ -1077,6 +1080,7 @@ export function coerceDoc(raw: unknown): WaveDoc | null {
       id: typeof d.id === 'string' ? d.id : newId('d'),
       name: typeof d.name === 'string' ? d.name : 'clk',
       period,
+      ...(isTimeUnit(d.periodUnit) ? { periodUnit: d.periodUnit } : {}),
       clock: d.clock !== false,
       rows,
       ...(groups.length ? { groups } : {}),
