@@ -22,6 +22,7 @@ import {
   Gear,
   BracketsCurly,
   ImageSquare,
+  Palette,
   LineSegment,
   PictureInPicture,
 } from '@phosphor-icons/react'
@@ -48,7 +49,7 @@ import { AboutDialog } from './shell/AboutDialog'
 import { matches, useShortcutVersion } from './shortcuts'
 import { ShortcutSheet } from './shell/ShortcutSheet'
 import { StatusBar, hintFor, hoverKindOf, type HoverKind } from './shell/StatusBar'
-import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveCopyTheme, resetStoredSettings, useCopyTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
+import { type DocDefaults, createDocWithDefaults, loadDefaults, loadSaveFolder, saveDefaults, saveImageTheme, resetStoredSettings, useImageTheme, useRowHeight, saveRowHeightPx, ROW_PX_MIN, ROW_PX_MAX } from './shell/settings'
 import { SourcePane } from './edit/SourcePane'
 import { type RecentFile, clearRecent, forgetRecent, isWaveFileName, loadRecent, rememberRecent } from './shell/recent'
 import { useViewportWidth } from './shell/useViewportWidth'
@@ -90,7 +91,8 @@ import { registerVcdControl, unregisterVcdControl } from '../vcd/control'
 import { buildDumpPng, buildDumpSvgText, buildPng, buildSvg } from './exportImage'
 import { ExportDialog } from './export/ExportDialog'
 import type { DumpExportEnv } from './export/dumpEnv'
-import { CopyThemeMenu } from './export/CopyThemeMenu'
+import { ImageThemeMenu } from './export/ImageThemeMenu'
+import { STYLES } from './export/styles'
 import { loadExportOptions } from './export/options'
 import { type EdgeStyle, END_PAD, ROW_HEIGHTS, SCREEN_GAPS, fitZoomFor, layoutDoc } from '../core/geometry'
 import { useLang, useT } from '../i18n/react'
@@ -230,8 +232,8 @@ export function App() {
   const tiny = level >= 3
   const huge = level >= 4
   const rowH = useRowHeight()
-  const copyTheme = useCopyTheme()
-  const [copyMenu, setCopyMenu] = useState<{ x: number; y: number } | null>(null)
+  const imageTheme = useImageTheme()
+  const [themeMenu, setThemeMenu] = useState<{ x: number; y: number } | null>(null)
   const [sourceOpen, setSourceOpen] = useState(false)
   const [mkHost, setMkHost] = useState<HTMLElement | null>(null)
   const [ovPref, setOvPref] = useState(loadOverviewPref)
@@ -759,14 +761,14 @@ export function App() {
       const shown = env ? null : exportDocRef.current()
       if (!env && !shown) return
       const blob = env
-        ? await buildDumpPng(historyRef.current.getState().present, env, edgeStyle, { rowH, options: { style: copyTheme } })
-        : await buildPng(shown!.doc, shown!.zoom, edgeStyle, undefined, { rowH, options: { style: copyTheme } })
+        ? await buildDumpPng(historyRef.current.getState().present, env, edgeStyle, { rowH, options: { style: imageTheme } })
+        : await buildPng(shown!.doc, shown!.zoom, edgeStyle, undefined, { rowH, options: { style: imageTheme } })
       await copyImageToClipboard(blob)
       flash(t('export.copied'))
     } catch (cause) {
       await showError(`${t('export.err.copy')}\n${cause instanceof Error ? cause.message : String(cause)}`)
     }
-  }, [doc, zoom, edgeStyle, rowH, copyTheme, flash])
+  }, [doc, zoom, edgeStyle, rowH, imageTheme, flash])
 
   /* 창을 닫을 때 저장 안 한 변경 확인 */
   useEffect(() => {
@@ -1447,24 +1449,26 @@ export function App() {
           <ImageSquare size={16} /> {t('tb.export')} <CaretDown size={12} />
         </button>
         {!compact && (
-          <span className="tb-split">
+          <>
+            <button
+              type="button"
+              className="tb-text tb-theme"
+              title={t('tb.imageThemeTip', { name: t(STYLES[imageTheme].labelKey) })}
+              aria-label={t('tb.imageThemeTip', { name: t(STYLES[imageTheme].labelKey) })}
+              aria-haspopup="menu"
+              aria-expanded={themeMenu !== null}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setThemeMenu({ x: r.left, y: r.bottom + 4 })
+              }}
+            >
+              <Palette size={16} />
+              <CaretDown size={12} />
+            </button>
             <button type="button" className="tb-text" title={t('tb.copyTip')} onClick={() => void copyImage()}>
               <Copy size={16} /> {t('tb.copy')}
             </button>
-            <button
-              type="button"
-              className="tb-text tb-caret"
-              title={t('export.copyThemeTip')}
-              aria-label={t('export.copyThemeTip')}
-              aria-haspopup="menu"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setCopyMenu({ x: r.right - 190, y: r.bottom + 4 })
-              }}
-            >
-              <CaretDown size={12} />
-            </button>
-          </span>
+          </>
         )}
         <button
           type="button"
@@ -1617,11 +1621,11 @@ export function App() {
             onPng: () => void exportImage('png'),
             onSvg: () => void exportImage('svg'),
             onCopy: () => void copyImage(),
-            onCopyTheme: () => setCopyMenu({ x: exportMenu.x, y: exportMenu.y }),
+            onImageTheme: () => setThemeMenu({ x: exportMenu.x, y: exportMenu.y }),
           })}
         />
       )}
-      {copyMenu && <CopyThemeMenu x={copyMenu.x} y={copyMenu.y} current={copyTheme} onPick={saveCopyTheme} onClose={() => setCopyMenu(null)} />}
+      {themeMenu && <ImageThemeMenu x={themeMenu.x} y={themeMenu.y} current={imageTheme} onPick={saveImageTheme} onClose={() => setThemeMenu(null)} />}
       {recentMenu && (
         <ContextMenu
           x={recentMenu.x}

@@ -8,7 +8,7 @@ import { MAX_CYCLES, MIN_CYCLES, NAME_WIDTH_MAX, NAME_WIDTH_MIN, clampNameWidth 
 import { isDesktop } from '../../bridge/window'
 import { pickFolder } from '../../bridge/files'
 import { loadDraft } from '../../core/draft'
-import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles, saveCopyTheme, saveRowDensity, saveSaveFolder, useCopyTheme, useRowDensity, useSaveFolder } from '../shell/settings'
+import { type DocDefaults, PERIOD_MAX, PERIOD_MIN, clampCycles, saveImageTheme, saveRowDensity, saveSaveFolder, useImageTheme, useRowDensity, useSaveFolder } from '../shell/settings'
 import { type OverviewPref } from '../shell/viewPrefs'
 import { STYLES, STYLE_ORDER } from '../export/styles'
 import { ThemeSwatch } from '../export/ThemeSwatch'
@@ -113,7 +113,7 @@ export function NewDocSection({ edgeStyle, onEdgeStyle, defaults, onDefaults }: 
 export function EditingSection({ ovPref, onOvPref }: SectionProps) {
   const t = useT()
   const density = useRowDensity()
-  const copyTheme = useCopyTheme()
+  const imageTheme = useImageTheme()
   const densities: Option<RowDensity>[] = [
     { value: 'compact', label: t('set.density.compact') },
     { value: 'normal', label: t('set.density.normal') },
@@ -136,8 +136,8 @@ export function EditingSection({ ovPref, onOvPref }: SectionProps) {
         </Row>
       </Group>
       <Group title={t('st.grp.copy')}>
-        <Row title={t('export.copyTheme')} desc={t('st.copyThemeDesc')}>
-          <Select value={copyTheme} options={themes} onChange={(id) => saveCopyTheme(id as typeof copyTheme)} label={t('export.copyTheme')} width={188} />
+        <Row title={t('export.imageTheme')} desc={t('st.imageThemeDesc')}>
+          <Select value={imageTheme} options={themes} onChange={(id) => saveImageTheme(id as typeof imageTheme)} label={t('export.imageTheme')} width={188} />
         </Row>
       </Group>
     </>

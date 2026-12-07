@@ -19,6 +19,7 @@ import {
 import { repairGroups } from '../../core/groups'
 
 import { type ExportStyleId, isStyleId } from './styles'
+import { loadImageTheme } from '../shell/settings'
 export type { ExportStyleId }
 export type ExportFormat = 'png' | 'svg'
 export type RulerMode = 'off' | 'cycle' | 'time'
@@ -88,8 +89,9 @@ export const IMG_W_MAX = 40000
 
 const KEY = 'waveformer.export'
 
+/** The theme is the app's image theme setting, not part of the remembered options. */
 /** 문서마다 다른 값(범위·선택·제목·사이클 폭)은 기억하지 않는다. */
-const REMEMBERED = ['format', 'style', 'scale', 'transparent', 'padding', 'ruler', 'grid', 'names', 'edge', 'markup'] as const
+const REMEMBERED = ['format', 'scale', 'transparent', 'padding', 'ruler', 'grid', 'names', 'edge', 'markup'] as const
 
 const clampInt = (n: unknown, lo: number, hi: number, fallback: number): number => {
   const v = typeof n === 'number' ? n : Number(n)
@@ -127,9 +129,9 @@ export function normalizeOptions(raw: Partial<Record<keyof ExportOptions, unknow
 export function loadExportOptions(): ExportOptions {
   try {
     const text = localStorage.getItem(KEY)
-    return normalizeOptions(text ? (JSON.parse(text) as Record<string, unknown>) : null)
+    return { ...normalizeOptions(text ? (JSON.parse(text) as Record<string, unknown>) : null), style: loadImageTheme() }
   } catch {
-    return { ...DEFAULT_OPTIONS }
+    return { ...DEFAULT_OPTIONS, style: loadImageTheme() }
   }
 }
 

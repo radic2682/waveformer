@@ -4,11 +4,11 @@ import { useT } from '../../i18n/react'
 import { STYLES, STYLE_ORDER, type ExportStyleId } from './styles'
 import { ThemeSwatch } from './ThemeSwatch'
 
-/** Dropdown under the toolbar Copy button: pick the theme that Copy uses. */
-export function CopyThemeMenu({ x, y, current, onPick, onClose }: { x: number; y: number; current: ExportStyleId; onPick: (id: ExportStyleId) => void; onClose: () => void }) {
+/** Dropdown of the image theme picker next to the toolbar Copy button: the theme Copy and Export start with. */
+export function ImageThemeMenu({ x, y, current, onPick, onClose }: { x: number; y: number; current: ExportStyleId; onPick: (id: ExportStyleId) => void; onClose: () => void }) {
   const t = useT()
   const entries: MenuEntry[] = [
-    { note: t('export.copyTheme') },
+    { note: t('export.imageTheme') },
     ...STYLE_ORDER.map((id) => ({
       key: id,
       icon: <ThemeSwatch id={id} />,

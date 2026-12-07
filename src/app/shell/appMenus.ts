@@ -15,7 +15,7 @@ export function newMenuItems(c: { onNew: () => void; onStartScreen: () => void }
   ]
 }
 
-export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; onSvg: () => void; onCopy: () => void; onCopyTheme: () => void }): MenuEntry[] {
+export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; onSvg: () => void; onCopy: () => void; onImageTheme: () => void }): MenuEntry[] {
   return joinMenu(
     [{ key: 'options', icon: SlidersHorizontal, label: t('menu.exportOptions'), shortcut: keysOf('file.export'), onSelect: c.onOptions }],
     [
@@ -24,7 +24,7 @@ export function exportMenuItems(c: { onOptions: () => void; onPng: () => void; o
     ],
     [
       { key: 'copy', icon: ImageSquare, label: t('ctx.copyImage'), shortcut: keysOf('file.copyImage'), onSelect: c.onCopy },
-      { key: 'copy-theme', icon: Palette, label: t('menu.copyTheme'), onSelect: c.onCopyTheme },
+      { key: 'copy-theme', icon: Palette, label: t('menu.imageTheme'), onSelect: c.onImageTheme },
     ],
   )
 }

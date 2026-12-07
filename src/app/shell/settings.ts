@@ -110,11 +110,11 @@ export function useRowHeight(): number {
   return useSyncExternalStore(subscribeDensity, () => loadRowPx() ?? ROW_HEIGHTS[density], () => ROW_HEIGHTS.normal)
 }
 
-/* ── 복사 테마 ── 툴바 복사 단추가 쓰는 내보내기 테마. 이 컴퓨터에 기억한다. */
+/* ── Image theme ── the theme Copy and Export start with. Stored on this computer (the old key name stays so saved choices carry over). */
 const COPY_THEME_KEY = 'waveformer.copyTheme'
-const copyThemeListeners = new Set<() => void>()
+const imageThemeListeners = new Set<() => void>()
 
-export function loadCopyTheme(): ExportStyleId {
+export function loadImageTheme(): ExportStyleId {
   try {
     const v = localStorage.getItem(COPY_THEME_KEY)
     return isStyleId(v) ? v : 'paper'
@@ -123,20 +123,20 @@ export function loadCopyTheme(): ExportStyleId {
   }
 }
 
-export function saveCopyTheme(id: ExportStyleId): void {
+export function saveImageTheme(id: ExportStyleId): void {
   try {
     localStorage.setItem(COPY_THEME_KEY, id)
   } catch {}
-  copyThemeListeners.forEach((fn) => fn())
+  imageThemeListeners.forEach((fn) => fn())
 }
 
-function subscribeCopyTheme(fn: () => void): () => void {
-  copyThemeListeners.add(fn)
-  return () => copyThemeListeners.delete(fn)
+function subscribeImageTheme(fn: () => void): () => void {
+  imageThemeListeners.add(fn)
+  return () => imageThemeListeners.delete(fn)
 }
 
-export function useCopyTheme(): ExportStyleId {
-  return useSyncExternalStore(subscribeCopyTheme, loadCopyTheme, () => 'paper')
+export function useImageTheme(): ExportStyleId {
+  return useSyncExternalStore(subscribeImageTheme, loadImageTheme, () => 'paper')
 }
 
 /* ── 기본 저장 폴더 ── 정하면 저장 대화상자 없이 이 폴더에 바로 저장한다. 이 컴퓨터에 기억한다. */
@@ -193,7 +193,7 @@ export function resetStoredSettings(): void {
     for (const k of SETTING_KEYS) localStorage.removeItem(k)
   } catch {}
   densityListeners.forEach((fn) => fn())
-  copyThemeListeners.forEach((fn) => fn())
+  imageThemeListeners.forEach((fn) => fn())
   saveFolderListeners.forEach((fn) => fn())
   setLangSetting('system')
   reloadShortcuts()
