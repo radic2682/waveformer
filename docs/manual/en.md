@@ -73,7 +73,7 @@ The popover also sets the width in bits (2 to 1024).
 ## Clock domains
 
 - Add a domain: toolbar `+ clock`. Each domain has its own header row with the name, the period and the frequency, for example `clk_b  500 ns ▾  ·  2 MHz`.
-- Period: type a number and pick a unit (`ps`, `ns`, `µs`, `ms`, `s`) from the menu, or type the unit yourself (`2.5us`, `100 MHz`). Picking a unit applies it to the number in the box. The frequency box is editable too: typing `2 MHz` sets the period. The document keeps ns; the unit you picked last is remembered for each domain.
+- Period: type a number and pick a unit (`ps`, `ns`, `µs`, `ms`, `s`) from the menu, or type the unit yourself (`2.5us`, `100 MHz`). Picking a unit keeps the period and only changes how it is shown (500 ns becomes 0.5 µs). The frequency box is editable too: typing `2 MHz` sets the period. The document keeps ns; the unit you picked last is remembered for each domain.
 - An async domain shows its grid step with units and no frequency. The clock row shows only the clock icon.
 - Async: hover a clock row and press the trash button. The domain then has no clock and shows only the time grid.
   The clock button in the header row brings it back.

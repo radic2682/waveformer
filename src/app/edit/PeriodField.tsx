@@ -1,6 +1,6 @@
 import { CaretDown } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
-import { type TimeUnit, PERIOD_MAX_NS, PERIOD_MIN_NS, TIME_UNITS, formatFrequency, parsePeriod, periodParts, roundNs, toNs, unitLabel, unitOfText } from '../../core/period'
+import { type TimeUnit, PERIOD_MAX_NS, PERIOD_MIN_NS, TIME_UNITS, formatFrequency, parsePeriod, periodParts, roundNs, unitLabel, unitOfText } from '../../core/period'
 import { ContextMenu } from '../menu/ContextMenu'
 import { type MenuEntry, menuLabel } from '../menu/model'
 import { useT } from '../../i18n/react'
@@ -68,13 +68,8 @@ export function PeriodField({ period, periodUnit, clocked, onChange }: { period:
     onChange({ period: roundNs(ns) })
     return true
   }
-  // choosing a unit applies it to the number in the box
-  const pickUnit = (u: TimeUnit) => {
-    const n = Number(parts.value)
-    const ns = toNs(n, u)
-    if (Number.isFinite(n) && inRange(ns)) onChange({ period: roundNs(ns), periodUnit: u })
-    else onChange({ period, periodUnit: u })
-  }
+  // choosing a unit only changes how the period is shown: 500 ns becomes 0.5 µs, the period stays the same
+  const pickUnit = (u: TimeUnit) => onChange({ period, periodUnit: u })
   const entries: MenuEntry[] = TIME_UNITS.map((u) => ({ key: u, label: unitLabel(u), current: u === parts.unit, onSelect: () => pickUnit(u) }))
   const freq = clocked ? formatFrequency(period) : null
 
