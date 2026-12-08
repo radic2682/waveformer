@@ -1,6 +1,6 @@
 {
   "name": "waveformer-mcp",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "MCP server to create, edit and render Waveformer timing diagrams (WaveDrom-compatible WaveJSON)",
   "license": "MIT",
   "repository": {
