@@ -1,6 +1,6 @@
 pub mod mcp;
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::Manager;
@@ -21,15 +21,32 @@ fn is_openable(path: &Path) -> bool {
     ) && path.is_file()
 }
 
+/// The path without `.` and `..` parts (`std::path::absolute` is newer than our minimum Rust).
+fn tidy(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+    out
+}
+
 /// Picks the openable file paths out of command-line arguments. `args` must not include the
-/// executable. Relative paths are resolved against `cwd` when given.
-fn files_from_args<I: IntoIterator<Item = String>>(args: I, cwd: Option<&str>) -> Vec<String> {
+/// executable. Relative paths are resolved against `cwd` when given, and `.`/`..` are removed: the path is
+/// stored in the tab, the session and the recent list, where it has to work from any directory.
+fn files_from_args<I: IntoIterator<Item = String>>(args: I, cwd: Option<&Path>) -> Vec<String> {
     args.into_iter()
         .filter(|a| !a.starts_with('-'))
         .map(|a| match cwd {
-            Some(dir) if Path::new(&a).is_relative() => Path::new(dir).join(&a),
+            Some(dir) if Path::new(&a).is_relative() => dir.join(&a),
             _ => Path::new(&a).to_path_buf(),
         })
+        .map(|p| tidy(&p))
         .filter(|p| is_openable(p))
         .filter_map(|p| p.to_str().map(|s| s.to_string()))
         .collect()
@@ -88,7 +105,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
         use tauri::Emitter;
-        let files = files_from_args(argv.into_iter().skip(1), Some(&cwd));
+        let files = files_from_args(argv.into_iter().skip(1), Some(Path::new(&cwd)));
         if !files.is_empty() {
             allow_files(app, &files);
             let _ = app.emit("open-files", files);
@@ -117,7 +134,8 @@ pub fn run() {
         ])
         .setup(|app| {
             mcp::commands::init(app)?;
-            let files = files_from_args(std::env::args().skip(1), None);
+            let cwd = std::env::current_dir().ok();
+            let files = files_from_args(std::env::args().skip(1), cwd.as_deref());
             #[cfg(desktop)]
             allow_files(app.handle(), &files);
             *app.state::<LaunchFiles>().0.lock().unwrap() = files;
@@ -146,4 +164,22 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_launch_paths_become_absolute() {
+        let dir = std::env::temp_dir().join(format!("wf-args-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let file = dir.join("diagram.wavejson");
+        std::fs::write(&file, "{}").unwrap();
+        let want = vec![file.to_str().unwrap().to_string()];
+        for arg in ["diagram.wavejson", "./diagram.wavejson", "sub/../diagram.wavejson"] {
+            assert_eq!(files_from_args([arg.to_string()], Some(&dir)), want, "{arg}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
