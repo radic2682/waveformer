@@ -90,7 +90,7 @@ export function useFind(doc: WaveDoc): FindState {
 }
 
 /** 이름 열 위에 뜨는 작은 찾기 줄 */
-export function FindBar({ find, width }: { find: FindState; width: number }) {
+export function FindBar({ find }: { find: FindState }) {
   const t = useT()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -102,7 +102,7 @@ export function FindBar({ find, width }: { find: FindState; width: number }) {
   const count = find.matches.length
   const none = find.query.trim() !== '' && count === 0
   return (
-    <div className="find-bar" style={{ width: Math.max(176, width - 16) }} role="search" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="find-bar" role="search" onPointerDown={(e) => e.stopPropagation()}>
       <input
         ref={input}
         className={`find-input${none ? ' find-none' : ''}`}

@@ -51,7 +51,7 @@ async function openDump(page, file) {
 }
 
 const openPicker = async (page) => {
-  await page.click('.add-chip')
+  await page.click('.add-split-main')
   await page.waitForSelector('.pk-dialog')
   await page.waitForTimeout(300)
 }
@@ -132,7 +132,7 @@ async function picker(theme, size, tag) {
 async function addMany(page) {
   if (args.includes('--base')) {
     // the popover picker of the old build
-    await page.click('.add-chip')
+    await page.click('.add-split-main')
     await page.waitForSelector('.vp')
     await page.fill('.vp-search input', 'sig_')
     await page.waitForTimeout(500)

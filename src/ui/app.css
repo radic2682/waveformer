@@ -401,10 +401,9 @@ img { -webkit-user-drag: none; }
 }
 .icon-btn:hover { background: var(--chrome-hover); color: var(--danger); }
 .nm-del { opacity: 0; }
-/* Order: handle, colour dot, badge cells, name. The delete button floats over the right end on hover. */
+/* Order: handle, colour dot, badge cells, name. A signal row has no button over its name: Del and the context menu delete it. */
 .nm-row .nm-kind { order: 1; }
 .nm-row .nm-name { order: 2; }
-.nm-row:not(.nm-divider) .nm-del { order: 3; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: inherit; }
 .nm-row:hover .nm-del, .nm-head:hover .nm-del { opacity: 1; }
 
 .inline-text {

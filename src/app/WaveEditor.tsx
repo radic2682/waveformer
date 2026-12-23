@@ -127,6 +127,7 @@ import { dividerStyleEntries } from './edit/dividerMenu'
 import { addRowMenuItems } from './edit/addRowMenu'
 import { BulkBar, ColorPop, type RowActions, rowMenuItems } from './edit/RowTools'
 import { HoverReadout, type HoverReadoutHandle } from './HoverReadout'
+import { useLinkMode } from './edit/linkMode'
 import { ValueMapDialog } from './ValueMapDialog'
 import { busViewMenuItems } from './edit/busViewMenu'
 import { readoutAt } from '../core/readout'
@@ -432,8 +433,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const [rangeHover, setRangeHover] = useState<RangeHit | null>(null)
   const [rangeEdit, setRangeEdit] = useState<{ kind: 'marker' | 'region'; id: string; x: number; y: number } | null>(null)
   const lastT = useRef<number | null>(null)
-  /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. */
-  const [linkMode, setLinkMode] = useState<'arrow' | 'dim'>('arrow')
+  /** 연결 도구가 만드는 것: 화살표 또는 시간 치수. Alt 를 누르고 끌면 반대로 만든다. 고르는 곳은 둘째 줄의 EditStrip. */
+  const linkMode = useLinkMode()
   const [selDim, setSelDim] = useState<string | null>(null)
   const [dimEdit, setDimEdit] = useState<{ dimId: string; x: number; y: number } | null>(null)
   const [editGroup, setEditGroup] = useState<string | null>(null)
@@ -2755,7 +2756,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       onContextMenu={onCanvasMenu}
     >
       <div className="edit-overlay edit-overlay-top">
-        <FindBar find={find} width={NAME_W} />
+        <FindBar find={find} />
         {markupOn && <MarkupBar host={markupHost ?? null} tools={markupTools} doc={doc} layout={layout} apply={vApply} begin={vBegin} end={vEnd} onDone={finishMarkup} />}
       </div>
       <div className="wave-inner" style={{ width: NAME_W + svgW, height: layout.height + endPad + bulkPad }} onPointerDown={(e) => e.button === 0 && e.target === e.currentTarget && tool !== 'painter' && !zoomBox && clearAllSelection()}>
@@ -2918,9 +2919,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   }}
                 />
                 {row.kind === 'divider' && <span className="nm-divline" aria-hidden />}
-                <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
+                {row.kind === 'divider' && <button type="button" className="icon-btn nm-del" title={tr('row.deleteTip')} onClick={() => listApply((d) => deleteRow(d, row.id))}>
                   <Trash size={13} />
-                </button>
+                </button>}
                 {analogOf(row) && <AnalogAxis row={row} layout={layout} domainId={it.domain.id} win={win} />}
               </div>
             )
@@ -2999,10 +3000,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           {drag && <div className="ins-line-name" style={{ top: drag.y - 1 }} />}
 
           {isDump ? (
-            <div className="add-chips" role="group" ref={chipsRef} style={{ top: chipsTop }}>
+            <div className="add-split" role="group" ref={chipsRef} style={{ top: chipsTop }}>
               <button
                 type="button"
-                className="add-chip"
+                className="add-split-main"
                 title={tr('vcd.addSignalTip')}
                 disabled={!onPickSignals}
                 onClick={(ev) => {
@@ -3214,31 +3215,6 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       </div>
 
       {menu && hasPickable(menuEntries(menu.items)) && <ContextMenu x={menu.x} y={menu.y} label={menuLabel(tr(menu.target))} entries={menuEntries(menu.items)} onClose={() => setMenu(null)} />}
-
-      {tool === 'link' && (
-        <div className="edit-overlay edit-overlay-bottom">
-          <div className="link-mode seg" role="group" aria-label={tr('link.label')} onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className={linkMode === 'arrow' ? 'on' : ''}
-              aria-pressed={linkMode === 'arrow'}
-              title={tr('link.arrowTip')}
-              onClick={() => setLinkMode('arrow')}
-            >
-              {tr('link.arrow')}
-            </button>
-            <button
-              type="button"
-              className={linkMode === 'dim' ? 'on' : ''}
-              aria-pressed={linkMode === 'dim'}
-              title={tr('link.dimTip')}
-              onClick={() => setLinkMode('dim')}
-            >
-              {tr('link.dim')}
-            </button>
-          </div>
-        </div>
-      )}
 
       {tool === 'painter' && (
         <div className="edit-overlay edit-overlay-bottom">

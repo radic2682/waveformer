@@ -157,7 +157,7 @@ async function viewShots(theme) {
       await page.click('button[aria-label="View mode"]')
       await page.waitForTimeout(1500)
       const tabName = await page.$eval('.tab.active, .tab[aria-selected="true"]', (e) => e.textContent).catch(() => '')
-      const edit = await page.$$eval('.nm-add, .add-chips', (e) => e.length)
+      const edit = await page.$$eval('.nm-add, .add-split', (e) => e.length)
       await page.screenshot({ path: join(outDir, `dump-${theme}-converted.png`) })
       check('dump: the toggle converts the tab to an editable diagram', /\.json/.test(tabName ?? '') || (await page.$('.fmtbar')) !== null, tabName ?? '')
       check('dump: converted tab shows the diagram (clock row)', (await page.$$('.nm-clock')).length >= 1, `clock rows ${(await page.$$('.nm-clock')).length}, chips ${edit}`)

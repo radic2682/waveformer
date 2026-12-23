@@ -133,24 +133,7 @@
 .add-split button:hover { background: var(--chrome-hover); color: var(--ink); }
 .add-split button:active { background: var(--chrome-press); }
 .add-split button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* ── Add-row chips at the end of the name column ──────────────────── */
-.add-chips { position: absolute; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 3px; }
-.add-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: var(--h-chip);
-  padding: 0 7px 0 5px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-pill);
-  background: var(--paper);
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.add-chip:hover { border-color: var(--accent); color: var(--accent-text); }
+.add-split button:disabled { opacity: .4; }
 
 /* ── Edit tool: sub-mode strip at the start of the format bar ─────── */
 .fb-item.fb-lead { gap: 12px; }
