@@ -59,7 +59,10 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
     setState((s) => (s.past[s.past.length - 1] === s.present ? { ...s, past: s.past.slice(0, -1) } : s))
   }, [])
 
+  // Undo or redo in the middle of a drag ends the group first. If it stayed open, everything edited afterwards
+  // would replace the step it landed on instead of making steps of its own, and that state would be lost.
   const undo = useCallback(() => {
+    inTxn.current = false
     setState((s) => {
       const prev = s.past[s.past.length - 1]
       if (prev === undefined) return s
@@ -68,6 +71,7 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
   }, [])
 
   const redo = useCallback(() => {
+    inTxn.current = false
     setState((s) => {
       const next = s.future[0]
       if (next === undefined) return s
