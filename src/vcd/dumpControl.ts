@@ -14,7 +14,7 @@ import { ToolError } from '../../mcp/errors'
 import { globToRegExp, pathOf, resolveVar } from '../../mcp/vcdCore'
 import { convertDump } from './convert'
 import type { VcdControl, VcdImportSpec, VcdStateInfo } from './control'
-import { addDumpRows, dumpRowFor, tickNs } from './dumpDoc'
+import { addDumpRows, dumpRowFor, removeDumpRows, tickNs } from './dumpDoc'
 import type { DumpSource } from './dumpSource'
 import { deserializeSession } from './session'
 import { docFromSession, sessionFromDoc } from './sessionDoc'
@@ -130,7 +130,10 @@ export function createDumpControl(d: DumpControlDeps): VcdControl {
       d.apply((doc) => addDumpRows(doc, vars.map((v) => dumpRowFor(h, v))))
       const s = src()
       s.need(vars.map((v) => rows().find((r) => r.src && s.varOfPath(r.src.path)?.index === v.index)?.src?.path).filter((p): p is string => !!p))
-      await until(() => vars.every((v) => s.tracks.has(v.store)) || s.state.error !== null, 'the signals to load')
+      // apply lands on the next render: wait until the document shows the rows too, or a caller reads the old one.
+      // A track can already be cached (an alias, or a row removed earlier), so loading alone does not yield.
+      const shown = () => vars.every((v) => rows().some((r) => r.src && s.varOfPath(r.src.path)?.index === v.index))
+      await until(() => (shown() && vars.every((v) => s.tracks.has(v.store))) || s.state.error !== null, 'the signals to load')
       if (s.state.error && !vars.every((v) => s.tracks.has(v.store))) throw new ToolError(`Could not load the signals: ${s.state.error}`)
       return vars.map((v) => pathOf(h, v))
     },
@@ -139,10 +142,7 @@ export function createDumpControl(d: DumpControlDeps): VcdControl {
       const gone = new Set(refs.map((r) => resolveVar(h, r).index))
       const s = src()
       const names = rows().filter((r) => r.src && gone.has(s.varOfPath(r.src.path)?.index ?? -1)).map(pathOfRow)
-      d.apply((doc) => {
-        const d0 = doc.domains[0]!
-        return { ...doc, domains: [{ ...d0, rows: d0.rows.filter((r) => !(r.src && gone.has(s.varOfPath(r.src.path)?.index ?? -1))) }, ...doc.domains.slice(1)] }
-      })
+      d.apply((doc) => removeDumpRows(doc, (doc.domains[0]?.rows ?? []).flatMap((r) => (r.src && gone.has(s.varOfPath(r.src.path)?.index ?? -1) ? [r.src.path] : []))))
       return names
     },
     setRadix(radix, row) {
