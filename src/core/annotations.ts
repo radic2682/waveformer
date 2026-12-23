@@ -2,14 +2,16 @@
  * 시간 치수(타이밍 어노테이션). 두 전이 사이를 가로 양방향 화살표로 잇고, 사이의 시간을 ns 로 적는다.
  * 시간은 각 끝점이 속한 도메인의 주기에서 계산하므로 도메인이 달라도 되고, 파형이나 주기를 고치면 따라 바뀐다.
  */
-import { type Anchor, type DimSide, type Dimension, type WaveDoc, domainOfRow, newId } from './model'
+import { type Anchor, type DimSide, type Dimension, type WaveDoc, domainOfRow, findRow, newId, rowShift } from './model'
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 
-/** 끝점의 시각(ns). 행이 없으면 null. */
+/** 끝점의 시각(ns, 행 밀기 포함). 행이 없으면 null. */
 export function anchorTime(doc: WaveDoc, a: Anchor): number | null {
   const d = domainOfRow(doc, a.rowId)
-  return d ? round3((a.b * d.period) / 2) : null
+  if (!d) return null
+  const row = findRow(doc, a.rowId)?.row
+  return round3((a.b / 2 + (row ? rowShift(row) : 0)) * d.period)
 }
 
 /** 두 끝점 사이의 시간(ns, 항상 0 이상). 끝점이 없으면 null. */

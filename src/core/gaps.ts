@@ -63,10 +63,19 @@ export function removeGap(doc: WaveDoc, domainId: string, b: number, row: string
 /** 사이클을 끼우거나 지울 때 경계 at 이후의 끊김을 by 칸 민다. dead 구간 [lo, hi) 의 끊김은 지운다. */
 export function shiftGaps(domain: Domain, at: number, by: number, dead?: [number, number]): Domain {
   if (!domain.gaps) return domain
-  const gaps = domain.gaps
+  const moved = domain.gaps
     .filter((g) => !(dead && g.b > dead[0] && g.b < dead[1]))
     .map((g) => (g.b >= at ? { ...g, b: g.b + by } : g))
     .filter((g) => g.b >= 1)
+  // 같은 경계에 모인 끊김은 하나만 남긴다. 도메인 전체 끊김은 행 끊김을 대신한다.
+  const whole = new Set(moved.filter((g) => g.row === null).map((g) => g.b))
+  const seen = new Set<string>()
+  const gaps = moved.filter((g) => {
+    const key = `${g.row ?? ''}@${g.b}`
+    if ((g.row !== null && whole.has(g.b)) || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   if (gaps.length) return { ...domain, gaps }
   const { gaps: _drop, ...rest } = domain
   return rest

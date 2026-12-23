@@ -248,11 +248,12 @@ export function resizeSegment(
   const item: SegRef = edge === 'start' ? { ...ref, start: pos } : { ...ref, end: pos }
   if (pos === (edge === 'start' ? ref.start : ref.end)) return { doc, item: ref }
   if (edge === 'start') {
-    if (pos < ref.start) fillCells(a, pos, ref.start, v)
+    if (pos < ref.start) fillCells(a, pos, ref.end, v)
     else vacateCells(a, ref.start, pos, empty)
   } else if (pos > ref.end) {
     if (mode === 'insert') insertCellsB(a, ref.end, pos - ref.end, v)
-    else fillCells(a, ref.end, pos, v)
+    // 늘어난 구간 전체를 채운다: 옛 끝에 있던 나눔도 없어져야 하나로 이어진다
+    else fillCells(a, ref.start, pos, v)
   } else vacateCells(a, pos, ref.end, empty)
   // 늘어난 구간은 덮어쓴 자리 옆의 같은 값과 합쳐지지 않는다
   if (edge === 'start' ? pos < ref.start : pos > ref.end) separate(a, item.start, item.end)
