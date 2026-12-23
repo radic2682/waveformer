@@ -5,7 +5,8 @@ import { formatTime } from '../../core/timefmt'
 export type StatusChipId = 'cycles' | 'domains' | 'arrows' | 'span' | 'shown'
 
 export function statusChipIds(doc: Pick<WaveDoc, 'dump' | 'domains'>): StatusChipId[] {
-  if (doc.dump) return ['span', 'shown']
+  // the time range already stands on the ruler and the overview
+  if (doc.dump) return ['shown']
   return doc.domains.length > 1 ? ['cycles', 'domains', 'arrows'] : ['cycles', 'arrows']
 }
 

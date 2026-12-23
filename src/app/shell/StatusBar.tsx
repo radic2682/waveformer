@@ -96,7 +96,7 @@ export function StatusBar({
   /** 새 버전이 있으면 그 버전. 없으면 칩을 그리지 않는다. */
   update?: string | null
   onUpdate?: () => void
-  /** 보기 모드가 켜져 있으면 알약을 보인다. 누르면 끈다. */
+  /** 보기 모드가 켜져 있으면 알약을 보인다(덤프 탭은 늘 보기 모드라 빼고). */
   viewMode?: boolean
   /** more chips for the right side (the status of a dump) */
   extra?: React.ReactNode
@@ -127,7 +127,7 @@ export function StatusBar({
           </button>
         )}
         {extra}
-        {viewMode && (
+        {viewMode && !chips.includes('shown') && (
           <span className="status-chip view-pill static" title={t('status.viewModeTip')}>
             <Eye size={12} weight="bold" />
             {t('status.viewMode')}

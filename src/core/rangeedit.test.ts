@@ -143,8 +143,8 @@ describe('status chips per tab kind', () => {
     expect(statusChipIds(base())).toEqual(['cycles', 'arrows'])
     expect(statusChipIds({ ...base(), domains: [base().domains[0]!, base().domains[0]!] })).toContain('domains')
   })
-  it('a dump shows its range and signal count and none of the diagram counters', () => {
-    expect(statusChipIds(dump())).toEqual(['span', 'shown'])
+  it('a dump shows its signal count and none of the diagram counters', () => {
+    expect(statusChipIds(dump())).toEqual(['shown'])
     expect(dumpSpanText(dump())).toBe('2 µs')
     expect(dumpSpanText(base())).toBe('')
     expect(shownSignals(dump())).toBe(0)
