@@ -223,7 +223,9 @@ export function cropDoc(doc: WaveDoc, range: CycleRange, pick: RowPick | null): 
     const off = Math.min(total - 1, Math.round(timeOffset / (d.period / 2)))
     slotOff.set(d.id, off)
     const n = slotCount(shell, d)
-    return { ...d, rows: d.rows.map((r) => sliceRow(r, total, off, n)) }
+    const { gaps, ...rest } = d
+    const kept = (gaps ?? []).map((g) => ({ ...g, b: g.b - off })).filter((g) => g.b >= 1 && g.b < n)
+    return { ...rest, rows: d.rows.map((r) => sliceRow(r, total, off, n)), ...(kept.length ? { gaps: kept } : {}) }
   })
   const out: WaveDoc = { ...shell, domains: cropped }
 

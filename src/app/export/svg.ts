@@ -310,6 +310,7 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
     for (const r of rows) {
       if (r.kind === 'group' && r.entry) {
         const e = r.entry
+        rowTop.set(r.id, y)
         const gcy = y + GROUP_ROW_H / 2
         rowCy.set(r.id, gcy)
         bandRects.push(`<rect x="${f(ox)}" y="${f(y)}" width="${f(nameW + W)}" height="${GROUP_ROW_H}" fill="${pal.rulerBand ?? pal.grid}" stroke="none"/>`)
@@ -631,7 +632,8 @@ export function* buildGen(doc0: WaveDoc, o: ExportOptions, ctx: BuildContext): G
       pxPerNs: layout.pxPerNs,
       timeOffset: crop.timeOffset,
       spanNs: doc.cycles * doc.domains[0]!.period,
-      rowTop: (id) => rowTop.get(id) ?? null,
+      // a row inside a closed group stays on the group line, as on screen
+      rowTop: (id) => rowTop.get(id) ?? rowTop.get(hiddenAt.get(id) ?? '') ?? null,
       rowH: ROW_H,
       colorOf: (c) => (c === 'text' ? pal.ink : (themedRowColor(c, style.lanes) ?? pal.ink)),
       paper: knock,

@@ -14,6 +14,7 @@ import { LANE_HEX, themedRowColor } from '../../core/laneColor'
 import { type LaneName } from '../../core/laneColor'
 import { type SignalRow, type WaveDoc, nameWidthOf } from '../../core/model'
 import { type EdgeStyle, HEADER_H, layoutDoc } from '../../core/geometry'
+import { rowTopOf } from '../../core/markup'
 import { repairGroups } from '../../core/groups'
 import type { RowFeeds } from '../../core/feeds'
 import { FS, FW } from '../../core/typography'
@@ -82,10 +83,10 @@ const luma = (hex: string): number => {
 }
 
 /** The colours the shared drawing needs, from an export theme. */
-export function dumpTheme(o: Pick<ExportOptions, 'style'>, palette?: ExportPalette, background?: string | null) {
+export function dumpTheme(o: Pick<ExportOptions, 'style' | 'transparent'>, palette?: ExportPalette, background?: string | null) {
   const style = STYLES[o.style]
   const pal = palette ?? style.pal
-  const bg = background !== undefined ? background : pal.bg
+  const bg = background !== undefined ? background : o.transparent ? null : pal.bg
   const knock = bg ?? pal.bg
   const dark = luma(pal.bg) < 0.5
   const lanes = style.lanes
@@ -245,12 +246,12 @@ export function buildDumpSvg(doc0: WaveDoc, o: ExportOptions, ctx: DumpBuildCont
   // markup (shapes, text boxes, pen) in the picture's own coordinates
   let markupOut = ''
   if (o.markup && doc.markup?.length) {
-    const rowTop = new Map(layout.items.filter((i) => i.kind === 'row').map((i) => [i.id, i.y]))
     markupOut = buildMarkupSvg(doc.markup, {
       pxPerNs: layout.pxPerNs,
       timeOffset: left / layout.pxPerNs,
       spanNs: waveW / layout.pxPerNs,
-      rowTop: (id) => rowTop.get(id) ?? null,
+      // the same lines the screen anchors to: rows, header, group lines, and rows inside a closed group
+      rowTop: (id) => rowTopOf(layout, id),
       rowH,
       colorOf: (c) => (c === 'text' ? pal.ink : (themedRowColor(c, style.lanes) ?? pal.ink)),
       paper: knock,
