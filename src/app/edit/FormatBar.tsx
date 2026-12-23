@@ -540,6 +540,8 @@ function parseShift(text: string): number | null {
   return m[1] === '-' || m[1] === '−' ? -n : n
 }
 
+const kindOptions = (t: Tr): { value: RowKind; label: string }[] => [{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }, { value: 'clock', label: t('rowType.clock') }]
+
 function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarProps, t: Tr): Item[] {
   const { apply } = p
   const { domain, rows } = target
@@ -573,7 +575,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
       node: (
         <>
           <Label>{t('fb.kind')}</Label>
-          <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={[{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }, { value: 'clock', label: t('rowType.clock') }]} />
+          <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={kindOptions(t)} />
           {!textOnly && (
             <>
             <Label>{t('fb.bits')}</Label>
@@ -790,7 +792,8 @@ function clockItems(target: Extract<FormatTarget, { mode: 'clock' }>, { apply }:
   const c = clockOf(row)
   const patch = (p: Partial<ClockSpec>) => apply((d) => setClockRow(d, row.id, p))
   return [
-    { key: 'div', node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={CLOCK_DIVS.map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
+    { key: 'kind', node: (<><Label>{t('fb.kind')}</Label><Seg<RowKind> label={t('fb.kind')} value="clock" onPick={(k) => apply((d) => setRowsKind(d, [row.id], k))} options={kindOptions(t)} /></>) },
+    { key: 'div', sep: true, node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={CLOCK_DIVS.map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
     { key: 'phase', node: (<><Label>{t('fb.phase')}</Label><Seg<number> label={t('fb.phase')} value={c.phase} onPick={(v) => patch({ phase: v })} options={[{ value: 0, label: '0' }, { value: 0.5, label: '½T' }]} /></>) },
     { key: 'gates', sep: true, node: (<><Label>{t('fb.gates')}</Label><Field label={t('fb.gates')} title={t('fb.gatesTip')} value={formatGates(c.gates)} placeholder="2-4, 8-10" width={132} mono onCommit={(v) => { const g = parseGates(v); if (g) patch({ gates: g }) }} /></>) },
   ]
