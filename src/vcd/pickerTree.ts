@@ -15,6 +15,13 @@ export type PickItem =
   | { k: 'scope'; scope: number; depth: number; open: boolean; count: number }
   | { k: 'var'; v: number; depth: number; path?: string }
 
+/** Where the item that was at `i` is in a new list (the same signal or scope), or -1 when it is not listed any more. */
+export function keptIndex(before: readonly PickItem[], after: readonly PickItem[], i: number): number {
+  const it = before[i]
+  if (!it) return -1
+  return after.findIndex((x) => (x.k === 'var' ? it.k === 'var' && x.v === it.v : it.k === 'scope' && x.scope === it.scope))
+}
+
 export interface PickIndex {
   childScopes: number[][]
   rootScopes: number[]

@@ -14,7 +14,7 @@ import { Dialog } from '../app/shell/Dialog'
 import type { MessageKey } from '../i18n'
 import { scopeMenuItems, varMenuItems } from './menus'
 import { type KindFilter, compactCount } from './pickerFilter'
-import { MAX_ADD, MAX_SEARCH, type PickItem, buildIndex, collectVars, pickList, varFilter } from './pickerTree'
+import { MAX_ADD, MAX_SEARCH, type PickItem, buildIndex, collectVars, keptIndex, pickList, varFilter } from './pickerTree'
 import { useT } from '../i18n/react'
 
 const ROW_H = 28
@@ -86,6 +86,13 @@ export const SignalPicker = memo(function SignalPicker({ header, counts, shownPa
   const filters = useMemo(() => ({ query: deferred, kind, hideShown }), [deferred, kind, hideShown])
   const list = useMemo(() => pickList(header, index, filters, shownVars, open), [header, index, filters, shownVars, open])
   const items = list.items
+  // the cursor and the Shift anchor are positions in the list: keep them on their item when the list changes
+  const [indexed, setIndexed] = useState(items)
+  if (indexed !== items) {
+    setIndexed(items)
+    setCur(keptIndex(indexed, items, cur))
+    setAnchor(keptIndex(indexed, items, anchor))
+  }
   const pass = useMemo(() => varFilter(header, index, filters, shownVars), [header, index, filters, shownVars])
   const left = useVirtual(items.length)
   const right = useVirtual(shownPaths.length)
