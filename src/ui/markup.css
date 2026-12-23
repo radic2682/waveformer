@@ -29,7 +29,7 @@
 
 .mk-opacity { display: inline-flex; align-items: center; gap: 4px; height: 24px; color: var(--text-muted); }
 .mk-opacity input[type='range'] { width: 56px; height: 16px; margin: 0; accent-color: var(--accent); }
-.mk-val { min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.mk-val { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
 
 .mk-capture { touch-action: none; cursor: default; }
 .mk-capture.m-pen, .mk-capture.m-highlighter, .mk-capture.m-rect, .mk-capture.m-round, .mk-capture.m-ellipse,
@@ -89,3 +89,9 @@
   cursor: pointer;
 }
 .clk-add:hover { border-color: var(--accent); color: var(--accent-text); }
+/* many small controls: tighter than the text bar, so a selected shape still fits a 1280 px window */
+.fmtbar.fmtbar-markup { gap: 8px; padding: 0 8px 1px; }
+.fmtbar-markup .fb-item { gap: 4px; }
+.fmtbar.fmtbar-markup .seg { gap: 0; }
+.fmtbar-markup .mk-colors { gap: 0; }
+.fmtbar-markup .mk-opacity input[type='range'] { width: 40px; }

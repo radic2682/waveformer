@@ -1,6 +1,6 @@
 /**
  * 마크업 도구 줄. 마크업 모드에서 서식 줄(FormatBar 자리)에 들어가 같은 높이와 같은 접기 규칙을 쓴다.
- * 왼쪽부터 도구, 자석, 모두 지우기, 완료, 그 뒤에 스타일이 온다. 스타일은 고른 항목을 따라간다:
+ * 왼쪽부터 도구, 자석, 모두 지우기, 그 뒤에 스타일이 오고 완료는 오른쪽 끝에 붙는다. 스타일은 고른 항목을 따라간다:
  * 항목을 골랐으면 그 항목들을, 아니면 지금 도구로 새로 그릴 항목의 스타일을 바꾼다.
  * 상태는 WaveEditor 가 들고 있어서, 서식 줄 자리(host)로 포털을 열어 그린다.
  */
@@ -181,6 +181,7 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
     },
     {
       key: 'snap',
+      sep: true,
       node: (
         <Group label={tr('mk.snap')} icons>
           <button type="button" className={tools.snap ? 'on' : ''} title={tr('mk.snapTip')} aria-label={tr('mk.snap')} aria-pressed={tools.snap} onClick={() => tools.setSnap(!tools.snap)}>
@@ -217,22 +218,13 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
         </Group>
       ),
     },
-    {
-      key: 'done',
-      node: (
-        <button type="button" className="fb-btn fb-primary" title={tr('mk.doneTip')} onClick={onDone}>
-          <Check size={14} weight="bold" /> {tr('mk.done')}
-        </button>
-      ),
-    },
   ]
 
   if (kinds.length > 0) {
     list.push({
       key: 'color',
+      sep: true,
       node: (
-        <>
-          <span className="fb-sep" aria-hidden="true" />
           <div className="mk-colors" role="group" aria-label={tr('mk.color')}>
             {MARKUP_COLORS.map((c, i) => {
               const name = tr(`mk.color.${MARKUP_COLOR_NAMES[i]}` as MessageKey)
@@ -269,12 +261,12 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
               onChange={(e) => change({ color: e.target.value })}
             />
           </div>
-        </>
       ),
     })
     if (some(CAN.width))
       list.push({
         key: 'width',
+        sep: true,
         node: (
           <Group label={tr('mk.width')} icons>
             {widthsFor(kinds).map((w) =>
@@ -290,17 +282,6 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
           <Group label={tr('mk.dash')} icons>
             {(['solid', 'dashed', 'dotted'] as const).map((d) =>
               pick(cur('dash') === d, tr(`mk.dash.${d}` as MessageKey), () => change({ dash: d }), svg16(<path d="M1.5 8H14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap={d === 'dotted' ? 'round' : 'butt'} strokeDasharray={d === 'dashed' ? '3.5 2.5' : d === 'dotted' ? '0.01 3' : undefined} />)),
-            )}
-          </Group>
-        ),
-      })
-    if (some(CAN.fill))
-      list.push({
-        key: 'fill',
-        node: (
-          <Group label={tr('mk.fill')} icons>
-            {(['none', 'tint', 'solid'] as const).map((f) =>
-              pick(cur('fill') === f, tr(`mk.fill.${f}` as MessageKey), () => change({ fill: f }), svg16(<rect x="3" y="3.5" width="10" height="9" rx="2" fill="currentColor" fillOpacity={f === 'none' ? 0 : f === 'tint' ? 0.28 : 1} stroke="currentColor" strokeWidth="1.3" />)),
             )}
           </Group>
         ),
@@ -328,15 +309,29 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
           </Group>
         ),
       })
+    if (some(CAN.fill))
+      list.push({
+        key: 'fill',
+        sep: true,
+        node: (
+          <Group label={tr('mk.fill')} icons>
+            {(['none', 'tint', 'solid'] as const).map((f) =>
+              pick(cur('fill') === f, tr(`mk.fill.${f}` as MessageKey), () => change({ fill: f }), svg16(<rect x="3" y="3.5" width="10" height="9" rx="2" fill="currentColor" fillOpacity={f === 'none' ? 0 : f === 'tint' ? 0.28 : 1} stroke="currentColor" strokeWidth="1.3" />)),
+            )}
+          </Group>
+        ),
+      })
     if (some(CAN.size))
       list.push({
         key: 'size',
+        sep: true,
         node: <Group label={tr('mk.size')}>{MARKUP_SIZES.map((s) => pick(cur('size') === s, `${tr('mk.size')} ${s}`, () => change({ size: s }), s, 'mono'))}</Group>,
       })
     if (some(CAN.opacity)) {
       const pct = Math.round((cur('opacity') ?? 1) * 100)
       list.push({
         key: 'opacity',
+        sep: true,
         node: (
           <label className="mk-opacity" title={tr('mk.opacity')}>
             <Drop size={14} />
@@ -353,7 +348,7 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
               onBlur={endTxn}
               onChange={(e) => change({ opacity: Number(e.target.value) / 100 })}
             />
-            <span className="mk-val">{pct}</span>
+            <span className="mk-val">{pct}%</span>
           </label>
         ),
       })
@@ -361,6 +356,7 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
     if (sel.length > 0)
       list.push({
         key: 'actions',
+        sep: true,
         node: (
           <>
             <Group label={tr('mk.menu.duplicate')} icons>
@@ -389,7 +385,12 @@ export function MarkupBar({ host, tools, doc, layout, apply, begin, end, onDone 
   if (!host) return null
   // 항목이 바뀌면 접기를 처음부터 다시 잰다
   const resetKey = `${confirm}|${kinds.join(',')}|${sel.length > 0}`
-  return createPortal(<Bar items={list} resetKey={resetKey} label={tr('mk.palette')} className="fmtbar-markup" />, host)
+  const done = (
+    <button type="button" className="fb-btn fb-primary" title={tr('mk.doneTip')} onClick={onDone}>
+      <Check size={14} weight="bold" /> {tr('mk.done')}
+    </button>
+  )
+  return createPortal(<Bar items={list} resetKey={resetKey} label={tr('mk.palette')} className="fmtbar-markup" tail={done} />, host)
 }
 
 export type { MarkupItem }

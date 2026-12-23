@@ -181,7 +181,7 @@
   --accent-hover: #8dcaff;
   --accent-fill: #6fbdff;
   --on-accent: #0c1118;
-  --accent-soft: rgb(111 189 255 / 16%);
+  --accent-soft: rgb(111 189 255 / 26%);
   --accent-text: #9fd3ff;
   --selection: rgb(76 143 208 / 34%);
 
@@ -262,7 +262,7 @@
     --accent-hover: #8dcaff;
     --accent-fill: #6fbdff;
     --on-accent: #0c1118;
-    --accent-soft: rgb(111 189 255 / 16%);
+    --accent-soft: rgb(111 189 255 / 26%);
     --accent-text: #9fd3ff;
     --selection: rgb(76 143 208 / 34%);
 
