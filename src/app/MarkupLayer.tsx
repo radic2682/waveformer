@@ -201,15 +201,21 @@ export function MarkupLayer({ doc, layout, active, tools, apply, scrollRef, name
     const kept = selected.filter((id) => have.has(id))
     if (kept.length !== selected.length) tools.setSelected(kept)
   }, [items, selected, tools])
+  /** Forget the gesture in progress without committing anything. */
+  const dropGesture = () => {
+    gesture.current = null
+    erased.current = new Set()
+    setErasing((cur) => (cur.size ? new Set() : cur))
+    setPreview(null)
+    setLive(null)
+    setMarquee(null)
+  }
   // 모드를 떠나면 선택과 입력을 닫는다
   useEffect(() => {
     if (!active) {
       if (tools.selected.length) tools.setSelected([])
       setEdit(null)
-      gesture.current = null
-      setPreview(null)
-      setLive(null)
-      setMarquee(null)
+      dropGesture()
     }
   }, [active, tools])
 
@@ -521,7 +527,11 @@ export function MarkupLayer({ doc, layout, active, tools, apply, scrollRef, name
     }
     if (k === 'escape') {
       if (edit) return
-      if (selected.length) tools.setSelected([])
+      // in the middle of a drag Esc only calls the drag off
+      if (gesture.current) {
+        if (gesture.current.t === 'marquee') tools.setSelected(gesture.current.base)
+        dropGesture()
+      } else if (selected.length) tools.setSelected([])
       else if (tools.mode !== 'select') tools.setMode('select')
       else onDone()
     } else if ((k === 'delete' || k === 'backspace') && selected.length) doDelete()
@@ -632,7 +642,8 @@ export function MarkupLayer({ doc, layout, active, tools, apply, scrollRef, name
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
-          onPointerCancel={onUp}
+          onPointerCancel={dropGesture}
+          onLostPointerCapture={dropGesture}
           onMouseDown={(e) => tools.mode === 'text' && e.preventDefault()}
           onContextMenu={onContext}
           onDoubleClick={onDouble}
