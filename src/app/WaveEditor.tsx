@@ -647,9 +647,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     }
     vApply(fn)
   }
-  /** the name box over the ruler, at content x */
+  /** the name box over the ruler, at content x; kept inside what is on screen */
   const openRangeEdit = (kind: 'marker' | 'region', id: string, contentX: number) => {
-    const x = Math.max(NAME_W + 74, Math.min(NAME_W + nav.viewW - 74, NAME_W + contentX - nav.leftNow()))
+    // the box sits in the scrolling content, so the scroll position is added back
+    const inView = Math.max(NAME_W + 74, Math.min(NAME_W + nav.viewW - 74, NAME_W + contentX - nav.leftNow()))
+    const x = inView + (scrollRef.current?.scrollLeft ?? 0)
     setRangeEdit({ kind, id, x, y: 13 })
   }
 
@@ -762,7 +764,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       apply(() => r.doc)
       setSegSel({ domainId: g.domainId, items: r.items })
     } else {
-      const pos = Math.max(0, Math.min(band.slots, Math.round(p.x / (band.slotW * unit)) * unit))
+      const pos = Math.max(0, Math.min(band.slots, Math.round((p.x - rowDx(g.items[0]!.rowId)) / (band.slotW * unit)) * unit))
       const r = resizeSegment(g.startDoc, g.items[0]!, g.edge!, pos, mode)
       apply(() => r.doc)
       setSegSel({ domainId: g.domainId, items: [r.item] })
@@ -1096,6 +1098,29 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     } else if (hoverCell) setHoverCell(null)
   }
 
+  /**
+   * The pointer was taken away in the middle of a drag (cancel or lost capture): keep what is already done, close its
+   * history step and forget the drag. After a normal release everything is already empty and this changes nothing.
+   */
+  function abortDrag() {
+    if (gapDrag.current?.began) end()
+    gapDrag.current = null
+    if (rangeDrag.current?.began) vEnd()
+    rangeDrag.current = null
+    if (segGesture.current?.moved) end()
+    segGesture.current = null
+    if (paint.current) end()
+    paint.current = null
+    endPaintDrag()
+    selDrag.current = null
+    altDown.current = null
+    linkStart.current = null
+    setBand(null)
+    setConnect(null)
+    setBusSel(null)
+    setGapGhost(null)
+  }
+
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
     if (gapPlace) {
       const g = gapGhost
@@ -1281,11 +1306,18 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (!band) return
     e.stopPropagation()
     const slotAt = Math.max(0, Math.min(band.slots - 1, Math.floor(p.x / band.slotW)))
+    // the cycle is read off the ruler; what belongs to the row itself (split, row gap) follows the row's shift
+    const rowX = p.x - (it.kind === 'row' ? rowDx(it.id) : 0)
+    const rowSlotAt = Math.max(0, Math.min(band.slots - 1, Math.floor(rowX / band.slotW)))
     const cycle = Math.floor(slotAt / 2)
     const domainId = it.domain.id
     const cycles = Math.ceil(band.slots / 2)
     // 물결표: 클릭한 자리에서 가장 가까운 경계(1T 편집이면 사이클 경계)
-    const gapItems = gapMenuItems({ doc, domainId, rowId: it.kind === 'row' ? it.id : null, b: nearestGapBoundary(p.x / band.slotW, band.slots, grain), apply })
+    const gapAtX = (x: number, rowId: string | null) => gapMenuItems({ doc, domainId, rowId, b: nearestGapBoundary(x / band.slotW, band.slots, grain), apply })
+    const gapItems =
+      rowX === p.x
+        ? gapAtX(p.x, it.kind === 'row' ? it.id : null)
+        : [...gapAtX(rowX, it.kind === 'row' ? it.id : null).filter((i) => 'key' in i && i.key.startsWith('gap-row')), ...gapAtX(p.x, null)]
     const cyc = cycleCtx(domainId, cycle, cycles)
     if (it.kind === 'header') {
       const hot = rangeHitAt(p.x, true)
@@ -1358,8 +1390,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const cell = cellAt(it.id, it.domain.id, p.x)
     if (!cell) return
     const inSel = !!sel && sel.domainId === domainId && it.index >= sel.r0 && it.index <= sel.r1 && cell.start >= sel.s0 && cell.start < sel.s1
+    // a right click on a selected segment keeps the segment selection
+    const inSeg = segSel?.domainId === domainId && segSel.items.some((i) => i.rowId === it.id && cell.start >= i.start && cell.start < i.end)
     let target: Selection | null = null
-    if (inSel || tool === 'select') {
+    if (!inSeg && (inSel || tool === 'select')) {
       target = sel
       if (!inSel) {
         const corner = { row: it.index, slot: cell.start }
@@ -1371,7 +1405,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const set = (v: Value) => apply((d) => setSegmentValue(d, cell.rowId, cell.start, cell.end, v))
     const markerT = cell.start * (band.domain.period / 2)
     // 구간 나누기: 누른 칸(편집 단위로 맞춘)이 구간의 처음이 아니면 거기서 나눈다. 합치기: 고른 구간들, 아니면 같은 값이 이어진 곳 전체.
-    const splitSlot = Math.floor(slotAt / (grain === 'full' ? 2 : 1)) * (grain === 'full' ? 2 : 1)
+    const splitSlot = Math.floor(rowSlotAt / (grain === 'full' ? 2 : 1)) * (grain === 'full' ? 2 : 1)
     const segRow = isSegRow(it.row.kind) ? it.row : null
     const cellOf = (k: number) => (segRow ? valueAt(segRow, k) : undefined)
     const hitSeg = segRow ? segmentAtBy(cellOf, band.slots, splitSlot, emptyFor(segRow.kind), segRow.breaks) : null
@@ -1391,6 +1425,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       }
     }
     const canMerge = !!segRow && !!mergeRange && canMergeSegments(segRow, mergeRange[0], mergeRange[1])
+    // the box the entries act on; copy, cut, clear and fill go by the segments themselves when there is no cell range
+    const box = inSeg ? segBox() : target
+    const [g0, g1] = box ? [box.r0, box.r1] : [it.index, it.index]
     showMenu(
       e.clientX,
       e.clientY,
@@ -1398,9 +1435,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       cellMenuItems({
         kind: it.row.kind === 'divider' ? 'bit' : it.row.kind,
         extra: gapItems,
-        onSelection: !!target,
+        onSelection: !!box,
         canPaste: !!clip,
-        hasBus: !!target && hasBusRow(doc, target),
+        hasBus: !!box && hasBusRow(doc, box),
         canAddMarker: doc.markers.length < MAX_MARKERS,
         canSplit,
         canMerge,
@@ -1415,10 +1452,10 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           paste: () => doPaste(at),
           clear: () => doClear(target),
           fill: (v) => doFill(v, target),
-          invert: () => doInvert(target),
-          increment: () => doIncrement(target),
-          pattern: () => target && setPattern({ sel: target, x: e.clientX, y: e.clientY }),
-          group: () => doGroup([]),
+          invert: () => doInvert(box),
+          increment: () => doIncrement(box),
+          pattern: () => box && setPattern({ sel: box, x: e.clientX, y: e.clientY }),
+          group: () => doGroup(it.domain.rows.slice(g0, g1 + 1).map((r) => r.id)),
           selectRow: () => changeSel(makeSelection(domainId, { row: it.index, slot: 0 }, { row: it.index, slot: band.slots - 1 }, grain, band.slots)),
           selectCycle: () =>
             changeSel(makeSelection(domainId, { row: 0, slot: cycle * 2 }, { row: Math.max(0, it.domain.rows.length - 1), slot: cycle * 2 + 1 }, grain, band.slots)),
@@ -1631,9 +1668,15 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   /* ── 서식 붓 ── */
+  /** The paint drag stops here, whatever stopped it: its history step is closed. */
+  function endPaintDrag() {
+    if (!painterDrag.current) return
+    painterDrag.current = null
+    end()
+  }
   function endPainter() {
     setPainterFmt(null)
-    painterDrag.current = null
+    endPaintDrag()
     onTool?.('select')
   }
   function paintApply(target: FormatTarget) {
@@ -1665,8 +1708,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   useEffect(() => {
     if (tool !== 'painter') {
       setPainterFmt(null)
-      painterDrag.current = null
+      endPaintDrag()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool])
 
   /* ── 커서와 화살표 키 ── */
@@ -2158,8 +2202,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   function openMenuForSelection(): boolean {
     const svg = svgRef.current?.getBoundingClientRect()
     if (!svg) return false
+    // x is in content coordinates; the handlers add the scroll position back
     const fake = (x: number, y: number) =>
-      ({ clientX: svg.left + x, clientY: svg.top + y, preventDefault() {}, stopPropagation() {} }) as unknown as React.MouseEvent<SVGSVGElement>
+      ({ clientX: svg.left + x - nav.leftNow(), clientY: svg.top + y, preventDefault() {}, stopPropagation() {} }) as unknown as React.MouseEvent<SVGSVGElement>
     if (selectedArrow) {
       const arrow = doc.arrows.find((a) => a.id === selectedArrow)
       const p1 = arrow && anchorPoint(layout, arrow.from)
@@ -2222,7 +2267,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const isMenuKey = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)
-      if (!isMenuKey || isEditableTarget(e.target)) return
+      if (!isMenuKey || isEditableTarget(e.target) || document.querySelector('[role="dialog"]')) return
       // 버튼이나 탭처럼 초점이 있는 요소는 웹뷰가 contextmenu 이벤트를 따로 보낸다
       if ((e.target as HTMLElement | null)?.closest?.('button, [role="tab"], a')) return
       if (kbMenuRef.current()) e.preventDefault()
@@ -2234,9 +2279,13 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
   keyRef.current = (e) => {
     const t = e.target as HTMLElement | null
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+    // an open dialog owns the keyboard
+    if (document.querySelector('[role="dialog"]')) return
     if (tool === 'markup') return
     const k = e.key.toLowerCase()
+    // Enter and Space press the focused button or menu item
+    if ((k === 'enter' || k === ' ') && t?.closest?.('button, a[href], [role^="menuitem"], [role="tab"]')) return
     // markers and regions are view actions: they work in view mode too
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !zoomBox) {
       const picked = selMarker ?? selRegion
@@ -2274,7 +2323,7 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     const canMove = tool === 'draw' || tool === 'select'
     // 이동과 확대: 선택이 없을 때 ←/→ 이동, +/- 확대와 축소, Home/End 처음과 끝, Alt+←/→ 이전·다음 확대 상태
     const cursorArrow = arrow && canMove && (hasCells || cursor !== null) && !e.altKey
-    if (!e.ctrlKey && !e.metaKey && !cursorArrow && !(t && t.closest?.('[role="dialog"]'))) {
+    if (!e.ctrlKey && !e.metaKey && !cursorArrow) {
       const v = navApiRef.current
       let used = true
       if (e.altKey) {
@@ -2532,6 +2581,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (best && (best.index !== drag.target || best.y !== drag.y || best.group !== drag.group)) {
       setDrag({ ...drag, target: best.index, y: best.y, group: best.group })
     }
+  }
+
+  /** a row drag that was taken away moves nothing */
+  function cancelDrag() {
+    setDrag(null)
   }
 
   function endDrag() {
@@ -2815,6 +2869,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                   onPointerDown={(e) => startDrag(e, it.id, it.domain.id, it.index)}
                   onPointerMove={moveDrag}
                   onPointerUp={endDrag}
+                  onPointerCancel={cancelDrag}
+                  onLostPointerCapture={cancelDrag}
                 >
                   <DotsSixVertical size={14} weight="bold" />
                 </span>
@@ -2883,6 +2939,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
                 onPointerDown={(e) => startGroupDrag(e, g)}
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
+                onPointerCancel={cancelDrag}
+                onLostPointerCapture={cancelDrag}
               >
                 <DotsSixVertical size={14} weight="bold" />
               </span>
@@ -2999,6 +3057,8 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={abortDrag}
+          onLostPointerCapture={(e) => e.target === e.currentTarget && abortDrag()}
           onPointerLeave={onPointerLeave}
           onContextMenu={onContextMenu}
           onDoubleClick={onDoubleClick}
