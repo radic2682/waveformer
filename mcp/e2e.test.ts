@@ -46,6 +46,16 @@ describe('waveformer-mcp over stdio', () => {
     expect(JSON.stringify(p.messages)).toContain('h.wavejson')
   })
 
+  it('save_diagram keeps an edit that is still being written, whatever the case of the path', async () => {
+    await call('create_diagram', { path: 'race.wavejson', cycles: 8, domains: [{ name: 'clk', signals: [{ name: 'req', wave: '0' }] }] })
+    const again = process.platform === 'win32' ? 'RACE.wavejson' : 'race.wavejson'
+    for (let i = 0; i < 5; i += 1) {
+      const [edit, save] = await Promise.all([call('set_wave', { path: 'race.wavejson', row: 'req', wave: i % 2 ? '0000' : '1111' }), call('save_diagram', { path: again })])
+      expect(edit.isError || save.isError, edit.text + save.text).toBe(false)
+      expect((await call('describe_diagram', { path: 'race.wavejson' })).text).toContain(i % 2 ? '0000' : '1111')
+    }
+  })
+
   it('creates, edits, describes and renders a diagram', async () => {
     const created = await call('create_diagram', {
       path: 'sub/hs.wavejson',

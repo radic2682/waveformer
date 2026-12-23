@@ -53,7 +53,8 @@ export function createServer(): ServerHandle {
   // One queue per file so concurrent edits never lose each other's changes.
   const queues = new Map<string, Promise<unknown>>()
   const serialized = <T,>(path: string, job: () => Promise<T>): Promise<T> => {
-    const key = resolvePath(path)
+    // Windows paths name the same file whatever their case
+    const key = process.platform === 'win32' ? resolvePath(path).toLowerCase() : resolvePath(path)
     const run = (queues.get(key) ?? Promise.resolve()).then(job, job)
     queues.set(key, run.catch(() => undefined))
     return run
@@ -177,12 +178,20 @@ export function createServer(): ServerHandle {
       inputSchema: { path: pathArg, save_as: z.string().optional().describe('Write to this path instead of in place.'), overwrite: z.boolean().optional().describe('Allow replacing save_as if it exists.') },
     },
     guard(async (a) => {
-      const doc = await loadDoc(a.path)
       const target = a.save_as ?? a.path
-      if (a.save_as && (await exists(resolvePath(a.save_as))) && !a.overwrite) {
-        throw new ToolError(`${a.save_as} already exists. Pass overwrite true to replace it.`)
+      // In place the read and the write are one job of the file's queue. A copy reads in the source's queue and
+      // writes in the target's, one after the other, so two opposite copies cannot wait for each other.
+      const write = async (doc: WaveDoc) => {
+        if (a.save_as && (await exists(resolvePath(a.save_as))) && !a.overwrite) {
+          throw new ToolError(`${a.save_as} already exists. Pass overwrite true to replace it.`)
+        }
+        await saveDoc(target, doc)
       }
-      await serialized(target, () => saveDoc(target, doc))
+      if (!a.save_as) await serialized(a.path, async () => write(await loadDoc(a.path)))
+      else {
+        const doc = await serialized(a.path, () => loadDoc(a.path))
+        await serialized(target, () => write(doc))
+      }
       return text(`Saved ${target}.`)
     }),
   )
@@ -341,10 +350,13 @@ export function createServer(): ServerHandle {
       },
     },
     guard(async (a) => {
-      const abs = resolvePath(a.out_path)
-      if ((await exists(abs)) && !a.overwrite) throw new ToolError(`${abs} already exists. Pass overwrite true to replace it.`)
-      const r = await vcdToDiagram(a)
-      await serialized(a.out_path, () => saveDoc(a.out_path, r.doc))
+      const r = await serialized(a.out_path, async () => {
+        const abs = resolvePath(a.out_path)
+        if ((await exists(abs)) && !a.overwrite) throw new ToolError(`${abs} already exists. Pass overwrite true to replace it.`)
+        const made = await vcdToDiagram(a)
+        await saveDoc(a.out_path, made.doc)
+        return made
+      })
       return text(`Wrote ${a.out_path}.${r.notes.length ? `\n${r.notes.join('\n')}` : ''}\n\n${describeDoc(trimDoc(r.doc))}`)
     }),
   )
