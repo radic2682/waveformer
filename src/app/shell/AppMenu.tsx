@@ -1,5 +1,5 @@
 import { CaretRight } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../i18n/react'
 
@@ -21,7 +21,7 @@ export type AppMenuGroups = readonly (readonly AppMenuItem[])[]
  * The title-bar logo is a button that opens the app-wide menu (files, image, help, theme, settings).
  * It stays in the title bar, so these actions are always in reach.
  */
-export function AppMenu({ groups }: { readonly groups: AppMenuGroups }) {
+export function AppMenu({ groups, children }: { readonly groups: AppMenuGroups; readonly children?: ReactNode }) {
   const t = useT()
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -132,6 +132,7 @@ export function AppMenu({ groups }: { readonly groups: AppMenuGroups }) {
         }}
       >
         <img src="/logo.svg" alt="" width={18} height={18} draggable={false} />
+        {children}
       </button>
       {open === null
         ? null

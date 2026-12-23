@@ -1289,8 +1289,10 @@ export function App() {
               onSettings: () => setDlg({ k: 'settings' }),
               onAbout: () => setDlg({ k: 'about' }),
             })}
-          />
-          <span data-tauri-drag-region>Waveformer</span>
+          >
+            <span>Waveformer</span>
+            <CaretDown size={12} weight="bold" aria-hidden="true" />
+          </AppMenu>
         </div>
         <TabBar
           tabs={tabItems}

@@ -257,13 +257,16 @@ button.status-chip.update:hover { background: color-mix(in srgb, var(--accent) 2
 
 /* ── Logo menu in the title bar ───────────────────────────────────── */
 .topbar-app-menu {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
-  width: var(--h-icon-btn);
   height: var(--h-icon-btn);
   margin: 0 -2px 0 -2px;
-  padding: 0;
+  padding: 0 5px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
