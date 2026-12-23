@@ -815,11 +815,12 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
   }
 
   /** The parts of a pointer event the paint code needs, so it can run after the pointer was released. */
-  function snapOf(e: ReactPointerEvent<SVGSVGElement>): DownSnap {
+  function snapOf(e: DownSnap): DownSnap {
     return { button: e.button, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget }
   }
 
-  function downAt(e: DownSnap, noLink = false) {
+  /** `released`: the button is already up, so nothing may start that waits for a drag; the caller goes on to finish the gesture. */
+  function downAt(e: DownSnap, released = false) {
     setRowPick((p) => (p.ids.length ? EMPTY_PICK : p))
     setSelDim(null)
     setSelGap(null)
@@ -837,11 +838,11 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       startRuler(e, head.domain.id, p.x)
       return
     }
-    if (tool === 'link' || (tool === 'draw' && !noLink)) {
+    if (tool === 'link' || (tool === 'draw' && !released)) {
       const a = nearestAnchorIn(layout, p.x, p.y, tool === 'link' ? SNAP : DRAW_LINK_SNAP)
       if (a) {
         setConnect({ from: a, x: p.x, y: p.y, dim: (linkMode === 'dim') !== e.altKey })
-        linkStart.current = tool === 'draw' ? { snap: e, x: p.x, y: p.y } : null
+        linkStart.current = tool === 'draw' ? { snap: snapOf(e), x: p.x, y: p.y } : null
         e.currentTarget.setPointerCapture(e.pointerId)
         return
       }
@@ -922,7 +923,9 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
       apply((d) => setRange(d, cell.rowId, cell.start, cell.end, value))
       paint.current = { rowId: it.id, domainId: it.domain.id, value, last: cell.start }
     } else {
-      setBusSel({ rowId: it.id, domainId: it.domain.id, a: cell.start, b: cell.start })
+      const [a, b] = grainRange(cell.start, grain)
+      if (released) setBusEdit({ rowId: it.id, domainId: it.domain.id, start: a, end: Math.min(bandOf(layout, it.domain.id)!.slots, b) })
+      else setBusSel({ rowId: it.id, domainId: it.domain.id, a: cell.start, b: cell.start })
     }
   }
 
@@ -1115,13 +1118,14 @@ export function WaveEditor({ doc, tool, grain, edgeStyle, zoom: zoomProp, onZoom
     if (ad) {
       altDown.current = null
       setBand(null)
-      if (!ad.banding) {
-        if (!ad.zoom) downAt(ad.snap)
+      if (ad.banding) {
+        const r = zoomBoxRange(ad.x, local(e).x, zoom)
+        if (r) nav.api.zoomToCycles(r[0], r[1])
         return
       }
-      const r = zoomBoxRange(ad.x, local(e).x, zoom)
-      if (r) nav.api.zoomToCycles(r[0], r[1])
-      return
+      if (ad.zoom) return
+      // a plain Alt+click: press now, and let the code below end the stroke it started
+      downAt(ad.snap, true)
     }
     if (connect && linkStart.current && Math.hypot(local(e).x - linkStart.current.x, local(e).y - linkStart.current.y) < 4) {
       // 끌지 않고 놓았다: 전이 점이 아니라 칸을 누른 것이다
