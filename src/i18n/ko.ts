@@ -645,7 +645,7 @@ export const ko = {
   'tb.exportTip': '이미지로 내보냅니다',
   'tb.export': '이미지',
   'tb.copyTip': '이미지를 클립보드로 복사합니다 ({sc:file.copyImage})',
-  'tb.copy': '복사',
+  'tb.copy': '이미지 복사',
   'tb.sourceTip': 'WaveJSON 소스를 봅니다 ({sc:edit.source})',
   'tb.source': '소스',
   'tool.painter': '서식 붓',

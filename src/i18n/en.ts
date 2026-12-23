@@ -647,7 +647,7 @@ export const en: Messages = {
   'tb.exportTip': 'Export as an image',
   'tb.export': 'Image',
   'tb.copyTip': 'Copy the image to the clipboard ({sc:file.copyImage})',
-  'tb.copy': 'Copy',
+  'tb.copy': 'Copy image',
   'tb.sourceTip': 'Show the WaveJSON source ({sc:edit.source})',
   'tb.source': 'Source',
   'tool.painter': 'Format painter',
