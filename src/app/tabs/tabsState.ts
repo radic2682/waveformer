@@ -153,6 +153,14 @@ export function dropIndex(rects: { left: number; width: number }[], from: number
   return target
 }
 
+/**
+ * A restored dump tab that needs a fresh placeholder document. A dump tab converted to a diagram is also kind 'vcd'
+ * and has no `dump`, but it was renamed (name.json), while sessions from before dump documents kept the .vcd name.
+ */
+export function needsDumpPlaceholder(t: Pick<SessionTab, 'kind' | 'vcd' | 'doc' | 'file'>): boolean {
+  return t.kind === 'vcd' && !!t.vcd && !t.doc.dump && t.file.name === t.vcd.name
+}
+
 /** 저장 안 한 변경이 있는 탭. 주어진 아이디만 보고 싶으면 ids 로 좁힌다. */
 export function dirtyTabs(state: TabsState, ids?: readonly string[]): TabState[] {
   return state.tabs.filter((t) => isDirty(t) && (!ids || ids.includes(t.id)))

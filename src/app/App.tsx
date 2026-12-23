@@ -53,7 +53,7 @@ import { useHistory } from './useHistory'
 import { useWindowFit } from './useWindowFit'
 import { loadSession, saveSession } from '../core/draft'
 import { TabBar, type TabItem } from './tabs/TabBar'
-import { type TabState, type TabsAction, type TabsState, cycleTabId, dirtyTabs, findByPath, isDirty, isPristine, newTabId, sessionInput, tabsReducer } from './tabs/tabsState'
+import { type TabState, type TabsAction, type TabsState, cycleTabId, dirtyTabs, findByPath, isDirty, isPristine, needsDumpPlaceholder, newTabId, sessionInput, tabsReducer } from './tabs/tabsState'
 import { StartView } from './start/StartView'
 import { type Example, loadExample } from '../examples'
 import type { UpdateCheckState } from './shell/UpdateSettings'
@@ -127,7 +127,7 @@ export function App() {
     const session = loadSession()
     const tabs: TabState[] = (session?.tabs ?? []).map((t) => ({
       id: t.id,
-      doc: t.kind === 'vcd' && t.vcd && !t.doc.dump ? placeholderDumpDoc(t.vcd.name) : t.doc,
+      doc: needsDumpPlaceholder(t) ? placeholderDumpDoc(t.vcd!.name) : t.doc,
       saved: t.dirty ? createDocWithDefaults() : t.doc,
       past: [],
       future: [],

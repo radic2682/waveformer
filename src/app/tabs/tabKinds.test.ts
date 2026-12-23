@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type DraftStorage, loadSession, saveSession } from '../../core/draft'
 import { createDoc } from '../../core/model'
 import { createDumpDoc } from '../../vcd/dumpDoc'
-import { type TabState, type TabsState, EMPTY_TABS, dirtyTabs, findByPath, isDirty, isPristine, sessionInput, tabsReducer } from './tabsState'
+import { type TabState, type TabsState, EMPTY_TABS, dirtyTabs, findByPath, isDirty, isPristine, needsDumpPlaceholder, sessionInput, tabsReducer } from './tabsState'
 import { viewModeOf } from '../edit/viewMode'
 
 function memory(): DraftStorage {
@@ -97,5 +97,31 @@ describe('tab kinds', () => {
     expect(s.tabs[0]!.viewMode).toBe(true)
     s = tabsReducer(s, { type: 'update', id: 'a', patch: { viewMode: false } })
     expect(viewModeOf(s.tabs[0])).toBe(false)
+  })
+})
+
+describe('restoring dump tabs from a session', () => {
+  const roundTrip = (tab: TabState) => {
+    const store = memory()
+    saveSession(sessionInput({ tabs: [tab], activeId: tab.id }), store)
+    return loadSession(store)!.tabs[0]!
+  }
+
+  it('keeps a dump tab that was converted to a diagram', () => {
+    for (const file of [{ path: null, name: 'dump.json' }, { path: 'C:/work/out.wavejson', name: 'out.wavejson' }]) {
+      const back = roundTrip(vcd('v', null, { doc: createDoc(), file }))
+      expect(needsDumpPlaceholder(back)).toBe(false)
+      expect(back.file).toEqual(file)
+      expect(back.doc.domains[0]!.rows).toHaveLength(5)
+    }
+  })
+
+  it('replaces the blank document of a session from before dump documents', () => {
+    expect(needsDumpPlaceholder(roundTrip(vcd('v', null, { doc: createDoc() })))).toBe(true)
+  })
+
+  it('leaves a stored dump document and a diagram tab alone', () => {
+    expect(needsDumpPlaceholder(roundTrip(vcd('v')))).toBe(false)
+    expect(needsDumpPlaceholder(roundTrip(diagram('a')))).toBe(false)
   })
 })
