@@ -89,7 +89,7 @@ function needsHalf(doc: WaveDoc): boolean {
       if (transitions(rowValues(r, n), r.breaks).some((b) => b % 2 === 1)) return true
     }
   }
-  for (const a of doc.arrows) {
+  for (const a of [...doc.arrows, ...dimsOf(doc)]) {
     for (const end of [a.from, a.to]) if (!isClockRowId(end.rowId) && end.b % 2 === 1) return true
   }
   return false
@@ -112,6 +112,11 @@ function compress(chars: string[]): string {
 export interface ToWaveJsonOptions {
   /** Write long wave strings with `*N` repeats (the source pane). Files always get the plain WaveDrom form. */
   compact?: boolean
+  /**
+   * Filled with what the text can express: `rowId@b` of each arrow or dimension end written as a node, with the slot an
+   * import reads it back as, and `g:rowId@b` for each gap written as '|'. What is missing cannot be seen in the text.
+   */
+  readBack?: Map<string, number>
 }
 
 const COMPACT_MIN = 96
@@ -132,8 +137,9 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
       if (!nodeNames.has(k) && next < NODE_CHARS.length) nodeNames.set(k, NODE_CHARS[next++]!)
     }
   }
-  const nodeString = (rowId: string, length: number, charOf: (b: number) => number): string | undefined => {
+  const nodeString = (rowId: string, length: number, charOf: (b: number) => number, slotAt: (i: number) => number): string | undefined => {
     const chars = new Array<string>(length).fill('.')
+    const written = new Map<number, string>()
     let any = false
     for (const [k, name] of nodeNames) {
       const at = k.lastIndexOf('@')
@@ -141,9 +147,11 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
       const i = charOf(Number(k.slice(at + 1)))
       if (i >= 0 && i < length) {
         chars[i] = name
+        written.set(i, k)
         any = true
       }
     }
+    for (const [i, k] of written) opts.readBack?.set(k, slotAt(i))
     return any ? chars.join('') : undefined
   }
 
@@ -154,19 +162,24 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
     const clock: WaveSignal = { name: d.name, wave: `p${'.'.repeat(Math.max(0, cycles - 1))}` }
     const clockPeriod = half ? factor * 2 : factor
     if (clockPeriod !== 1) clock.period = clockPeriod
-    const clockNode = nodeString(clockRowId(d.id), cycles, (b) => Math.floor(b / 2))
+    // the slot an import reads character i of a line with this period back as
+    const slotAt = (period: number) => (i: number) => (hasClock(d) ? Math.round((2 * i * period) / clockPeriod) : 2 * i * period)
+    const clockNode = nodeString(clockRowId(d.id), cycles, (b) => Math.floor(b / 2), slotAt(clockPeriod))
     if (clockNode) clock.node = clockNode
     // 끊김은 WaveDrom 의 '|' 로 내보낸다. 이어 가는 글자('.') 자리에만 놓을 수 있다.
-    const withGaps = (wave: string, bounds: number[], perCycle: boolean): string => {
+    const withGaps = (rowId: string, wave: string, bounds: number[], perCycle: boolean): string => {
       if (!bounds.length) return wave
       const chars = [...wave]
       for (const b of bounds) {
         const i = perCycle ? Math.floor(b / 2) : half ? b : Math.floor(b / 2)
-        if (i >= 1 && i < chars.length && chars[i] === '.') chars[i] = '|'
+        if (i >= 1 && i < chars.length && chars[i] === '.') {
+          chars[i] = '|'
+          opts.readBack?.set(`g:${rowId}@${b}`, b)
+        }
       }
       return chars.join('')
     }
-    clock.wave = shorten(withGaps(clock.wave, domainGapBoundaries(d), true))
+    if (hasClock(d)) clock.wave = shorten(withGaps(clockRowId(d.id), clock.wave, domainGapBoundaries(d), true))
 
     const rows = d.rows.map((r) => {
       // 칸막이는 WaveDrom 의 빈 줄 {} 로 쓴다(모양은 waveformer 블록에 남는다)
@@ -176,7 +189,7 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
         const sig: WaveSignal = { name: r.name, wave: cw.wave }
         const per = (half ? factor * 2 : factor) * cw.mult
         if (per !== 1) sig.period = per
-        const node = nodeString(r.id, cycles, (b) => Math.floor(b / 2))
+        const node = nodeString(r.id, cw.wave.length, (b) => Math.floor(b / (2 * cw.mult)), slotAt(per))
         if (node) sig.node = node
         return sig
       }
@@ -203,11 +216,11 @@ export function toWaveJson(doc: WaveDoc, opts: ToWaveJsonOptions = {}): WaveJson
         sig.wave = chars.join('')
         if (data.length) sig.data = data
       }
-      sig.wave = shorten(withGaps(sig.wave, rowGapBoundaries(d, r.id), false))
+      sig.wave = shorten(withGaps(r.id, sig.wave, rowGapBoundaries(d, r.id), false))
       if (factor !== 1) sig.period = factor
       // 행 밀기는 WaveDrom 의 phase 로 쓴다. phase 는 양수가 왼쪽이라 부호가 반대이고, 단위는 도메인 클럭의 period 다.
       if (r.shift) sig.phase = Math.round(-r.shift * clockPeriod * 1000) / 1000
-      const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)))
+      const node = nodeString(r.id, values.length, (b) => (half ? b : Math.floor(b / 2)), slotAt(factor))
       if (node) sig.node = node
       return sig
     })
@@ -281,14 +294,8 @@ export function parseWaveFile(text: string): WaveDoc {
   const ext = obj.waveformer as { doc?: unknown } | undefined
   const embedded = ext ? coerceDoc(ext.doc) : null
   if (embedded && !Array.isArray(obj.signal)) return embedded
-  if (embedded) {
-    // WaveDrom 쪽에서 고치지 않았으면 원본을 쓴다
-    const regenerated = toWaveJson(embedded)
-    const same =
-      JSON.stringify(regenerated.signal) === JSON.stringify(expandSignalTree(obj.signal as unknown[])) &&
-      JSON.stringify(regenerated.edge ?? []) === JSON.stringify(obj.edge ?? [])
-    if (same) return embedded
-  }
+  // WaveDrom 쪽에서 고치지 않았으면 원본을 쓴다
+  if (embedded && matchesVisible(obj, embedded)) return embedded
   if (!Array.isArray(obj.signal)) {
     // 우리 예전 형식(문서 그대로)도 받아 준다
     const direct = coerceDoc(raw)
@@ -300,8 +307,21 @@ export function parseWaveFile(text: string): WaveDoc {
     carryColors(embedded, imported)
     imported.markers = embedded.markers
     if (embedded.markup?.length) imported.markup = embedded.markup
+    if (embedded.regions?.length) imported.regions = embedded.regions
+    if (embedded.valueMaps?.length) imported.valueMaps = embedded.valueMaps
+    if (embedded.nameWidth !== undefined) imported.nameWidth = embedded.nameWidth
   }
   return imported
+}
+
+/** Are the `signal` and `edge` of a parsed file exactly what `doc` exports to? */
+export function matchesVisible(obj: Record<string, unknown>, doc: WaveDoc): boolean {
+  const own = toWaveJson(doc)
+  return (
+    Array.isArray(obj.signal) &&
+    JSON.stringify(own.signal) === JSON.stringify(expandSignalTree(obj.signal)) &&
+    JSON.stringify(own.edge ?? []) === JSON.stringify(obj.edge ?? [])
+  )
 }
 
 /** `*N` 반복을 펼친 signal 배열(원본은 건드리지 않는다). 읽을 수 없는 글자는 그대로 둔다. */

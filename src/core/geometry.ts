@@ -6,6 +6,8 @@ import {
   type Anchor,
   type Domain,
   type SignalRow,
+  clockOf,
+  clockSlice,
   type Value,
   type WaveDoc,
   baseDomain,
@@ -330,6 +332,16 @@ export function dividerStrokes(style: string, x0: number, x1: number, mid: numbe
   }
 }
 
+/** 클럭 행(분주, 게이트)의 값은 저장되지 않는다. [lo, hi) 안의 전이 경계만 규칙에서 만든다. */
+function clockRowEdges(row: SignalRow, lo: number, hi: number): number[] {
+  const from = Math.max(1, lo)
+  if (hi <= from) return []
+  const v = clockSlice(clockOf(row), from - 1, hi)
+  const out: number[] = []
+  for (let i = 1; i < v.length; i += 1) if (v[i] !== v[i - 1]) out.push(from - 1 + i)
+  return out
+}
+
 export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): AnchorPoint[] {
   const out: AnchorPoint[] = []
   for (const it of layout.items) {
@@ -346,7 +358,9 @@ export function allAnchors(layout: Layout, range?: { x0: number; x1: number }): 
       for (let b = lo; b < hi; b += 1) out.push({ rowId: it.id, b, x: b * band.slotW, y: cy })
     } else {
       const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
-      if (range) {
+      if (range && it.row.kind === 'clock') {
+        for (const b of clockRowEdges(it.row, lo, hi)) out.push({ rowId: it.id, b, x: b * band.slotW + off + dx, y: cy })
+      } else if (range) {
         const tl = transitionList(it.row.values, band.slots, it.row.breaks)
         for (let i = lowerBound(tl, Math.max(1, lo)); i < tl.length && tl[i]! < hi; i += 1) out.push({ rowId: it.id, b: tl[i]!, x: tl[i]! * band.slotW + off + dx, y: cy })
       } else {
@@ -410,8 +424,12 @@ export function nearestAnchorIn(layout: Layout, x: number, y: number, radius: nu
       const off = dataOffset(band.slotW, it.row.kind, layout.edgeStyle)
       const b0 = Math.max(1, Math.ceil((x - reach - off - dx) / band.slotW))
       const b1 = Math.min(band.slots - 1, Math.floor((x + reach - off - dx) / band.slotW))
-      const tl = transitionList(it.row.values, band.slots, it.row.breaks)
-      for (let i = lowerBound(tl, b0); i < tl.length && tl[i]! <= b1; i += 1) take(tl[i]!, tl[i]! * band.slotW + off + dx)
+      if (it.row.kind === 'clock') {
+        for (const b of clockRowEdges(it.row, b0, b1 + 1)) take(b, b * band.slotW + off + dx)
+      } else {
+        const tl = transitionList(it.row.values, band.slots, it.row.breaks)
+        for (let i = lowerBound(tl, b0); i < tl.length && tl[i]! <= b1; i += 1) take(tl[i]!, tl[i]! * band.slotW + off + dx)
+      }
     }
   }
   return best

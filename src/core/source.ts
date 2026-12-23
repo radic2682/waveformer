@@ -5,8 +5,25 @@
  */
 import JSON5 from 'json5'
 import { t } from '../i18n'
-import { type Arrow, DOC_VERSION, type Domain, type SignalRow, type WaveDoc, clockRowId, normalizeBreaks, packDoc, trimDoc } from './model'
-import { parseWaveFile, stringifyWaveJson, toWaveJson } from './wavedrom'
+import { dimText, parseDimText } from './annotations'
+import {
+  type Anchor,
+  DOC_VERSION,
+  type Dimension,
+  type Domain,
+  type Gap,
+  type SignalRow,
+  type WaveDoc,
+  clockRowId,
+  coerceDoc,
+  normalizeBreaks,
+  packDoc,
+  pruneMarkup,
+  rowValues,
+  slotCount,
+  trimDoc,
+} from './model'
+import { matchesVisible, parseWaveFile, stringifyWaveJson, toWaveJson } from './wavedrom'
 
 /** 소스 창에 보여 줄 글자. showExt 가 false 면 waveformer 블록을 뺀다. */
 export function sourceText(doc: WaveDoc, showExt: boolean): string {
@@ -40,22 +57,54 @@ export function parseSource(text: string, current: WaveDoc, showExt: boolean): S
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, line: null, message: t('source.err.notObject') }
   const obj = raw as Record<string, unknown>
   if (!Array.isArray(obj.signal)) return { ok: false, line: null, message: t('source.err.noSignal') }
-  if (!showExt) obj.waveformer = { version: DOC_VERSION, doc: current }
-  let parsed: WaveDoc
+  if (!showExt || !obj.waveformer) obj.waveformer = { version: DOC_VERSION, doc: current }
+  let next: WaveDoc
   try {
-    parsed = parseWaveFile(JSON.stringify(obj))
+    const text2 = JSON.stringify(obj)
+    const own = coerceDoc((JSON.parse(text2) as { waveformer: { doc?: unknown } }).waveformer.doc)
+    // 보이는 WaveJSON 이 지금 문서나 블록의 문서 그대로면 블록(고쳤을 수 있다)이 곧 결과다
+    if (own && (matchesVisible(obj, own) || matchesVisible(obj, current))) next = own
+    else next = mergeDoc(current, parseWaveFile(text2))
   } catch (cause) {
     return { ok: false, line: null, message: cause instanceof Error ? cause.message : t('source.err.generic') }
   }
-  const merged = mergeDoc(current, parsed)
-  return { ok: true, doc: sameDoc(merged, current) ? current : merged }
+  return { ok: true, doc: sameDoc(next, current) ? current : next }
+}
+
+/**
+ * Arrows or dimensions of the edited text, matched to the current ones. An end the text holds less exactly than the document
+ * (a falling edge of a clock) matches the current end it was written from. Current ones the text cannot express stay.
+ */
+function mergeLinks<T extends { id: string; from: Anchor; to: Anchor }>(
+  current: readonly T[],
+  parsed: readonly T[],
+  back: ReadonlyMap<string, number>,
+  rows: ReadonlySet<string>,
+  keep: (old: T, next: T) => T,
+): T[] {
+  const read = (a: Anchor) => back.get(`${a.rowId}@${a.b}`)
+  const same = (a: Anchor, b: Anchor) => a.rowId === b.rowId && a.b === b.b
+  const expressedAs = (a: Anchor, b: Anchor) => a.rowId === b.rowId && read(a) === b.b
+  const used = new Set<T>()
+  const out = parsed.map((p) => {
+    const free = current.filter((o) => !used.has(o))
+    const old = free.find((o) => same(o.from, p.from) && same(o.to, p.to)) ?? free.find((o) => expressedAs(o.from, p.from) && expressedAs(o.to, p.to))
+    if (!old) return p
+    used.add(old)
+    return keep(old, p)
+  })
+  const hidden = (o: T) => !used.has(o) && (read(o.from) === undefined || read(o.to) === undefined) && rows.has(o.from.rowId) && rows.has(o.to.rowId)
+  return [...out, ...current.filter(hidden)]
 }
 
 /**
  * 읽어 온 문서(parsed)의 행·도메인 id 를 current 의 것으로 되돌려 선택, 화살표, 색이 이어지게 한다.
- * 같은 id 가 있으면 그대로, 아니면 같은 이름, 그다음 같은 자리의 행을 짝으로 본다.
+ * 같은 id 가 있으면 그대로, 아니면 같은 이름, 그다음 같은 자리의 행을 짝으로 본다. 칸막이는 글자에 이름이 없어 순서로 짝짓는다.
+ * 글자가 담지 못하는 것은 current 에서 지키고, 담을 수 있는 것은 글자를 따른다.
  */
 export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
+  const back = new Map<string, number>()
+  toWaveJson(current, { readBack: back })
   const idMap = new Map<string, string>()
   const claimedDomains = new Set<string>()
   const oldRows = new Map<string, SignalRow>()
@@ -99,7 +148,15 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
       return hit
     })
     d.rows.forEach((r, k) => {
-      if (mate[k]) return
+      if (mate[k] || r.kind !== 'divider') return
+      const hit = pool.find((o) => !claimedRows.has(o.id) && o.kind === 'divider')
+      if (hit) {
+        mate[k] = hit
+        claimedRows.add(hit.id)
+      }
+    })
+    d.rows.forEach((r, k) => {
+      if (mate[k] || r.kind === 'divider') return
       const hit = pool.find((o) => !claimedRows.has(o.id) && o.name === r.name)
       if (hit) {
         mate[k] = hit
@@ -114,10 +171,30 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
         claimedRows.add(hit.id)
       }
     })
-    const rows: SignalRow[] = d.rows.map((r, k) => {
+    // 그룹 id 도 같은 이름의 옛 것을 이어 쓴다
+    const groupIds = new Map<string, string>()
+    for (const g of d.groups ?? []) {
+      const taken = new Set(groupIds.values())
+      const hit = old?.groups?.find((o) => o.name === g.name && !taken.has(o.id))
+      if (hit) groupIds.set(g.id, hit.id)
+    }
+    const groupId = (id: string) => groupIds.get(id) ?? id
+    const rows: SignalRow[] = d.rows.map((r0, k) => {
+      const r = r0.group ? { ...r0, group: groupId(r0.group) } : r0
       const o = mate[k]
       if (!o) return r
       if (o.id !== r.id) idMap.set(r.id, o.id)
+      // 글자가 담는 것은 그룹과 밀기의 있고 없음이다
+      const follow = (row: SignalRow): SignalRow => {
+        if (!r.group) delete row.group
+        else row.group = r.group
+        if (!r.shift) delete row.shift
+        return row
+      }
+      // 빈 줄 {} 은 모양도 글자도 담지 못한다
+      if (o.kind === 'divider' && r.kind === 'divider') return follow({ ...o })
+      // p/n 글자로 못 쓰는 클럭 행은 값으로 펼쳐 나간다. 값이 그대로면 클럭 행이다.
+      if (o.kind === 'clock' && r.kind === 'bit' && rowValues(o, r.values.length).every((v, i) => v === r.values[i])) return follow({ ...o, name: r.name })
       // 값이 전부 X/Z 인 버스는 WaveJSON 에서 신호와 구별되지 않는다(= 글자가 없다). 원래 버스였으면 버스로 둔다.
       const stillBus = o.kind === 'bus' && r.kind === 'bit' && r.values.every((v) => v === 'x' || v === 'z')
       // text 행은 WaveJSON 에서 '=' 글자가 있는 버스(또는 전부 빈 신호)로 보인다
@@ -128,6 +205,8 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
       if (kind === 'bus' && o.radix) next.radix = o.radix
       else delete next.radix
       if (kind === 'bit') delete next.style
+      if (kind !== 'clock') delete next.clock
+      follow(next)
       // 구간 나눔도 소스(= 글자)가 기준이다. 옛 행의 나눔은 가져오지 않는다.
       const breaks = kind === 'bus' || kind === 'text' ? normalizeBreaks(values, r.breaks)?.filter((b) => values[b] !== '') : undefined
       if (breaks?.length) next.breaks = breaks
@@ -135,6 +214,8 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
       return next
     })
     const merged: Domain = { ...(old ?? {}), ...d, id: domainId, rows }
+    if (d.groups) merged.groups = d.groups.map((g) => ({ ...g, id: groupId(g.id), parent: g.parent ? groupId(g.parent) : null }))
+    else delete merged.groups
     // 끊김은 소스에 적힌 '|' 가 기준이다
     if (!d.gaps) delete merged.gaps
     return merged
@@ -142,17 +223,38 @@ export function mergeDoc(current: WaveDoc, parsed: WaveDoc): WaveDoc {
   // 끊김이 가리키는 행 id 도 짝지은 id 로 되돌린다
   const mapGapRow = (row: string | null) => (row === null ? null : (idMap.get(row) ?? row))
   domains.forEach((d, i) => {
-    if (d.gaps) domains[i] = { ...d, gaps: d.gaps.map((g) => ({ ...g, row: mapGapRow(g.row) })) }
+    const gaps: Gap[] = (d.gaps ?? []).map((g) => ({ ...g, row: mapGapRow(g.row) }))
+    // 글자로 못 쓴 끊김은 지킨다
+    const old = pairs[i]
+    for (const g of old?.gaps ?? []) {
+      const lines = g.row === null ? [clockRowId(old!.id), ...old!.rows.map((r) => r.id)] : [g.row]
+      if (lines.some((id) => back.has(`g:${id}@${g.b}`))) continue
+      if ((g.row !== null && !d.rows.some((r) => r.id === g.row)) || g.b >= slotCount(current, old!)) continue
+      if (!gaps.some((x) => x.b === g.b && x.row === g.row)) gaps.push(g)
+    }
+    if (gaps.length) domains[i] = { ...d, gaps: gaps.sort((a, b) => a.b - b.b) }
   })
 
-  const arrows: Arrow[] = parsed.arrows.map((a) => {
-    const from = { ...a.from, rowId: idMap.get(a.from.rowId) ?? a.from.rowId }
-    const to = { ...a.to, rowId: idMap.get(a.to.rowId) ?? a.to.rowId }
-    const old = current.arrows.find((o) => o.from.rowId === from.rowId && o.from.b === from.b && o.to.rowId === to.rowId && o.to.b === to.b)
-    return { ...a, id: old?.id ?? a.id, from, to }
+  const lines = new Set(domains.flatMap((d) => [clockRowId(d.id), ...d.rows.map((r) => r.id)]))
+  const mapEnds = <T extends { from: Anchor; to: Anchor }>(a: T): T => ({
+    ...a,
+    from: { ...a.from, rowId: idMap.get(a.from.rowId) ?? a.from.rowId },
+    to: { ...a.to, rowId: idMap.get(a.to.rowId) ?? a.to.rowId },
   })
-
-  return { ...current, cycles: parsed.cycles, domains, arrows, markers: parsed.markers }
+  // 휨과 글자 자리는 글자에 없다
+  const arrows = mergeLinks(current.arrows, parsed.arrows.map(mapEnds), back, lines, (old, a) => ({ ...old, label: a.label, shape: a.shape }))
+  const merged: WaveDoc = { ...current, cycles: parsed.cycles, domains, arrows, markers: parsed.markers }
+  // 치수의 이름과 자리(위, 아래)는 글자가 그대로면 지킨다
+  const dims = mergeLinks<Dimension>(current.dims ?? [], (parsed.dims ?? []).map(mapEnds), back, lines, (old, d) =>
+    (d.override ?? '') === dimText(current, old).trim() ? old : { ...old, ...parseDimText(merged, old, d.override ?? '') },
+  )
+  if (dims.length) merged.dims = dims
+  else delete merged.dims
+  for (const key of ['markup', 'regions', 'valueMaps', 'nameWidth'] as const) {
+    if (parsed[key] !== undefined) Object.assign(merged, { [key]: parsed[key] })
+    else delete merged[key]
+  }
+  return pruneMarkup(current, merged)
 }
 
 /**
