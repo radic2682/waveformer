@@ -67,6 +67,10 @@ export function createMcp(host: McpHost, tools: ToolSpec[] = allTools()) {
     const checked = checkArgs(spec, args)
     if (!checked.ok) return failure(new ToolError(checked.message))
     try {
+      // an edit made while the person holds an undo group open would fold into their step
+      if ((spec.cls === 'W' || spec.cls === 'D') && !(await host.settle())) {
+        throw new ToolError('The person is in the middle of an edit (dragging or typing). Nothing was changed. Call again in a moment.')
+      }
       return limitText(asResult(await spec.run(checked.data, { host, tool: name, ops: opCtx })))
     } catch (cause) {
       return failure(cause)

@@ -125,6 +125,8 @@ export interface EditorView {
 export interface McpHost {
   screen(): ScreenName
   activeId(): string | null
+  /** Wait for the person to finish a drag or a burst of typing. False when they are still at it after a few seconds. */
+  settle(): Promise<boolean>
   docs(): DocInfo[]
   /** The dump (VCD) tabs. Only the picture tools (render, export) may reach them. */
   dumpDocs(): DocInfo[]

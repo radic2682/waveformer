@@ -84,6 +84,9 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
     setState({ past: [], present: doc, future: [] })
   }, [])
 
+  /** True between begin() and end(): an edit made now would join the person's undo group. */
+  const inGroup = useCallback(() => inTxn.current, [])
+
   /** 탭 전환용: 기록 전체를 꺼낸다 */
   const getState = useCallback((): HistoryState<T> => latest.current, [])
 
@@ -104,6 +107,7 @@ export function useHistory<T>(initial: T, weigh?: (doc: T) => number) {
     patch,
     begin,
     end,
+    inGroup,
     undo,
     redo,
     reset,

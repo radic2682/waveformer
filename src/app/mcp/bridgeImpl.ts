@@ -111,6 +111,13 @@ export function createAppHost(getApi: () => AppApi): McpHost {
       return api.tabs().tabs.length === 0 || api.startOpen() ? 'start' : 'editor'
     },
     activeId: () => getApi().tabs().activeId,
+    async settle() {
+      for (let i = 0; getApi().history().inGroup(); i += 1) {
+        if (i >= 150) return false
+        await tick()
+      }
+      return true
+    },
     // A dump is not a document to edit: it has its own vcd_* tools. A tab that was converted to a diagram is one.
     docs: () => allTabs().filter((d) => !d.doc.dump),
     dumpDocs: () => allTabs().filter((d) => d.doc.dump),

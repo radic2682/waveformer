@@ -59,6 +59,7 @@ export function createFakeHost(): FakeHost {
     vcdControl: null,
     screen: (): ScreenName => (host.vcdControl ? 'vcd' : host.tabs.length ? 'editor' : 'start'),
     activeId: () => active,
+    settle: async () => true,
     docs: () => infos().filter((d) => !d.doc.dump),
     dumpDocs: () => infos().filter((d) => d.doc.dump),
     setViewMode(id, on) {
