@@ -461,6 +461,8 @@ export const ko = {
   'export.paddingTip': '그림 둘레의 빈 공간입니다.',
   'export.titleField': '제목',
   'export.caption': '설명',
+  'export.titlePlaceholder': '그림 위에 적힙니다',
+  'export.captionPlaceholder': '그림 아래에 적힙니다',
   // pattern popover
   'pattern.title': '패턴 채우기',
   'pattern.kindLabel': '패턴 종류',

@@ -463,6 +463,8 @@ export const en: Messages = {
   'export.paddingTip': 'Empty space around the diagram.',
   'export.titleField': 'Title',
   'export.caption': 'Caption',
+  'export.titlePlaceholder': 'Shown above the picture',
+  'export.captionPlaceholder': 'Shown below the picture',
   // pattern popover
   'pattern.title': 'Fill pattern',
   'pattern.kindLabel': 'Pattern type',

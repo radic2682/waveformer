@@ -313,7 +313,7 @@ export function ExportDialog({
   return (
     <Dialog
       title={t('export.title')}
-      width={960}
+      width={1200}
       onClose={onClose}
       footer={
         <>
@@ -402,6 +402,7 @@ export function ExportDialog({
               />
             </Field>
             )}
+            <div className="ex-span">
             <Field label={t('export.transitions')} tip={t('export.transitionsTip')}>
               <Seg
                 label={t('export.transitions')}
@@ -410,6 +411,7 @@ export function ExportDialog({
                 items={[{ v: 'auto', text: t('export.edge.auto') }, { v: 'square', text: t('set.square') }, { v: 'slope', text: t('set.slanted') }]}
               />
             </Field>
+            </div>
             <div className="ex-checks ex-span">
               <Check checked={o.grid} onChange={(v) => set({ grid: v })} tip={t(isDump ? 'export.gridTimeTip' : 'export.gridTip')}>
                 {t(isDump ? 'export.gridTime' : 'export.grid')}
@@ -503,12 +505,13 @@ export function ExportDialog({
                   <span>px</span>
                 </label>
               </Field>
-            </div>            )}
+            </div>
+            )}
             <Field label={t('export.titleField')}>
-              <input className="ex-text" value={o.title} maxLength={120} aria-label={t('export.titleField')} onChange={(e) => set({ title: e.target.value })} />
+              <input className="ex-text" value={o.title} maxLength={120} placeholder={t('export.titlePlaceholder')} aria-label={t('export.titleField')} onChange={(e) => set({ title: e.target.value })} />
             </Field>
             <Field label={t('export.caption')}>
-              <input className="ex-text" value={o.caption} maxLength={200} aria-label={t('export.caption')} onChange={(e) => set({ caption: e.target.value })} />
+              <input className="ex-text" value={o.caption} maxLength={200} placeholder={t('export.captionPlaceholder')} aria-label={t('export.caption')} onChange={(e) => set({ caption: e.target.value })} />
             </Field>
           </div>
         </div>
