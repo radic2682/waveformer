@@ -722,8 +722,11 @@ export function App() {
         const toFolder = isDesktop() && routeSave({ path: file.path, saveAs: as, folder }) === 'folder'
         const ref = await saveWaveFile(text, as ? { path: null, name: displayName(file) } : { ...file, name: displayName(file) }, { saveAs: as, folder })
         if (!ref) return false
-        setFile(ref)
-        setSaved(current)
+        // Drawn now: the close and quit flows stash the live tab right after this returns.
+        flushSync(() => {
+          setFile(ref)
+          setSaved(current)
+        })
         setRecent(rememberRecent(ref, text))
         flash(toFolder && ref.path ? t('app.savedAt', { path: ref.path }) : t('app.saved'))
         return true
