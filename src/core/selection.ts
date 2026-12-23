@@ -4,6 +4,7 @@
  */
 import { formatBusValue, incrementValue, parseBusValue } from './busvalue'
 import { copyName } from './rowops'
+import { commonGroup } from './groups'
 import { type ClipMarkup, copyMarkupRange, copyMarkupRows, pasteMarkup } from './markup'
 import {
   type Grain,
@@ -277,7 +278,8 @@ export function pasteRows(doc: WaveDoc, domainId: string, index: number, clip: C
   const at = Math.max(0, Math.min(index, domain.rows.length))
   const before = domain.rows[at - 1]?.group ?? null
   const after = domain.rows[at]?.group ?? null
-  const group = before !== null && before === after ? before : null
+  // the innermost group both neighbours are in, so a paste at the edge of a nested group does not split the outer one
+  const group = at > 0 && at < domain.rows.length ? commonGroup(domain, before, after) : null
   const ids: string[] = []
   const made: SignalRow[] = clip.whole.map((r, k) => {
     const id = newIds[k] ?? newId('r')
