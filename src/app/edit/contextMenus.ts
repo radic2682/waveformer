@@ -155,19 +155,19 @@ export interface CellMenuCtx {
   }
 }
 
-const VALUE_CHOICES: { v: Value; label: string; key: string }[] = [
-  { v: '1', label: 'High', key: '1' },
-  { v: '0', label: 'Low', key: '0' },
-  { v: 'x', label: 'X', key: 'X' },
-  { v: 'z', label: 'Z', key: 'Z' },
+const VALUE_CHOICES: { v: Value; label: string; tip: 'fb.lowTip' | 'fb.highTip' | 'fb.xTip' | 'fb.zTip' }[] = [
+  { v: '0', label: '0', tip: 'fb.lowTip' },
+  { v: '1', label: '1', tip: 'fb.highTip' },
+  { v: 'x', label: 'X', tip: 'fb.xTip' },
+  { v: 'z', label: 'Z', tip: 'fb.zTip' },
 ]
 
-/** 채우기 한 줄: High, Low, X, Z 를 작은 단추 넷으로 */
+/** 채우기 한 줄: 서식 줄과 같은 0 1 X Z 를 작은 단추 넷으로 */
 function fillRow(values: readonly Value[], pick: (v: Value) => void): MenuEntry {
   const options: MenuChoice[] = VALUE_CHOICES.filter((o) => values.includes(o.v)).map((o) => ({
     key: o.v,
     label: o.label,
-    title: `${o.label} (${o.key})`,
+    title: t(o.tip),
     onSelect: () => pick(o.v),
   }))
   return { key: 'fill', heading: t('ctx.fill'), icon: PaintBucket, options }
@@ -178,7 +178,7 @@ export function cellMenuItems(c: CellMenuCtx): MenuEntry[] {
   const sel = c.onSelection
   const paste: MenuEntry = { key: 'paste', icon: ClipboardText, label: t('sc.paste'), shortcut: keysOf('edit.paste'), disabled: !c.canPaste, onSelect: a.paste }
   const selectRow: MenuEntry = { key: 'select-row', icon: Rows, label: t('cm.selectRow'), onSelect: a.selectRow }
-  const all: Value[] = ['1', '0', 'x', 'z']
+  const all: Value[] = ['0', '1', 'x', 'z']
 
   const value: MenuGroup = sel
     ? [

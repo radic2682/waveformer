@@ -73,7 +73,7 @@ Right-click menus follow docs/design/context-menus.md. One name per action every
 | convert | `{kind}로 바꾸기` | Make {kind} / Convert to {kind} | 신호로 바꾸기, 직선으로 바꾸기. A toggle shows only the other state |
 | split / merge segments | 구간 나누기 / 구간 합치기 | Split segment / Merge segments | bus and text rows; split at the clicked cell, merge equal-valued neighbours |
 | add | `{object} 추가` | Add {object} | 신호 추가, 버스 추가, 도메인 추가, 표지 추가, 구간 추가 |
-| fill values | 채우기 | Fill | inline row: High, Low, X, Z |
+| fill values | 채우기 | Fill | inline row: 0, 1, X, Z, as in the format bar |
 | select | `{object} 선택` | Select {object} | 행 선택, 사이클 선택 |
 | group / ungroup | 그룹으로 묶기 / 그룹 풀기 | Group rows / Ungroup | |
 | move | 위로 옮기기 / 아래로 옮기기 | Move up / Move down | |

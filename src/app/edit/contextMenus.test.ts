@@ -62,8 +62,8 @@ const cell = (o: Partial<Parameters<typeof cellMenuItems>[0]> = {}) =>
 describe('cellMenuItems', () => {
   it('offers the four values as one labelled row on a bit cell and the value box on a bus cell', () => {
     const bit = cell()
-    expect(choices(bit).map((x) => x.label)).toEqual(['High', 'Low', 'X', 'Z'])
-    expect(find(bit, 'High')).toBeUndefined()
+    expect(choices(bit).map((x) => x.label)).toEqual(['0', '1', 'X', 'Z'])
+    expect(find(bit, '1')).toBeUndefined()
     const bus = cell({ kind: 'bus' })
     expect(find(bus, '값 입력…')).toBeTruthy()
     expect(choices(bus).map((x) => x.label)).toEqual(['X', 'Z'])
@@ -99,7 +99,7 @@ describe('cellMenuItems', () => {
   })
   it('runs the matching action', () => {
     const set = vi.fn()
-    choice(cell({ act: { ...cellAct, set } }), 'Low')!.onSelect()
+    choice(cell({ act: { ...cellAct, set } }), '0')!.onSelect()
     expect(set).toHaveBeenCalledWith('0')
     const fill = vi.fn()
     choice(cell({ onSelection: true, act: { ...cellAct, fill } }), 'Z')!.onSelect()

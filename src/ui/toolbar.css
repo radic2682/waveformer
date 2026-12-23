@@ -29,6 +29,8 @@
 .fb-item { display: inline-flex; align-items: center; gap: 6px; }
 .fb-fill { flex: 1 1 auto; min-width: 0; }
 .fb-label { color: var(--text-muted); font-size: 12.5px; }
+/* captions sit a step behind the buttons; dark needs the mix to stay quieter than button text (both above 4.5:1) */
+.fmtbar .fb-label:not(.fb-note), .floating.fb-more .fb-label { color: light-dark(var(--text-faint), color-mix(in srgb, var(--text-faint) 80%, var(--chrome))); font-size: 11px; }
 .fb-sep { width: 1px; height: 16px; background: var(--divider); }
 
 .fb-btn {

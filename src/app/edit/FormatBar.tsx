@@ -1,5 +1,5 @@
 import { ArrowsInLineHorizontal, CaretLeft, CaretRight, DotsThree, Eye, Minus, Plus, SplitHorizontal } from '@phosphor-icons/react'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { autoIncrement, fillSelection, invertSelection } from '../../core/selection'
 import { setBusRadix, normalizeForRow } from '../../core/busvalue'
 import { canMergeSegments, mergeSegments, setSegmentValue } from '../../core/segments'
@@ -41,6 +41,8 @@ export interface FormatBarProps {
 export interface Item {
   key: string
   className?: string
+  /** starts a new group: a thin separator goes before it */
+  sep?: boolean
   node: ReactNode
 }
 
@@ -58,6 +60,7 @@ function dumpItems(p: FormatBarProps, t: Tr): Item[] {
   return [
     {
       key: 'regions',
+      sep: true,
       node: (
         <>
           <Btn title={t('vcd.fmt.addRegionTip')} onClick={dump.onAddRegion}>
@@ -108,7 +111,7 @@ export function FormatBar(props: FormatBarProps) {
 
 /* ── 막대: 넘치는 항목은 "…" 로 접는다 ─────────────────────────────── */
 
-export function Bar({ items, resetKey, label, className = '' }: { items: Item[]; resetKey: string; label: string; className?: string }) {
+export function Bar({ items, resetKey, label, className = '', tail }: { items: Item[]; resetKey: string; label: string; className?: string; /** pinned to the right end, never folded */ tail?: ReactNode }) {
   const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const [cut, setCut] = useState(0)
@@ -132,10 +135,11 @@ export function Bar({ items, resetKey, label, className = '' }: { items: Item[];
   const hidden = items.slice(items.length - cut)
   return (
     <div className={`fmtbar ${className}`.trim()} ref={ref} role="toolbar" aria-label={label}>
-      {shown.map((it) => (
-        <div className={`fb-item${it.className ? ` ${it.className}` : ''}`} key={it.key}>
-          {it.node}
-        </div>
+      {shown.map((it, i) => (
+        <Fragment key={it.key}>
+          {it.sep && i > 0 && <Sep />}
+          <div className={`fb-item${it.className ? ` ${it.className}` : ''}`}>{it.node}</div>
+        </Fragment>
       ))}
       <div className="fb-fill" />
       {hidden.length > 0 && (
@@ -153,6 +157,7 @@ export function Bar({ items, resetKey, label, className = '' }: { items: Item[];
           <DotsThree size={16} weight="bold" />
         </button>
       )}
+      {tail}
       {more && hidden.length > 0 && (
         <Floating x={more.x} y={more.y} onClose={() => setMore(null)} className="fb-more">
           {hidden.map((it) => (
@@ -276,7 +281,7 @@ function itemsFor(target: FormatTarget, p: FormatBarProps, t: Tr): Item[] {
 
 /** 아무것도 고르지 않았을 때: 막대 높이를 그대로 두려고 안내 한 줄만 둔다(고를 때마다 화면이 아래로 밀리지 않게). 주기는 도메인 머리줄에서, 사이클 수와 행 높이는 상태 표시줄에서 바꾼다. */
 function noneItems(_target: Extract<FormatTarget, { mode: 'none' }>, _p: FormatBarProps, t: Tr): Item[] {
-  return [{ key: 'hint', node: <span className="fb-label">{t('fb.noneHint')}</span> }]
+  return [{ key: 'hint', node: <span className="fb-label fb-note">{t('fb.noneHint')}</span> }]
 }
 
 function selectionOf(domain: { id: string; rows: SignalRow[] }, rows: SignalRow[], s0: number, s1: number) {
@@ -304,7 +309,7 @@ function cellItems(target: Extract<FormatTarget, { mode: 'cells' }>, { apply, co
         </>
       ),
     },
-    { key: 'invert', node: <Btn disabled={!hasBit} title={t('fb.invertTip')} onClick={() => (commands?.invertSelection ? commands.invertSelection() : apply((d) => invertSelection(d, sel)))}>{t('fb.invert')}</Btn> },
+    { key: 'invert', sep: true, node: <Btn disabled={!hasBit} title={t('fb.invertTip')} onClick={() => (commands?.invertSelection ? commands.invertSelection() : apply((d) => invertSelection(d, sel)))}>{t('fb.invert')}</Btn> },
     {
       key: 'pattern',
       node: (
@@ -380,6 +385,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
   }
   const shapeItem: Item = {
     key: 'shape',
+    sep: true,
     node: (
       <>
         <Label>{t('fb.shape')}</Label>
@@ -433,6 +439,7 @@ function segmentItems(target: Extract<FormatTarget, { mode: 'bus' | 'text' }>, p
     ...splitMerge,
     {
       key: 'radix',
+      sep: true,
       node: (
         <>
           <Label>{t('fb.radix')}</Label>
@@ -495,6 +502,7 @@ function dividerItems(rows: SignalRow[], ids: string[], { apply }: FormatBarProp
     { key: 'dcolor', node: <ColorButton t={t} color={color} onPick={(c) => all({ color: c })} /> },
     {
       key: 'dheight',
+      sep: true,
       node: (
         <>
           <Label>{t('fb.dividerHeight')}</Label>
@@ -506,6 +514,7 @@ function dividerItems(rows: SignalRow[], ids: string[], { apply }: FormatBarProp
       ? [
           {
             key: 'dlabel',
+            sep: true,
             node: (
               <>
                 <Label>{t('fb.dividerLabel')}</Label>
@@ -539,7 +548,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
   const kind = common(rows, (r) => r.kind)
   const color = common(rows, (r) => r.color)
   const groupId = common(rows, (r) => r.group ?? null)
-  const textOnly = kind === 'text'
+  const textOnly = kind === 'text' || kind === 'clock'
   const bits = common(rows, (r) => (r.kind === 'bit' ? 1 : r.width))
   const idx = rows.map((r) => domain.rows.findIndex((x) => x.id === r.id))
   const canGroup = rows.length >= 2 && groupId === null
@@ -560,10 +569,11 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
     { key: 'color', node: <ColorButton t={t} color={color} onPick={(c) => apply((d) => setRowsColor(d, ids, c))} /> },
     {
       key: 'kind',
+      sep: true,
       node: (
         <>
           <Label>{t('fb.kind')}</Label>
-          <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={[{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }]} />
+          <Seg<RowKind> label={t('fb.kind')} value={kind} onPick={(k) => apply((d) => setRowsKind(d, ids, k))} options={[{ value: 'bit', label: t('bulk.signal') }, { value: 'bus', label: t('bulk.bus') }, { value: 'text', label: t('bulk.text') }, { value: 'clock', label: t('rowType.clock') }]} />
           {!textOnly && (
             <>
             <Label>{t('fb.bits')}</Label>
@@ -589,6 +599,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
       ? [
           {
             key: 'shift',
+            sep: true,
             node: (
               <>
                 <Label>{t('fb.shift')}</Label>
@@ -617,6 +628,7 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
       ? [
           {
             key: 'radix',
+            sep: true,
             node: (
               <>
                 <Label>{t('fb.radix')}</Label>
@@ -626,9 +638,11 @@ function rowItems(target: Extract<FormatTarget, { mode: 'rows' }>, p: FormatBarP
           },
         ]
       : []),
-    ...busViewItems(rows, p, t),
+    // the radix, when shown, already opened this group
+    ...busViewItems(rows, p, t).map((it, i) => (i === 0 ? { ...it, sep: false } : it)),
     {
       key: 'group',
+      sep: true,
       node: groupId ? (
         <Btn onClick={() => apply((d) => ungroup(d, groupId))}>{t('fb.ungroup')}</Btn>
       ) : (
@@ -654,6 +668,7 @@ function busViewItems(rows: SignalRow[], { doc, apply, commands }: FormatBarProp
   const items: Item[] = [
     {
       key: 'analog',
+      sep: true,
       node: (
         <>
           <Label>{t('an.label')}</Label>
@@ -757,7 +772,7 @@ function arrowItems(target: Extract<FormatTarget, { mode: 'arrow' }>, { apply }:
   return [
     { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={a.label} width={132} onCommit={(v) => apply((d) => updateArrow(d, a.id, { label: v.trim() }))} /></>) },
     { key: 'shape', node: <><Label>{t('fb.shape')}</Label><Seg<string> label={t('fb.shape')} value={a.shape} onPick={(s) => apply((d) => updateArrow(d, a.id, { shape: s as 'straight' | 'curve' }))} options={[{ value: 'straight', label: t('fb.straight') }, { value: 'curve', label: t('fb.curve') }]} /></> },
-    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('arrow.delete')}</Btn> },
+    { key: 'delete', sep: true, node: <Btn danger onClick={() => apply((d) => deleteArrow(d, a.id))}>{t('arrow.delete')}</Btn> },
   ]
 }
 
@@ -765,7 +780,7 @@ function dimItems(target: Extract<FormatTarget, { mode: 'dimension' }>, { apply 
   const dim = target.dim
   return [
     { key: 'label', node: (<><Label>{t('fb.label')}</Label><Field label={t('fb.label')} title={t('fb.labelTip')} value={dim.name} width={132} onCommit={(v) => apply((d) => updateDim(d, dim.id, { name: v.trim() }))} /></>) },
-    { key: 'delete', node: <Btn danger onClick={() => apply((d) => deleteDim(d, dim.id))}>{t('dim.delete')}</Btn> },
+    { key: 'delete', sep: true, node: <Btn danger onClick={() => apply((d) => deleteDim(d, dim.id))}>{t('dim.delete')}</Btn> },
   ]
 }
 
@@ -777,6 +792,6 @@ function clockItems(target: Extract<FormatTarget, { mode: 'clock' }>, { apply }:
   return [
     { key: 'div', node: (<><Label>{t('fb.div')}</Label><Seg<number> label={t('fb.div')} value={c.div} onPick={(v) => patch({ div: v })} options={CLOCK_DIVS.map((v) => ({ value: v, label: `÷${v}` }))} /></>) },
     { key: 'phase', node: (<><Label>{t('fb.phase')}</Label><Seg<number> label={t('fb.phase')} value={c.phase} onPick={(v) => patch({ phase: v })} options={[{ value: 0, label: '0' }, { value: 0.5, label: '½T' }]} /></>) },
-    { key: 'gates', node: (<><Label>{t('fb.gates')}</Label><Field label={t('fb.gates')} title={t('fb.gatesTip')} value={formatGates(c.gates)} placeholder="2-4, 8-10" width={132} mono onCommit={(v) => { const g = parseGates(v); if (g) patch({ gates: g }) }} /></>) },
+    { key: 'gates', sep: true, node: (<><Label>{t('fb.gates')}</Label><Field label={t('fb.gates')} title={t('fb.gatesTip')} value={formatGates(c.gates)} placeholder="2-4, 8-10" width={132} mono onCommit={(v) => { const g = parseGates(v); if (g) patch({ gates: g }) }} /></>) },
   ]
 }

@@ -88,7 +88,7 @@ A range stays inside one domain and snaps to whole cycles. With the select tool,
 | Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V |
 | Select all | Ctrl+A (the domain under the pointer, otherwise the first domain) |
 | Clear | Del. Signals return to Low, buses to X |
-| Fill | 1, 0, X, Z. Buses only take X and Z |
+| Fill | 0, 1, X, Z. Buses only take X and Z |
 | Invert | I. Swaps High and Low on signals only. X, Z and buses stay |
 | Auto-increment | Right-click menu. Counts bus values up by 1 per cycle (per cell for half-cycle cells), wrapping at the width |
 | Clear the selection | Esc |
