@@ -31,6 +31,7 @@ export function EditStrip({ mode, onPick }: { mode: EditMode; onPick: (m: EditMo
         return (
           <Fragment key={m}>
             {button}
+            <span className="fb-sep" aria-hidden="true" />
             <div className="es-link" role="group" aria-label={t('link.label')}>
               {(['arrow', 'dim'] as const).map((k) => (
                 <button key={k} type="button" className={linkMode === k ? 'on' : ''} aria-pressed={linkMode === k} title={t(`link.${k}Tip`)} onClick={() => setLinkMode(k)}>
@@ -38,6 +39,7 @@ export function EditStrip({ mode, onPick }: { mode: EditMode; onPick: (m: EditMo
                 </button>
               ))}
             </div>
+            <span className="fb-sep" aria-hidden="true" />
           </Fragment>
         )
       })}

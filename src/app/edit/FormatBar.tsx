@@ -106,7 +106,7 @@ export function FormatBar(props: FormatBarProps) {
     // the strip is always there; after it comes a separator and the selection's controls, or the muted hint
     items = target.mode === 'none' ? [{ key: 'strip', node: lead }, ...items] : [{ key: 'strip', className: 'fb-lead', node: <>{lead}<Sep /></> }, ...items]
   }
-  return <Bar items={items} resetKey={`${target.mode}`} label={t('fb.bar')} />
+  return <Bar items={items} resetKey={`${target.mode}|${strip?.mode ?? ''}`} label={t('fb.bar')} />
 }
 
 /* ── 막대: 넘치는 항목은 "…" 로 접는다 ─────────────────────────────── */

@@ -65,7 +65,8 @@
 .nm-group:hover .nm-ungroup, .nm-ungroup:focus-visible { opacity: 1; }
 
 /* 화살표 도구가 켜졌을 때 그 옆에서 화살표와 치수 중에서 고른다. 막대에 붙은 글자 둘이고 상자는 두르지 않는다. */
-.edit-strip .es-link { display: flex; align-items: center; gap: 2px; margin: 0 6px 0 2px; padding: 0 6px; border-left: 1px solid var(--divider); border-right: 1px solid var(--divider); }
+.edit-strip .es-link { display: flex; align-items: center; gap: 2px; }
+.edit-strip .fb-sep { flex: 0 0 auto; margin: 0 8px; }
 .fmtbar .seg.edit-strip .es-link button { padding: 0 7px; }
 
 /* 시간 치수 */
