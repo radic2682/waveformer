@@ -85,6 +85,8 @@ export function moreMenuItems(c: {
 export function appMenuGroups(c: {
   recent: { key: string; name: string; onOpen: () => void }[]
   dark: boolean
+  /** the start screen is showing: there is no picture to export or copy */
+  noDocument?: boolean
   onNew: () => void
   onOpen: () => void
   onExport: () => void
@@ -109,8 +111,8 @@ export function appMenuGroups(c: {
       },
     ],
     [
-      { id: 'export', label: t('app.export'), hint: hint('file.export'), onSelect: c.onExport },
-      { id: 'copy', label: t('ctx.copyImage'), hint: hint('file.copyImage'), onSelect: c.onCopyImage },
+      { id: 'export', label: t('app.export'), hint: hint('file.export'), disabled: c.noDocument, onSelect: c.onExport },
+      { id: 'copy', label: t('ctx.copyImage'), hint: hint('file.copyImage'), disabled: c.noDocument, onSelect: c.onCopyImage },
     ],
     [
       { id: 'shortcuts', label: t('sc.showShortcuts'), hint: hint('view.shortcuts'), onSelect: c.onShortcuts },

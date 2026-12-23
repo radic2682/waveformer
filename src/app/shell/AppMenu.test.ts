@@ -110,3 +110,13 @@ describe('AppMenu', () => {
     expect(light.find((i) => i.id === 'shortcuts')!.hint).toBe('?')
   })
 })
+
+describe('app menu on the start screen', () => {
+  it('disables export and copy image when no document is shown', () => {
+    const f = () => undefined
+    const groups = (noDocument: boolean) => appMenuGroups({ recent: [], dark: false, noDocument, onNew: f, onOpen: f, onExport: f, onCopyImage: f, onShortcuts: f, onManual: f, onToggleTheme: f, onUpdates: f, onSettings: f, onAbout: f })
+    const off = (noDocument: boolean) => groups(noDocument).flat().filter((i) => i.disabled && i.id !== 'recent').map((i) => i.id)
+    expect(off(true)).toEqual(['export', 'copy'])
+    expect(off(false)).toEqual([])
+  })
+})

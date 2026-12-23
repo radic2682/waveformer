@@ -1063,6 +1063,9 @@ export function App() {
   const actionsRef = useRef(actions)
   actionsRef.current = actions
 
+  const showStartRef = useRef(showStart)
+  showStartRef.current = showStart
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
@@ -1071,6 +1074,12 @@ export function App() {
       const k = e.key.toLowerCase()
       const a = actionsRef.current
       const is = (id: string) => matches(id, e)
+      // The start screen shows no document: only what needs none works, and nothing touches the hidden one.
+      if (showStartRef.current && !(k === 'f1' || ['file.open', 'file.new', 'file.newTab', 'file.settings', 'file.nextTab', 'file.prevTab', 'view.shortcuts'].some(is))) {
+        // the web view's own "save page" stays off
+        if (is('file.save') || is('file.saveAs')) e.preventDefault()
+        return
+      }
       if (e.ctrlKey || e.metaKey) {
         if (k === 'h' && e.shiftKey) a.toggleViewMode()
         else if (is('edit.undo')) stepRef.current.undo()
@@ -1270,6 +1279,7 @@ export function App() {
               dark: themePref === 'dark' || (themePref === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
               onNew: () => void newDoc(),
               onOpen: () => void openDoc(),
+              noDocument: showStart,
               onExport: openExport,
               onCopyImage: () => void copyImage(),
               onShortcuts: () => setDlg({ k: 'shortcuts' }),
