@@ -8,6 +8,7 @@ import {
   type WaveDoc,
   findRow,
   newId,
+  pruneMarkup,
   setRowKind,
   updateRow,
 } from './model'
@@ -75,13 +76,13 @@ export function deleteRows(doc: WaveDoc, ids: Iterable<string>): WaveDoc {
   const gone = new Set(orderedRowIds(doc, ids))
   if (gone.size === 0) return doc
   const touches = (a: { from: { rowId: string }; to: { rowId: string } }) => gone.has(a.from.rowId) || gone.has(a.to.rowId)
-  return {
+  return pruneMarkup(doc, {
     ...doc,
     // 비어 버린 그룹은 repairGroups 가 치운다
     domains: doc.domains.map((d) => (d.rows.some((r) => gone.has(r.id)) ? repairGroups({ ...d, rows: d.rows.filter((r) => !gone.has(r.id)) }) : d)),
     arrows: doc.arrows.filter((a) => !touches(a)),
     ...(doc.dims ? { dims: doc.dims.filter((a) => !touches(a)) } : {}),
-  }
+  })
 }
 
 export function setRowsColor(doc: WaveDoc, ids: Iterable<string>, color: string | null): WaveDoc {

@@ -321,7 +321,12 @@ export function groupRows(
 export function ungroup(doc: WaveDoc, groupId: string): WaveDoc {
   const found = findGroup(doc, groupId)
   if (!found) return doc
-  return replaceDomain(doc, found.domain.id, dissolve(found.domain, groupId))
+  const next = replaceDomain(doc, found.domain.id, dissolve(found.domain, groupId))
+  // 머리줄에 붙은 마크업은 그 그룹의 첫 행으로 옮긴다(머리줄이 없어진다)
+  const first = found.domain.rows[groupSpan(found.domain, groupId)?.first ?? -1]?.id
+  const head = `grp:${groupId}`
+  if (!first || !next.markup?.some((m) => m.row === head || m.row2 === head)) return next
+  return { ...next, markup: next.markup.map((m) => (m.row !== head && m.row2 !== head ? m : { ...m, row: m.row === head ? first : m.row, ...(m.row2 === head ? { row2: first } : {}) })) }
 }
 
 export function renameGroup(doc: WaveDoc, groupId: string, name: string): WaveDoc {

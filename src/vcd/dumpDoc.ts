@@ -4,7 +4,7 @@
  * dump (a cycle is two ticks), so the shared view, markers, regions, markup and the name column work unchanged.
  * Pure functions, tested without a file.
  */
-import { type DumpInfo, type Domain, type Radix, type SignalRow, type WaveDoc, DOC_VERSION, newId } from '../core/model'
+import { type DumpInfo, type Domain, type Radix, type SignalRow, type WaveDoc, DOC_VERSION, newId, pruneMarkup } from '../core/model'
 import { repairGroups } from '../core/groups'
 import type { VcdHeader, VcdVar } from './types'
 import { varPath } from './session'
@@ -82,7 +82,7 @@ export function removeDumpRows(doc: WaveDoc, paths: Iterable<string>): WaveDoc {
   const hit = (r: SignalRow) => r.src !== undefined && gone.has(r.src.path)
   if (!doc.domains.some((d) => d.rows.some(hit))) return doc
   // groups that became empty are repaired; arrows are left alone (a dump has none), so this stays a view-only change
-  return { ...doc, domains: doc.domains.map((d) => (d.rows.some(hit) ? repairGroups({ ...d, rows: d.rows.filter((r) => !hit(r)) }) : d)) }
+  return pruneMarkup(doc, { ...doc, domains: doc.domains.map((d) => (d.rows.some(hit) ? repairGroups({ ...d, rows: d.rows.filter((r) => !hit(r)) }) : d)) })
 }
 
 export function dumpPaths(doc: Pick<WaveDoc, 'domains'>): string[] {

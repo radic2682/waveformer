@@ -6,7 +6,7 @@
  * 저장되는 값은 같은 반주기 배열이다.
  */
 import { t } from '../i18n'
-import { commonGroup, moveRowInGroups, pruneGroups, repairGroups } from './groups'
+import { commonGroup, flattenDomain, moveRowInGroups, pruneGroups, repairGroups } from './groups'
 import { type TimeUnit, isTimeUnit } from './period'
 
 /** bit: 1비트 신호, bus: 값이 있는 여러 비트, text: 폭 없는 글자 칸, clock: 도메인 클럭에서 만들어 내는 클럭 행 */
@@ -770,6 +770,42 @@ export function insertRow(
   return { doc: next, rowId: row.id }
 }
 
+/** The layout ids markup can be anchored to (header, clock lane, group lines, rows) in picture order, with their domain. */
+export function markupAnchors(doc: WaveDoc): { id: string; domainId: string }[] {
+  return doc.domains.flatMap((d) =>
+    [`hdr:${d.id}`, ...(hasClock(d) ? [clockRowId(d.id)] : []), ...flattenDomain(d).map((e) => (e.type === 'group' ? `grp:${e.group.id}` : e.row.id))].map((id) => ({ id, domainId: d.id })),
+  )
+}
+
+/**
+ * Markup whose anchor lines are gone in `doc` (they were in `before`). With no anchor left the item goes away with them, as
+ * arrows do. With one of two left it stays on that line, keeping its offset in rows.
+ */
+export function pruneMarkup(before: WaveDoc, doc: WaveDoc): WaveDoc {
+  if (!doc.markup?.length) return doc
+  const order = markupAnchors(before).map((a) => a.id)
+  const now = new Set(markupAnchors(doc).map((a) => a.id))
+  const dead = (id: string | null | undefined) => !!id && !now.has(id) && order.includes(id)
+  let changed = false
+  const markup = doc.markup.flatMap((m) => {
+    const a = m.row
+    const b = m.kind === 'pen' || m.kind === 'highlighter' ? m.row : (m.row2 ?? m.row)
+    const da = dead(a)
+    const db = dead(b)
+    if (!da && !db) return [m]
+    changed = true
+    const stay = da ? b : a
+    if ((da && db) || !stay) return []
+    const dy = order.indexOf((da ? a : b)!) - order.indexOf(stay)
+    const points = m.points.map((p, i): [number, number] => ((i === 0 ? da : db) ? [p[0], Math.round((p[1] + dy) * 1000) / 1000] : p))
+    return [{ ...m, points, row: stay, row2: stay }]
+  })
+  if (!changed) return doc
+  if (markup.length) return { ...doc, markup }
+  const { markup: _drop, ...rest } = doc
+  return rest
+}
+
 function dropArrowsOf(arrows: Arrow[], rowIds: Set<string>): Arrow[] {
   const kept = arrows.filter((a) => !rowIds.has(a.from.rowId) && !rowIds.has(a.to.rowId))
   return kept.length === arrows.length ? arrows : kept
@@ -791,7 +827,7 @@ export function deleteRow(doc: WaveDoc, rowId: string): WaveDoc {
     const gaps = pruned.gaps.filter((g) => g.row !== rowId)
     return gaps.length === pruned.gaps.length ? pruned : gaps.length ? { ...pruned, gaps } : omitGaps(pruned)
   })
-  return dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([rowId])) }, new Set([rowId]))
+  return pruneMarkup(doc, dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([rowId])) }, new Set([rowId])))
 }
 
 /** 같은 도메인 안에서 순서를 바꾼다. toIndex 는 "빼기 전" 기준의 삽입 위치. */
@@ -836,7 +872,7 @@ export function hasClock(domain: Domain): boolean {
 export function setDomainClock(doc: WaveDoc, domainId: string, clock: boolean): WaveDoc {
   const next = mapDomain(doc, domainId, (d) => (hasClock(d) === clock ? d : { ...d, clock }))
   if (next === doc || clock) return next
-  return dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([clockRowId(domainId)])) }, new Set([clockRowId(domainId)]))
+  return pruneMarkup(doc, dropDimsOf({ ...next, arrows: dropArrowsOf(next.arrows, new Set([clockRowId(domainId)])) }, new Set([clockRowId(domainId)])))
 }
 
 export function uniqueName(doc: WaveDoc, prefix: string): string {
@@ -871,7 +907,7 @@ export function deleteDomain(doc: WaveDoc, domainId: string): WaveDoc {
   // 기준 도메인이 지워지면 같은 시간 길이를 새 기준 도메인 사이클로 다시 센다.
   let cycles = doc.cycles
   if (doc.domains[0]?.id === domainId) cycles = Math.max(1, Math.round(duration(doc) / domains[0]!.period))
-  return dropDimsOf({ ...doc, cycles, domains, arrows: dropArrowsOf(doc.arrows, gone) }, gone)
+  return pruneMarkup(doc, dropDimsOf({ ...doc, cycles, domains, arrows: dropArrowsOf(doc.arrows, gone) }, gone))
 }
 
 export function addArrow(doc: WaveDoc, from: Anchor, to: Anchor, id = newId('a')): { doc: WaveDoc; arrowId: string } {
