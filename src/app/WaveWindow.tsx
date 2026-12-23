@@ -16,7 +16,7 @@ import { screenRowColor } from '../core/laneColor'
 import { type SignalRow, type ValueMap, clockOf, clockSlice, breaksWindow, clockValues, valueAt } from '../core/model'
 import { rowStyleOf } from '../core/rowstyle'
 import { displayBusValue } from '../core/busvalue'
-import { FS, FW } from '../core/typography'
+import { FS, FW, textWidthEst } from '../core/typography'
 import { HEADER_H, type BusSeg, type EdgeStyle, type Layout, anchorPoint, bitShape, busShapeFromSegments, busShape, clockRowShape, fitText, waveBox } from '../core/geometry'
 import { shiftView } from '../core/rowshift'
 import { DividerWave } from './WaveLayers'
@@ -31,7 +31,7 @@ import type { WaveDoc } from '../core/model'
 import type { RowFeed, RowFeeds } from '../core/feeds'
 import type { RowSource } from '../core/rowseries'
 import type { Pal } from './WaveLayers'
-import { markerBlocks } from './WaveLayers'
+import { lineCrossesLabel } from './WaveLayers'
 
 const TABULAR = { fontVariantNumeric: 'tabular-nums' } as const
 
@@ -196,9 +196,7 @@ export const RowWave = memo(function RowWave({ row, slots, slotW, slotNs, top, b
           <g key={i}>
             <rect x={c.x0} y={f(mid - bandH / 2)} width={f(c.x1 - c.x0)} height={f(bandH)} fill={hatch} stroke={clockColor} strokeWidth={1} strokeOpacity={0.8} />
             {slotNs > 0 && c.x1 - c.x0 >= 64 && (
-              <text x={f((c.x0 + c.x1) / 2)} y={f(mid + 3.6)} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} style={TABULAR} fill={pal.text} stroke={pal.labelBg} strokeWidth={3} paintOrder="stroke">
-                {formatFrequency(periodNs(c.half) * 1e-9)}
-              </text>
+              <ClockRate x={(c.x0 + c.x1) / 2} mid={mid} text={formatFrequency(periodNs(c.half) * 1e-9)} pal={pal} />
             )}
           </g>
         ))}
@@ -372,6 +370,19 @@ export function cullByX(doc: WaveDoc, layout: Layout, win: Win, keep: (string | 
   return { ...doc, arrows, ...(dims ? { dims } : {}) }
 }
 
+/** The rate written over a hatched clock, on a backing of the canvas colour so the hatch and its border do not strike it through. */
+function ClockRate({ x, mid, text, pal }: { x: number; mid: number; text: string; pal: Pal }) {
+  const w = textWidthEst(text, FS.sm) + 8
+  return (
+    <>
+      <rect className="rate-back" x={f(x - w / 2)} y={f(mid - 7.5)} width={f(w)} height={15} rx={3} fill={pal.labelBg} />
+      <text x={f(x)} y={f(mid + 3.8)} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} style={TABULAR} fill={pal.text}>
+        {text}
+      </text>
+    </>
+  )
+}
+
 /* ── the window ────────────────────────────────────────────────────── */
 
 export interface WaveWindowProps {
@@ -385,7 +396,7 @@ export interface WaveWindowProps {
   feeds?: RowFeeds
   /** false: a dump's ruler keeps its small ticks but the grid lines through the rows are left out (image export) */
   grid?: boolean
-  /** the editor: ruler numbers next to a marker flag are hidden while scrolling (placeFlags), not when drawing */
+  /** the editor: ruler numbers a marker line or the right edge would cut are hidden while scrolling (placeFlags), not when drawing */
   live?: boolean
   /** the visible range marker flags are kept inside (default: the drawn window) */
   view?: { lo: number; hi: number }
@@ -396,7 +407,7 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
   const hatch = `url(#${prefix}-hatch)`
   const W = win.x1 - win.x0
   const first = layout.bands[0]
-  const blocks = first && !live ? markerBlocks(doc, layout, view ?? { lo: win.x0, hi: win.x1 }) : []
+  const crossed = first && !live ? doc.markers.map((m) => m.t * layout.pxPerNs) : []
   return (
     <g transform={`translate(${f(win.x0)} 0)`} data-win={`${Math.round(win.x0)}-${Math.round(win.x1)}`}>
       {layout.bands.map((band) => {
@@ -422,7 +433,7 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
           if (showHalf && cycleW >= 24) for (let c = lo; c < hi; c += 1) halves.push(`M${f(c * cycleW + band.slotW - win.x0)} ${band.y0}V${band.y1}`)
           for (let c = Math.ceil(lo / labelEvery) * labelEvery; c < Math.min(cycles, hi + 1); c += labelEvery) labels.push({ x: c * cycleW, text: String(c) })
         }
-        const blocked = band === first ? blocks : []
+        const lineXs = band === first ? crossed : []
         return (
           <g key={band.domain.id}>
             <rect x={0} y={hy} width={W} height={HEADER_H} fill={pal.band} />
@@ -431,9 +442,10 @@ export const WaveWindow = memo(function WaveWindow({ doc, layout, pal, prefix, s
             <path d={lines.join('')} fill="none" stroke={pal.grid} strokeWidth={1} />
             {halves.length > 0 && <path d={halves.join('')} fill="none" stroke={pal.gridHalf} strokeDasharray="2 3" />}
             {labels.map((l) => {
-              if (blocked.some((b) => l.x + 2 < b.x1 && l.x + 6 + l.text.length * 6.4 > b.x0)) return null
+              // no half number at the right end of the picture (the editor does this while scrolling, placeFlags)
+              if (lineCrossesLabel(lineXs, l.x, l.text.length) || (!live && view !== undefined && l.x + 4 + l.text.length * 6.4 > view.hi)) return null
               return (
-                <text key={l.x} className={live && band === first ? 'tick-lbl' : undefined} data-x={live && band === first ? l.x : undefined} data-n={live && band === first ? l.text.length : undefined} x={f(l.x - win.x0 + 4)} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
+                <text key={l.x} className={live ? 'tick-lbl' : undefined} data-x={live ? l.x : undefined} data-n={live ? l.text.length : undefined} data-first={live && band === first ? '' : undefined} x={f(l.x - win.x0 + 4)} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
                   {l.text}
                 </text>
               )

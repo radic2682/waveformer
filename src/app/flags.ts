@@ -1,15 +1,16 @@
 /**
  * The editor draws in content coordinates and moves the whole drawing with an imperative transform while the user
  * scrolls, so keeping flags inside the visible range is done here, on the DOM, on every scroll and after every
- * render: marker flags are shifted, region names follow the left edge, ruler numbers under a flag are hidden.
+ * render: marker flags are shifted, region names follow the left edge, ruler numbers that a marker line crosses or that would be cut at the right edge are hidden.
  */
-import { clampFlagLeft, clampRegionLabelX, labelHitsFlag } from '../core/flagclamp'
+import { clampFlagLeft, clampRegionLabelX } from '../core/flagclamp'
+import { lineCrossesLabel } from './WaveLayers'
 
 export function placeFlags(root: Element | null, left: number, viewW: number): void {
   if (!root) return
   const lo = left
   const hi = left + viewW
-  const spans: [number, number][] = []
+  const lines: number[] = []
   const flagSpans: [number, number][] = []
   for (const g of root.querySelectorAll<SVGGElement>('.mk-flag')) {
     const cx = Number(g.dataset.cx)
@@ -18,16 +19,15 @@ export function placeFlags(root: Element | null, left: number, viewW: number): v
     const dx = l - (cx - w / 2)
     if (dx) g.setAttribute('transform', `translate(${dx} 0)`)
     else g.removeAttribute('transform')
-    const span: [number, number] = [Math.min(l, cx - 8) - 2, Math.max(l + w, cx + 8) + 2]
-    spans.push(span)
-    flagSpans.push(span)
+    lines.push(cx)
+    flagSpans.push([Math.min(l, cx - 8) - 2, Math.max(l + w, cx + 8) + 2])
   }
-  for (const g of root.querySelectorAll<SVGGElement>('.mk-pill')) spans.push([Number(g.dataset.a), Number(g.dataset.b)])
   for (const t of root.querySelectorAll<SVGTextElement>('.tick-lbl')) {
     const x = Number(t.dataset.x)
     const n = Number(t.dataset.n)
-    const hit = spans.some(([a, b]) => labelHitsFlag(x + 2, 4 + n * 6.4, a, b))
-    t.style.visibility = hit ? 'hidden' : ''
+    const cut = x + 4 + n * 6.4 > hi
+    const crossed = t.dataset.first !== undefined && lineCrossesLabel(lines, x, n)
+    t.style.visibility = cut || crossed ? 'hidden' : ''
   }
   for (const g of root.querySelectorAll<SVGGElement>('.regions')) {
     const ox = Number(g.dataset.ox)

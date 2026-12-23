@@ -5,10 +5,10 @@
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { shiftView } from '../core/rowshift'
 import { screenRowColor } from '../core/laneColor'
-import { type WaveDoc, rowValues, transitions } from '../core/model'
+import { type SignalRow, type WaveDoc, clockOf, clockSlice, rowValues, transitions } from '../core/model'
 import { displayBusValue } from '../core/busvalue'
 import { rowStyleOf } from '../core/rowstyle'
-import { clampFlagLeft, clampRegionLabelX, flagShift } from '../core/flagclamp'
+import { clampFlagLeft, clampRegionLabelX, flagShift, labelHitsFlag } from '../core/flagclamp'
 import { markerGapText, markerLabel } from '../core/markers'
 import type { RowFeeds } from '../core/feeds'
 import { REGION_COLORS, type Region } from '../core/model'
@@ -154,7 +154,7 @@ export function WaveBody({
         const step = labelStep(cyclePx)
         const hy = band.y0 - HEADER_H
         const grid = domainGrid(band)
-        const blocks = band === layout.bands[0] ? markerBlocks(doc, layout) : []
+        const crossed = band === layout.bands[0] ? doc.markers.map((m) => m.t * layout.pxPerNs) : []
         return (
           <g key={band.domain.id}>
             <rect x={0} y={hy} width={W} height={HEADER_H} fill={pal.band} />
@@ -163,7 +163,7 @@ export function WaveBody({
             {grid.cycles.map((x, c) => (
               <g key={c}>
                 <line x1={x} x2={x} y1={band.y0} y2={band.y1} stroke={pal.grid} strokeWidth={1} />
-                {c < cycles && c % step === 0 && !blocks.some((b) => x + 2 < b.x1 && x + 6 + String(c).length * 6.4 > b.x0) && (
+                {c < cycles && c % step === 0 && !lineCrossesLabel(crossed, x, String(c).length) && (
                   <text x={x + 4} y={hy + HEADER_H - 8} fontSize={FS.sm} fill={pal.textDim} style={TABULAR}>
                     {c}
                   </text>
@@ -337,7 +337,15 @@ export function markerFlagW(text: string): number {
 /** the visible range flags are kept inside */
 export interface FlagView { lo: number; hi: number }
 
-/** 머리줄에서 표지 이름표와 간격 표시가 차지하는 가로 구간. 눈금 숫자는 이 구간을 피한다. */
+/**
+ * Flags and gap badges sit above the ruler numbers, so they hide none. Only a marker line running through the
+ * digits of a number (drawn from x + 4, about 6.4px a digit) does.
+ */
+export function lineCrossesLabel(lineXs: readonly number[], x: number, digits: number): boolean {
+  return lineXs.some((m) => labelHitsFlag(x + 3, digits * 6.4 + 2, m - 0.6, m + 0.6))
+}
+
+/** 머리줄에서 표지 이름표와 간격 표시가 차지하는 가로 구간. */
 export function markerBlocks(doc: WaveDoc, layout: Layout, view: FlagView = { lo: 0, hi: layout.width }): Block[] {
   const sorted = doc.markers.slice().sort((a, b) => a.t - b.t)
   const xOf = (t: number) => t * layout.pxPerNs
@@ -382,10 +390,10 @@ export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win, view, 
         const shift = live ? 0 : flagShift(m.t * layout.pxPerNs, w, fv.lo, fv.hi)
         return (
           <g key={m.id}>
-            <line x1={x} x2={x} y1={5} y2={layout.height} stroke={pal.marker} strokeWidth={hot ? 1.8 : 1.2} strokeDasharray={hot ? undefined : '5 3'} />
+            <line x1={x} x2={x} y1={4} y2={layout.height} stroke={pal.marker} strokeWidth={hot ? 1.8 : 1.2} strokeDasharray={hot ? undefined : '5 3'} />
             <g className="mk-flag" data-cx={m.t * layout.pxPerNs} data-w={w} transform={shift ? `translate(${shift} 0)` : undefined}>
-              <rect x={x - w / 2} y={5} width={w} height={16} rx={4} fill={pal.marker} stroke={sel ? pal.markerInk : 'none'} strokeWidth={sel ? 1.2 : 0} />
-              <text x={x} y={16.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
+              <rect x={x - w / 2} y={4} width={w} height={16} rx={4} fill={pal.marker} stroke={sel ? pal.markerInk : 'none'} strokeWidth={sel ? 1.2 : 0} />
+              <text x={x} y={15.3} textAnchor="middle" fontSize={FS.sm} fontWeight={FW.strong} fill={pal.markerInk}>
                 {text}
               </text>
             </g>
@@ -394,8 +402,8 @@ export function MarkersBody({ doc, layout, pal, selectedId, hoverId, win, view, 
       })}
       {pills.map(({ pill }) => (
         <g key={pill!.cx} className="mk-pill" data-a={pill!.cx - pill!.w / 2 - 2 + x0} data-b={pill!.cx + pill!.w / 2 + 2 + x0}>
-          <rect x={pill!.cx - pill!.w / 2} y={4.5} width={pill!.w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
-          <text x={pill!.cx} y={16.3} textAnchor="middle" fontSize={FS.sm} fill={pal.marker}>
+          <rect x={pill!.cx - pill!.w / 2} y={3.5} width={pill!.w} height={17} rx={8.5} fill={pal.labelBg} stroke={pal.marker} strokeWidth={1.2} />
+          <text x={pill!.cx} y={15.3} textAnchor="middle" fontSize={FS.sm} fill={pal.marker}>
             {pill!.text}
           </text>
         </g>
@@ -498,6 +506,16 @@ export function ArrowsBody({
   )
 }
 
+/** A derived clock row stores no values: its edges in [lo, hi] are made from the rule, for that stretch only. */
+function clockEdges(row: SignalRow, lo: number, hi: number): number[] {
+  const from = Math.max(1, lo)
+  if (hi < from) return []
+  const v = clockSlice(clockOf(row), from - 1, hi + 1)
+  const out: number[] = []
+  for (let i = 1; i < v.length; i += 1) if (v[i] !== v[i - 1]) out.push(from - 1 + i)
+  return out
+}
+
 /** 그룹 머리줄 띠. 접힌 그룹은 안쪽 행의 전이를 눈금으로 모아 보이는 요약 레인이 된다. */
 export function GroupsBody({ layout, pal, win, feeds }: { layout: Layout; pal: Pal; win?: { x0: number; x1: number }; feeds?: RowFeeds }) {
   if (layout.groups.length === 0) return null
@@ -533,7 +551,7 @@ export function GroupsBody({ layout, pal, win, feeds }: { layout: Layout; pal: P
                 }
                 continue
               }
-              const tl = transitionList(row.values, band.slots, row.breaks)
+              const tl = row.kind === 'clock' ? clockEdges(row, bLo, Math.min(band.slots - 1, bHi)) : transitionList(row.values, band.slots, row.breaks)
               for (let i = lowerBound(tl, bLo); i < tl.length && tl[i]! <= bHi; i += 1) set.add(Math.round((tl[i]! * band.slotW + off) * 2) / 2)
             }
             for (const x of [...set].sort((a, c) => a - c)) ticks.push(`M${x} ${cy - 6}V${cy + 6}`)
