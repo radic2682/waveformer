@@ -42,6 +42,8 @@ export function createFakeHost(): FakeHost {
   let n = 0
   let active: string | null = null
   let settings: AppSettingsView = { theme: 'system', language: 'ko', languageSetting: 'ko', edge_style: 'square', row_height: 'normal', defaults: { cycles: 24, period_ns: 10, name_width: 232 } }
+  const infos = (): DocInfo[] =>
+    host.tabs.map((t) => ({ id: t.id, name: t.name, path: t.path, doc: t.doc, dirty: t.doc !== t.saved, active: t.id === active, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode: t.viewMode === true || t.doc.dump !== undefined }))
   const host: FakeHost = {
     tabs: [],
     files: new Map(),
@@ -57,9 +59,8 @@ export function createFakeHost(): FakeHost {
     vcdControl: null,
     screen: (): ScreenName => (host.vcdControl ? 'vcd' : host.tabs.length ? 'editor' : 'start'),
     activeId: () => active,
-    docs(): DocInfo[] {
-      return host.tabs.map((t) => ({ id: t.id, name: t.name, path: t.path, doc: t.doc, dirty: t.doc !== t.saved, active: t.id === active, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode: t.viewMode === true }))
-    },
+    docs: () => infos().filter((d) => !d.doc.dump),
+    dumpDocs: () => infos().filter((d) => d.doc.dump),
     setViewMode(id, on) {
       const t = host.tabs.find((x) => x.id === id)
       if (!t) return false

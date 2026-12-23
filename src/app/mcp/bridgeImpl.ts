@@ -89,6 +89,21 @@ export function createAppHost(getApi: () => AppApi): McpHost {
   const tabOf = (id: string): TabState | undefined => getApi().tabs().tabs.find((t) => t.id === id)
   const isActive = (id: string) => getApi().tabs().activeId === id
 
+  /** every open tab, dump tabs included */
+  const allTabs = (): DocInfo[] => {
+    const api = getApi()
+    const { tabs, activeId } = api.tabs()
+    return tabs.map((t) => {
+      const viewMode = viewModeOf(t, t.id === activeId ? api.history().getState().present : t.doc)
+      if (t.id === activeId) {
+        const h = api.history().getState()
+        const l = api.live()
+        return { id: t.id, name: displayName(l.file), path: l.file.path, doc: h.present, dirty: h.present !== l.saved, active: true, canUndo: h.past.length > 0, canRedo: h.future.length > 0, zoom: l.zoom, viewMode }
+      }
+      return { id: t.id, name: displayName(t.file), path: t.file.path, doc: t.doc, dirty: t.doc !== t.saved, active: false, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode }
+    })
+  }
+
   const host: McpHost = {
     screen() {
       const api = getApi()
@@ -96,22 +111,9 @@ export function createAppHost(getApi: () => AppApi): McpHost {
       return api.tabs().tabs.length === 0 || api.startOpen() ? 'start' : 'editor'
     },
     activeId: () => getApi().tabs().activeId,
-    docs(): DocInfo[] {
-      const api = getApi()
-      const { tabs, activeId } = api.tabs()
-      // A dump is not a document to edit: it has its own vcd_* tools. A tab that was converted to a diagram is one.
-      return tabs
-        .filter((t) => !(t.id === activeId ? api.history().getState().present : t.doc).dump)
-        .map((t) => {
-          const viewMode = viewModeOf(t, t.doc)
-          if (t.id === activeId) {
-            const h = api.history().getState()
-            const l = api.live()
-            return { id: t.id, name: displayName(l.file), path: l.file.path, doc: h.present, dirty: h.present !== l.saved, active: true, canUndo: h.past.length > 0, canRedo: h.future.length > 0, zoom: l.zoom, viewMode }
-          }
-          return { id: t.id, name: displayName(t.file), path: t.file.path, doc: t.doc, dirty: t.doc !== t.saved, active: false, canUndo: t.past.length > 0, canRedo: t.future.length > 0, zoom: t.zoom, viewMode }
-        })
-    },
+    // A dump is not a document to edit: it has its own vcd_* tools. A tab that was converted to a diagram is one.
+    docs: () => allTabs().filter((d) => !d.doc.dump),
+    dumpDocs: () => allTabs().filter((d) => d.doc.dump),
     applyDoc(id, next) {
       const api = getApi()
       if (isActive(id)) {

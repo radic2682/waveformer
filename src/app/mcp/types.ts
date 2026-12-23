@@ -126,6 +126,8 @@ export interface McpHost {
   screen(): ScreenName
   activeId(): string | null
   docs(): DocInfo[]
+  /** The dump (VCD) tabs. Only the picture tools (render, export) may reach them. */
+  dumpDocs(): DocInfo[]
   /** Replace a document in ONE undo step. Returns the doc that was replaced and the new one. */
   applyDoc(id: string, next: WaveDoc): { before: WaveDoc; after: WaveDoc } | null
   /** Put `to` back if the document is still exactly `from`. False when it changed since. */

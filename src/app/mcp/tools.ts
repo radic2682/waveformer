@@ -181,8 +181,15 @@ function exportOptions(a: ExportArgs, format: 'png' | 'svg'): ExportOptions {
   })
 }
 
+/** The tab to draw: a document, or a dump tab (by id or name, or the one in front). Editing tools use resolveDoc only. */
+function resolvePicture(host: McpHost, id?: string): DocInfo {
+  const dumps = host.dumpDocs()
+  if (id === undefined) return (host.screen() === 'vcd' ? dumps.find((d) => d.active) : undefined) ?? resolveDoc(host)
+  return dumps.find((d) => d.id === id) ?? host.docs().find((d) => d.id === id || d.name === id) ?? dumps.find((d) => d.name === id) ?? resolveDoc(host, id)
+}
+
 async function shoot(host: McpHost, a: ExportArgs, format: 'png' | 'svg') {
-  const d = resolveDoc(host, a.doc_id)
+  const d = resolvePicture(host, a.doc_id)
   const o = exportOptions(a, format)
   if (a.selected_only && !d.active) throw new ToolError('selected_only uses the selection of the active tab. Call switch_tab first, or leave selected_only out.')
   if (d.doc.dump) {
@@ -190,7 +197,8 @@ async function shoot(host: McpHost, a: ExportArgs, format: 'png' | 'svg') {
   } else if (o.from !== null && o.to !== null && o.from > o.to) throw new ToolError(`from_cycle (${o.from}) must not be greater than to_cycle (${o.to}).`)
   if (!d.doc.dump && o.from !== null && o.from >= d.doc.cycles) throw new ToolError(`from_cycle ${o.from} is past the end: ${ref(d)} has cycles 0..${d.doc.cycles - 1}.`)
   const settings = host.settings()
-  const shot = await host.buildExport(trimDoc(d.doc), o, { docId: d.id, zoom: d.zoom, edgeStyle: settings.edge_style, usePick: o.selectedOnly })
+  // a dump document has no values to trim, and filling its rows to its length would take the memory of the whole file
+  const shot = await host.buildExport(d.doc.dump ? d.doc : trimDoc(d.doc), o, { docId: d.id, zoom: d.zoom, edgeStyle: settings.edge_style, usePick: o.selectedOnly })
   return { d, o, shot }
 }
 
